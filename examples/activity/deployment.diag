@@ -42,5 +42,5 @@ diagram deployment {
   Deploy -> Verify [label = "rollout"];
   Verify -> Rollback [label = "failure"];
   Rollback -> Fix [label = "patch"];
-  Fix -> Build [label = "retry"];
+  Fix -> Build [label = "retry", from_side = right, to_side = left];
 }

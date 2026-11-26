@@ -78,7 +78,7 @@ Semantics worth preserving:
   declaration (``lane "CI" [color = "#c8e6c9"];``), or as a statement inside
   the block (``lane "CI" { color = "#c8e6c9"; Build; }``) — all three are
   equivalent and produce the same ``Attr`` on the lane. See
-  ``examples/colors.diag``.
+  ``examples/activity/colors.diag``.
 
 3. Extensions
 -------------
@@ -172,7 +172,7 @@ edge at a time:
   sides already uses the middle of that side, the others keep off the middle.
 * It works in portrait and in landscape.
 
-Examples: ``examples/edge-sides.diag`` and ``examples/edge-sides-landscape.diag``.
+Examples: ``examples/activity/edge-sides.diag`` and ``examples/activity/edge-sides-landscape.diag``.
 
 3.3.2 Rounded corners: ``corner`` and ``edge_corner``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -195,7 +195,7 @@ each turn instead; ``edge_corner`` sets it for every edge of the diagram, and
   the join dots are the same as with square corners.
 * It works with ``from_side`` / ``to_side`` and in either orientation.
 
-Example: ``examples/edge-corners.diag``.
+Example: ``examples/activity/edge-corners.diag``.
 
 3.3.3 Edge colours: ``color``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -211,7 +211,7 @@ the line. It combines with ``style`` and ``label``:
 
 Edges do not take a ``class``; set ``color`` on each edge.
 
-Example: ``examples/edge-colors.diag``.
+Example: ``examples/activity/edge-colors.diag``.
 
 3.4 Legend block
 ~~~~~~~~~~~~~~~~

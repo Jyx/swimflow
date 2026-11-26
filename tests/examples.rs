@@ -212,7 +212,7 @@ fn examples_readme_documents_every_file() {
 
 #[test]
 fn zoom_demo_bundle_has_every_level_and_valid_targets() {
-    let path = examples_dir().join("zoom-demo.diag");
+    let path = examples_dir().join("activity/zoom-demo.diag");
     let set = load_file(&path, &LoadOptions::default()).expect("load zoom-demo");
     let mut html_bytes = Vec::new();
     render::render(
@@ -256,7 +256,7 @@ fn numbering_examples_contrast_file_and_topological_order() {
     // differs. `auto` hands out numbers in file order, `topological` follows
     // the edges.
     assert_eq!(
-        example_numbers("numbering-auto.diag"),
+        example_numbers("activity/numbering-auto.diag"),
         vec![
             ("Deploy".to_string(), Some(1)),
             ("Test".to_string(), Some(2)),
@@ -267,7 +267,7 @@ fn numbering_examples_contrast_file_and_topological_order() {
         ]
     );
     assert_eq!(
-        example_numbers("numbering-topological.diag"),
+        example_numbers("activity/numbering-topological.diag"),
         vec![
             ("Deploy".to_string(), Some(5)),
             ("Test".to_string(), Some(3)),
@@ -285,7 +285,7 @@ fn topological_numbering_survives_a_feedback_loop() {
     // cycle-closing edge is dropped, so the badges follow the arrows and the
     // receive step is numbered last, not second.
     assert_eq!(
-        example_numbers("order-processing.diag"),
+        example_numbers("activity/order-processing.diag"),
         vec![
             ("Order".to_string(), Some(1)),
             ("Receive".to_string(), Some(9)),
@@ -305,7 +305,7 @@ fn depth_numbering_groups_parallel_steps() {
     // `ManualReview` starts at the same time as `Start`, so both are stage 0
     // even though `ManualReview` is declared last.
     assert_eq!(
-        example_numbers("numbering-depth.diag"),
+        example_numbers("activity/numbering-depth.diag"),
         vec![
             ("Start".to_string(), Some(1)),
             ("Build".to_string(), Some(3)),
@@ -317,7 +317,7 @@ fn depth_numbering_groups_parallel_steps() {
 
 #[test]
 fn cross_file_example_inlines_the_referenced_diagram() {
-    let path = examples_dir().join("cross-file/overview.diag");
+    let path = examples_dir().join("activity/cross-file/overview.diag");
     let set = load_file(&path, &LoadOptions::default()).expect("load cross-file example");
     assert_eq!(set.documents.len(), 2, "details.diag should be loaded");
 

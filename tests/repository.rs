@@ -79,8 +79,8 @@ fn cargo_metadata_matches_the_project() {
 fn example_corpus_is_present() {
     let examples = root().join("examples");
     assert!(examples.join("README.rst").is_file());
-    assert!(examples.join("zoom-demo.diag").is_file());
-    assert!(examples.join("cross-file/overview.diag").is_file());
+    assert!(examples.join("activity/zoom-demo.diag").is_file());
+    assert!(examples.join("activity/cross-file/overview.diag").is_file());
 }
 
 #[test]

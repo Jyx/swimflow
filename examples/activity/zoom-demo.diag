@@ -3,7 +3,7 @@
 // This is the drilldown.diag fixture taken further: four levels of diagrams,
 // each with a `ref` link to the next. Build a self-contained bundle with:
 //
-//   swimflow examples/zoom-demo.diag --bundle examples/zoom-demo.html --embed-font
+//   swimflow examples/activity/zoom-demo.diag --bundle examples/zoom-demo.html --embed-font
 //
 // Click "Review changes" -> "Approve" -> "Deploy" -> "Back to overview".
 // The last link is a cycle, which the bundle's history stack handles.

@@ -49,7 +49,7 @@ Then open an example:
 
 .. code-block:: console
 
-   nvim examples/zoom-demo.diag
+   nvim examples/activity/zoom-demo.diag
    :set ft?            " actdiag
    :set commentstring? " //%s
 
@@ -143,18 +143,18 @@ files in a real Neovim session (with the ``editors/nvim`` files on your
 
 .. code-block:: console
 
-   $ nvim examples/hello.diag examples/deployment.diag examples/zoom-demo.diag
+   $ nvim examples/activity/hello.diag examples/activity/deployment.diag examples/activity/zoom-demo.diag
 
 To exercise the local ``editors/nvim`` files without any user config, start
 Neovim with ``--clean`` after adding the directory to ``runtimepath`` (see the
 installation notes above).
 
-* ``examples/hello.diag`` — keywords, comments, one edge.
-* ``examples/deployment.diag`` — classes, legend, edge labels, numbers.
-* ``examples/zoom-demo.diag`` — multiple diagrams and ``ref`` values.
-* ``examples/unicode.diag`` — unicode ids and a multiline triple-quoted
+* ``examples/activity/hello.diag`` — keywords, comments, one edge.
+* ``examples/activity/deployment.diag`` — classes, legend, edge labels, numbers.
+* ``examples/activity/zoom-demo.diag`` — multiple diagrams and ``ref`` values.
+* ``examples/activity/unicode.diag`` — unicode ids and a multiline triple-quoted
   string.
-* ``examples/cross-file/overview.diag`` — cross-file ``ref``.
+* ``examples/activity/cross-file/overview.diag`` — cross-file ``ref``.
 
 Useful commands:
 

@@ -1,12 +1,11 @@
 swimflow examples
 =================
 
-Small, runnable diagram files that show the language and the output modes.
-Most of them are ``.diag`` activity/swimlane diagrams; the ``sequence/``
-directory holds ``.seq`` sequence diagrams, the ``tree/`` directory holds
-``.tree`` tree diagrams, the ``treemap/`` directory holds ``.tmap`` treemaps
-and the ``manifest/`` directory holds ``.mfst`` manifest diagrams, which are
-different diagram types (plugins). Every file here is covered by
+Small, runnable diagram files that show the language and the output modes,
+one directory per diagram type (plugin): ``activity/`` holds ``.diag``
+activity/swimlane diagrams, ``sequence/`` holds ``.seq`` sequence diagrams,
+``tree/`` holds ``.tree`` tree diagrams, ``treemap/`` holds ``.tmap`` treemaps
+and ``manifest/`` holds ``.mfst`` manifest diagrams. Every file here is covered by
 ``tests/examples.rs``, which builds and renders it (SVG and HTML) to catch
 syntax or layout regressions.
 
@@ -27,12 +26,14 @@ the input with the format's extension:
 
 .. code-block:: console
 
-   swimflow examples/hello.diag                 # writes examples/hello.svg
-   swimflow examples/deployment.diag -f png --scale 2 -o deployment.png
-   swimflow examples/incident-response.diag -f pdf -o incident-response.pdf
+   swimflow examples/activity/hello.diag                 # writes examples/activity/hello.svg
+   swimflow examples/activity/deployment.diag -f png --scale 2 -o deployment.png
+   swimflow examples/activity/incident-response.diag -f pdf -o incident-response.pdf
 
 What each example shows
 -----------------------
+
+The activity diagrams, in ``activity/``:
 
 .. list-table::
    :header-rows: 1
@@ -142,7 +143,7 @@ Drill-down and zoom
 
 .. code-block:: console
 
-   swimflow examples/zoom-demo.diag \
+   swimflow examples/activity/zoom-demo.diag \
      --bundle examples/zoom-demo.html --embed-font
 
 Open ``zoom-demo.html`` and click **Review changes → Approve → Deploy → Back
@@ -155,8 +156,8 @@ Cross-file references work the same way:
 
 .. code-block:: console
 
-   swimflow examples/cross-file/overview.diag \
-     --bundle examples/cross-file/overview.html
+   swimflow examples/activity/cross-file/overview.diag \
+     --bundle examples/activity/cross-file/overview.html
 
 The bundle loads ``details.diag``, inlines both diagrams and keeps a single
 self-contained HTML file. Use ``--no-external-files`` to skip loading

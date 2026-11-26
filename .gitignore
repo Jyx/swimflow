@@ -7,7 +7,7 @@
 __pycache__/
 *.pyc
 
-# Generated from examples/*.diag by running swimflow.
+# Generated from the examples by running swimflow.
 /examples/**/*.svg
 /examples/**/*.png
 /examples/**/*.pdf

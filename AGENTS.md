@@ -90,7 +90,8 @@ tests/
                       with a few shared fake-DOM/body helpers
   fixtures/, golden/  inputs and usvg-normalized SVG snapshots
 docs/                 language references (dsl.rst, *-dsl.rst) + architecture
-examples/             runnable corpus per diagram type + Makefile + README
+examples/             one directory per diagram type (activity/, sequence/, …)
+                      + Makefile + README
 man/                  swimflow.1 (checked against the CLI)
 completions/          bash completion (checked for drift)
 editors/nvim/         ftdetect/syntax/ftplugin
@@ -133,7 +134,7 @@ Rules:
 - **Differential testing** against Python is a one-off step used to capture
   goldens; the result is committed as a Rust test. The reference environment is
   not part of the repo (see section 4).
-- **Example corpus** — `tests/examples.rs` loads every `examples/*.diag`,
+- **Example corpus** — `tests/examples.rs` loads every `examples/activity/*.diag`,
   renders it as SVG and HTML, validates the SVG with `usvg` and checks the
   drill-down `data-target`s. Keep the examples readable; they are the public
   showcase as well as a regression test.
@@ -195,7 +196,7 @@ which files we accept:
   without them must keep going through the old code unchanged. `sides.rs` reads
   the automatic route back (`auto_sides`) to learn the side an edge uses when
   only one end is named, so a change to an automatic route also moves that.
-  `tests/edge_sides.rs` and the `examples/edge-sides*.diag` pair cover it in
+  `tests/edge_sides.rs` and the `examples/activity/edge-sides*.diag` pair cover it in
   portrait and landscape.
 * A new diagram type needs an entry in `Registry::builtin`, a highlighter
   grammar in `src/server/web.rs`, an example directory, and updates to the
@@ -225,7 +226,7 @@ which files we accept:
   `.github/workflows/release.yml`, which publishes Linux (x86_64/aarch64 musl),
   macOS (x86_64/aarch64) and Windows (x86_64) archives plus `SHA256SUMS`;
   `install.sh` is the curl installer for the Linux/macOS ones.
-- If `nvim` is available, open any `examples/*.diag` file to
+- If `nvim` is available, open any `examples/activity/*.diag` file to
   review the highlighting whenever the syntax file changes.
 
 ## 11. Do not

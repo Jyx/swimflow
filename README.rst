@@ -99,9 +99,9 @@ Activity and swimlane
 An activity diagram is a graph of nodes and edges. A node belongs to the lane
 it is declared in, and edges may cross lanes. Links (``ref``) open another
 diagram in an HTML bundle, or become anchors in standalone SVG. From
-``examples/hello.diag``:
+``examples/activity/hello.diag``:
 
-.. include:: examples/hello.diag
+.. include:: examples/activity/hello.diag
    :literal:
    :start-line: 5
    :end-line: 8
