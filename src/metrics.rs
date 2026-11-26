@@ -405,7 +405,7 @@ impl Metrics {
         let (heads, polylines) = match diagram.orientation {
             Orientation::Portrait => (
                 self.portrait_headshapes(edge.dir, rel, skipped, hstyle),
-                self.portrait_shaft(from, to, rel, skipped),
+                self.portrait_shaft(from, to, rel, skipped, self.bus_shift(diagram, edge, rel)),
             ),
             Orientation::Landscape => (
                 self.landscape_headshapes(edge.dir, rel, skipped, hstyle),
@@ -425,6 +425,30 @@ impl Metrics {
             polylines,
             heads: head_polygons,
         }
+    }
+
+    /// How far to push the horizontal run of a right-down edge below the usual
+    /// track so that edges leaving one node for different columns do not lie on
+    /// top of each other. The edge that goes farthest keeps the usual track and
+    /// each nearer one drops a little further, so the lines fan out without
+    /// crossing. A lone edge is not shifted.
+    fn bus_shift(&self, diagram: &Diagram, edge: &Edge, rel: RelDir) -> i32 {
+        if rel != RelDir::RightDown || diagram.orientation != Orientation::Portrait {
+            return 0;
+        }
+        let target_x = diagram.node(edge.to).grid.x;
+        let farther = diagram
+            .edges
+            .iter()
+            .filter(|other| other.from == edge.from)
+            .filter(|other| {
+                let to = diagram.node(other.to);
+                relative_direction(diagram.node(other.from), to) == RelDir::RightDown
+                    && to.grid.x > target_x
+            })
+            .count()
+            .min(2) as i32;
+        farther * self.span_height / 8
     }
 
     /// `DiagramMetrics.edge(...).labelbox`: the box an edge label is centred in.
@@ -597,6 +621,7 @@ impl Metrics {
         to: &Node,
         rel: RelDir,
         skipped: bool,
+        bus_shift: i32,
     ) -> Vec<Vec<(i32, i32)>> {
         let span_w = self.span_width;
         let span_h = self.span_height;
@@ -630,16 +655,17 @@ impl Metrics {
             }
             RelDir::RightDown => {
                 lines.move_to(node1.bottom());
-                lines.line_to((cell1.bottom().0, cell1.bottom().1 + span_h / 2));
+                let bus_y = cell1.bottom().1 + span_h / 2 + bus_shift;
+                lines.line_to((cell1.bottom().0, bus_y));
                 if skipped {
-                    lines.line_to((cell2.left().0 - span_w / 2, cell1.bottom().1 + span_h / 2));
+                    lines.line_to((cell2.left().0 - span_w / 2, bus_y));
                     lines.line_to((
                         cell2.topleft().0 - span_w / 2,
                         cell2.topleft().1 - span_h / 2,
                     ));
                     lines.line_to((cell2.top().0, cell2.top().1 - span_h / 2));
                 } else {
-                    lines.line_to((cell2.top().0, cell1.bottom().1 + span_h / 2));
+                    lines.line_to((cell2.top().0, bus_y));
                 }
                 lines.line_to(node2.top());
             }
@@ -1350,6 +1376,17 @@ mod tests {
             b_to_c.heads,
             vec![vec![(128, 279), (124, 272), (132, 272), (128, 279)]]
         );
+    }
+
+    #[test]
+    fn right_down_edges_from_one_node_use_separate_tracks() {
+        let set = build::build_str("{ lane a { A; } lane b { B; } lane c { C; } A -> B; A -> C; }")
+            .unwrap();
+        let diagram = &set.root().diagrams[0];
+        let m = Metrics::new(diagram);
+        let bus = |index: usize| m.edge_route(diagram, &diagram.edges[index]).polylines[0][1].1;
+        // The farther target keeps the usual track; the nearer one drops below.
+        assert_eq!(bus(1) + m.span_height / 8, bus(0));
     }
 
     #[test]
