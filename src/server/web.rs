@@ -906,6 +906,14 @@ body.splitting iframe { pointer-events: none; }
         parts.push('view:hidden:' + encodeURIComponent(sections[k].getAttribute('data-diagram') || '') +
           '=' + encodeURIComponent(tokens.join(',')));
       }
+      // A treemap whose values were hidden with the toggle (see
+      // src/plugin/treemap/runtime.js) downloads without them.
+      for (var t = 0; t < sections.length; t++) {
+        var values = sections[t].querySelector('.treemap-value');
+        if (!values) continue;
+        parts.push('view:hidden:' + encodeURIComponent(sections[t].getAttribute('data-diagram') || '') +
+          '=' + (values.getAttribute('display') === 'none' ? 'values' : ''));
+      }
     } catch (error) {
       return '';
     }

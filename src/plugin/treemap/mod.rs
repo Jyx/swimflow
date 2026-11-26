@@ -126,7 +126,15 @@ impl DiagramPlugin for TreemapPlugin {
                 options.embed_font = false;
                 options.nodoctype = true;
             }
-            let svg = render::render(diagram, &options);
+            // A file of the live preview leaves out the values the user hid.
+            let hide_values = context.mode != RenderMode::Bundle
+                && context
+                    .options
+                    .view
+                    .hidden
+                    .get(&key)
+                    .is_some_and(|tokens| tokens.contains("values"));
+            let svg = render::render_view(diagram, &options, hide_values);
             let mut section = Section::new(key, id, svg);
             if context.mode == RenderMode::Bundle && section.svg.contains("class=\"treemap-value\"")
             {

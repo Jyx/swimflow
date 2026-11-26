@@ -27,6 +27,12 @@ const NODE_STROKE_WIDTH: i32 = 1;
 
 /// Render a treemap as an SVG document.
 pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
+    render_view(diagram, options, false)
+}
+
+/// Render a treemap; `hide_values` leaves the values out the way the value
+/// toggle of a bundle does: the layout stays as it is, only the values go.
+pub fn render_view(diagram: &Diagram, options: &RenderOptions, hide_values: bool) -> String {
     let mut text = TextMeasurer::from_spec(&options.font);
     let layout = layout::layout(diagram);
 
@@ -52,6 +58,27 @@ pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
     out.push_str("</g>\n");
 
     svg::close_document(&mut out);
+    if hide_values { strip_values(&out) } else { out }
+}
+
+/// Remove the `treemap-value` groups (they hold text or paths, no nested groups).
+fn strip_values(svg: &str) -> String {
+    const OPEN: &str = "<g class=\"treemap-value\">\n";
+    const CLOSE: &str = "</g>\n";
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(start) = rest.find(OPEN) {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + OPEN.len()..];
+        match after.find(CLOSE) {
+            Some(end) => rest = &after[end + CLOSE.len()..],
+            None => {
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
     out
 }
 
@@ -378,6 +405,21 @@ mod tests {
             .find(|node| node.contains("data-label=\"A\""))
             .expect("node A");
         assert!(!a.contains("class=\"treemap-value\""), "{a}");
+    }
+
+    #[test]
+    fn a_view_can_leave_the_values_out_of_a_file() {
+        let document = crate::plugin::treemap::model::build(
+            &crate::plugin::treemap::parser::parse("treemap { A: 42 { B: 40; } C: 1; }").unwrap(),
+        )
+        .unwrap();
+        let options = RenderOptions::default();
+        let shown = render_view(&document.diagrams[0], &options, false);
+        let hidden = render_view(&document.diagrams[0], &options, true);
+        assert!(shown.contains("class=\"treemap-value\""));
+        assert!(!hidden.contains("class=\"treemap-value\""));
+        assert!(hidden.contains(">A</text>"), "{hidden}");
+        assert!(!hidden.contains(">42</text>"), "{hidden}");
     }
 
     #[test]
