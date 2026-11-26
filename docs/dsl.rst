@@ -174,6 +174,29 @@ edge at a time:
 
 Examples: ``examples/edge-sides.diag`` and ``examples/edge-sides-landscape.diag``.
 
+3.3.2 Rounded corners: ``corner`` and ``edge_corner``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Edges turn at sharp right angles. ``corner = rounded`` draws a small curve at
+each turn instead; ``edge_corner`` sets it for every edge of the diagram, and
+``corner = square`` takes one edge back:
+
+.. code-block:: text
+
+    edge_corner = rounded;            # every edge
+    A -> B [corner = square];         # except this one
+    C -> D [corner = rounded];        # or just one edge, without edge_corner
+
+* Each is ``rounded`` or ``square`` (case-insensitive, default ``square``); any
+  other value is a build error.
+* The curve has a radius of 6 px, smaller where a segment is too short for it
+  (it takes at most half of each segment it joins).
+* Only the drawing changes: the route, the arrowheads, the label placement and
+  the join dots are the same as with square corners.
+* It works with ``from_side`` / ``to_side`` and in either orientation.
+
+Example: ``examples/edge-corners.diag``.
+
 3.4 Legend block
 ~~~~~~~~~~~~~~~~
 

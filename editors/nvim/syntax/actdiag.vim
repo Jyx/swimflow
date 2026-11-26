@@ -21,11 +21,13 @@ syntax keyword actdiagAttribute width height colwidth colheight
 syntax keyword actdiagAttribute shape style number description number_position
 syntax keyword actdiagAttribute node_width node_height span_width span_height
 syntax keyword actdiagAttribute ref href orientation position title
+syntax keyword actdiagAttribute corner edge_corner
 
 " Common attribute values. These are ordinary names syntactically, but colouring
 " them makes orientation/numbering/legend settings easier to scan.
 syntax keyword actdiagConstant off auto topological depth portrait landscape
 syntax keyword actdiagConstant none top bottom left right
+syntax keyword actdiagConstant rounded square
 
 " Attribute statements of the form `key = value`, including user attributes.
 " `\ze` stops before the whitespace and `=`.

@@ -12,8 +12,8 @@ use super::BuildError;
 use super::grid;
 use super::link::link_from_attrs;
 use super::model::{
-    AttrMap, Diagram, DiagramId, Direction, Edge, Lane, Legend, LegendEntry, LegendPosition,
-    NodeId, Numbering, Orientation, Side,
+    AttrMap, Corner, Diagram, DiagramId, Direction, Edge, Lane, Legend, LegendEntry,
+    LegendPosition, NodeId, Numbering, Orientation, Side,
 };
 
 pub(super) fn build_diagram(
@@ -127,6 +127,7 @@ fn find_or_create_edge(diagram: &mut Diagram, from: NodeId, to: NodeId) -> usize
         style: None,
         from_side: None,
         to_side: None,
+        corner: None,
         attrs: AttrMap::new(),
     });
     diagram.edges.len() - 1
@@ -282,6 +283,15 @@ fn parse_side(name: &str, value: Option<&str>) -> Result<Option<Side>, BuildErro
     })
 }
 
+/// Parse a `corner` / `edge_corner` value.
+fn parse_corner(name: &str, value: Option<&str>) -> Result<Corner, BuildError> {
+    value.and_then(Corner::parse).ok_or_else(|| {
+        BuildError::Message(format!(
+            "invalid {name}: {value:?} (expected rounded or square)"
+        ))
+    })
+}
+
 fn apply_edge_attrs(
     diagram: &mut Diagram,
     idx: usize,
@@ -297,6 +307,7 @@ fn apply_edge_attrs(
             "style" => diagram.edges[idx].style = value,
             "from_side" => diagram.edges[idx].from_side = parse_side(&name, value.as_deref())?,
             "to_side" => diagram.edges[idx].to_side = parse_side(&name, value.as_deref())?,
+            "corner" => diagram.edges[idx].corner = Some(parse_corner(&name, value.as_deref())?),
             _ => {}
         }
     }
@@ -351,6 +362,7 @@ fn apply_diagram_attr(
         "node_height" => diagram.node_height = Some(parse_int_attr(name, value.as_deref())?),
         "span_width" => diagram.span_width = Some(parse_int_attr(name, value.as_deref())?),
         "span_height" => diagram.span_height = Some(parse_int_attr(name, value.as_deref())?),
+        "edge_corner" => diagram.edge_corner = parse_corner(name, value.as_deref())?,
         _ => {}
     }
     Ok(())

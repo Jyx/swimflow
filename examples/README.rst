@@ -83,6 +83,9 @@ What each example shows
    * - ``edge-sides-landscape.diag``
      - a retry loop over the top and a hotfix underneath
      - ``from_side`` / ``to_side`` in landscape
+   * - ``edge-corners.diag``
+     - an order flow across three lanes with rounded edge corners
+     - ``edge_corner = rounded``, ``corner = square`` on one loop
    * - ``unicode.diag``
      - a multilingual workflow
      - unicode names, quoted ids, multiline labels

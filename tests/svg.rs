@@ -72,6 +72,8 @@ const LEGEND: &str = "diagram D { numbering = auto; \
     entry \"Automated\" [color = \"#e8f5e9\"]; numbered; } \
     lane CI { A -> B; } lane Ops { C; } B -> C; }";
 const LANDSCAPE: &str = "{ orientation = landscape; A -> B; A -> C; }";
+const ROUNDED: &str = "{ lane a { A; } lane b { B; C; } edge_corner = rounded; \
+    A -> B; B -> C; C -> A [corner = square]; A -> C [label = \"skip\"]; }";
 
 #[test]
 fn default_output_parses_with_usvg() {
@@ -405,4 +407,37 @@ fn external_href_becomes_a_link_unless_suppressed() {
     assert!(!gated.contains("href=\"https://example.com\""));
     assert!(gated.contains("data-link-disabled=\"true\""));
     usvg::Tree::from_str(&gated, &usvg::Options::default()).expect("usvg parse");
+}
+
+#[test]
+fn rounded_corners_snapshot() {
+    assert_snapshot("rounded", ROUNDED);
+}
+
+#[test]
+fn rounded_corners_are_opt_in() {
+    let square = "{ lane a { A; } lane b { B; } A -> B; B -> A; }";
+    assert!(!render(square, &RenderOptions::default()).contains(" Q"));
+    let one = "{ lane a { A; } lane b { B; } A -> B [corner = rounded]; B -> A; }";
+    assert_eq!(
+        render(one, &RenderOptions::default()).matches(" Q").count(),
+        2
+    );
+    let all = "{ edge_corner = rounded; lane a { A; } lane b { B; } A -> B; \
+        B -> A [corner = square]; }";
+    assert_eq!(
+        render(all, &RenderOptions::default()).matches(" Q").count(),
+        2
+    );
+}
+
+#[test]
+fn an_unknown_corner_is_a_build_error() {
+    for src in [
+        "{ A -> B [corner = round]; }",
+        "{ edge_corner = curvy; A -> B; }",
+    ] {
+        let err = build::build_str(src).expect_err("build error").to_string();
+        assert!(err.contains("expected rounded or square"), "{src}: {err}");
+    }
 }

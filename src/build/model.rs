@@ -200,7 +200,30 @@ pub struct Edge {
     pub from_side: Option<Side>,
     /// `to_side`: the side of the target node the edge enters at.
     pub to_side: Option<Side>,
+    /// `corner`: how the edge turns its corners, when the file asks; `None`
+    /// follows the diagram's `edge_corner`.
+    pub corner: Option<Corner>,
     pub attrs: AttrMap,
+}
+
+/// How an edge draws the corners of its route (`corner` / `edge_corner`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Corner {
+    /// Sharp right angles (the default).
+    #[default]
+    Square,
+    /// A small curve in place of each turn.
+    Rounded,
+}
+
+impl Corner {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.to_ascii_lowercase().as_str() {
+            "square" => Some(Corner::Square),
+            "rounded" => Some(Corner::Rounded),
+            _ => None,
+        }
+    }
 }
 
 /// A side of a node box, for the `from_side` / `to_side` edge attributes.
@@ -280,6 +303,8 @@ pub struct Diagram {
     pub node_height: Option<i32>,
     pub span_width: Option<i32>,
     pub span_height: Option<i32>,
+    /// `edge_corner`: the corner style of edges without their own `corner`.
+    pub edge_corner: Corner,
     /// Overall grid extent (`colwidth` x `colheight`), filled by `grid::run`.
     pub grid: GridRect,
 }
@@ -302,8 +327,14 @@ impl Diagram {
             node_height: None,
             span_width: None,
             span_height: None,
+            edge_corner: Corner::Square,
             grid: GridRect::default(),
         }
+    }
+
+    /// The corner style an edge is drawn with.
+    pub fn edge_corner(&self, edge: &Edge) -> Corner {
+        edge.corner.unwrap_or(self.edge_corner)
     }
 
     pub fn node(&self, id: NodeId) -> &Node {

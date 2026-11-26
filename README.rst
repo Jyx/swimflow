@@ -20,7 +20,8 @@ Five diagram types are built in:
 Each type is a plugin that owns its parser and drawing code. Fonts, PNG/PDF
 conversion and the HTML bundle are shared. The activity language is a
 compatible port of the original Python implementation, with additive features
-such as edge labels, legends, sequence numbers and cross-diagram links.
+such as edge labels, rounded edge corners, legends, sequence numbers and
+cross-diagram links.
 
 Install
 -------

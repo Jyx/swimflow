@@ -10,7 +10,7 @@
 use std::io::Write;
 
 use crate::build::link::Link;
-use crate::build::model::{Diagram, LegendPosition};
+use crate::build::model::{Corner, Diagram, LegendPosition};
 use crate::core::svg::{
     self, TextAlign, TextStyle, close_document, dash_style, escape_xml, open_document,
 };
@@ -463,6 +463,9 @@ fn default_links(diagram: &Diagram, options: &RenderOptions) -> Vec<Option<NodeH
         .collect()
 }
 
+/// Radius of the curve at each turn of an edge with `corner = rounded`.
+const CORNER_RADIUS: i32 = 6;
+
 /// Draw every edge shaft and arrowhead. An inline-labelled segment is split so
 /// the shaft stops at the text.
 fn draw_edge_shafts(
@@ -486,6 +489,10 @@ fn draw_edge_shafts(
         };
         let color = paint(edge.color.as_deref(), TEXT_COLOR);
         let style = dash_style(edge.style.as_deref());
+        let draw = |out: &mut String, polyline: &[(i32, i32)]| match diagram.edge_corner(edge) {
+            Corner::Square => svg::path(out, polyline, &color, &style),
+            Corner::Rounded => svg::rounded(out, polyline, CORNER_RADIUS, &color, &style),
+        };
         let inline = labels
             .get(index)
             .and_then(|layout| layout.as_ref())
@@ -502,10 +509,10 @@ fn draw_edge_shafts(
             match inline {
                 Some((target, segment, gap)) if target == polyline_index => {
                     for part in split_at_gap(polyline, segment, gap) {
-                        svg::path(out, &part, &color, &style);
+                        draw(out, &part);
                     }
                 }
-                _ => svg::path(out, polyline, &color, &style),
+                _ => draw(out, polyline),
             }
         }
 

@@ -1,0 +1,32 @@
+// edge-corners.diag -- an order flow drawn with rounded edge corners.
+//
+// `edge_corner = rounded` rounds every turn of every edge. The "fix" loop
+// keeps `corner = square` so the two styles can be compared, and the
+// rework loop picks its own sides with `from_side` / `to_side`.
+
+diagram edge_corners {
+  numbering = auto;
+  edge_corner = rounded;
+
+  lane Customer {
+    Order [label = "Place order"];
+    Receive [label = "Receive goods"];
+  }
+  lane Sales {
+    Check [label = "Check order"];
+    Reject [label = "Reject order"];
+  }
+  lane Warehouse {
+    Pick [label = "Pick items"];
+    Pack [label = "Pack"];
+    Ship [label = "Ship"];
+  }
+
+  Order -> Check;
+  Check -> Pick [label = "ok"];
+  Check -> Reject;
+  Reject -> Order [label = "fix", corner = square];
+  Pick -> Pack -> Ship;
+  Pack -> Pick [label = "rework", from_side = left, to_side = left];
+  Ship -> Receive [label = "deliver"];
+}

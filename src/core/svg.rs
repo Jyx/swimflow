@@ -164,6 +164,61 @@ pub fn path(out: &mut String, polyline: &[(i32, i32)], color: &str, style: &str)
     }
 }
 
+/// Draw an open polyline whose turns are rounded off with a curve of at most
+/// `radius` pixels (see [`rounded_path`]).
+pub fn rounded(out: &mut String, polyline: &[(i32, i32)], radius: i32, color: &str, style: &str) {
+    let d = rounded_path(polyline, radius);
+    if !d.is_empty() {
+        out.push_str(&format!(
+            "<path d=\"{d}\" fill=\"none\" stroke=\"{color}\"{style}/>\n"
+        ));
+    }
+}
+
+/// The `d` of a polyline with each turn replaced by a quadratic curve.
+///
+/// The curve starts `r` pixels before the corner and ends `r` pixels after it,
+/// with the corner as its control point. `r` is `radius`, capped at half of
+/// each of the two segments that meet there, so that two turns close together
+/// never overlap. The end points are kept, so arrowheads still meet the line.
+/// Points that do not turn (repeated or collinear) are drawn as with
+/// [`polyline_path`]. Every coordinate stays an integer.
+pub fn rounded_path(polyline: &[(i32, i32)], radius: i32) -> String {
+    let len = |a: (i32, i32), b: (i32, i32)| (b.0 - a.0).abs().max((b.1 - a.1).abs());
+    let toward = |from: (i32, i32), to: (i32, i32), r: i32| {
+        (
+            from.0 + (to.0 - from.0).signum() * r,
+            from.1 + (to.1 - from.1).signum() * r,
+        )
+    };
+    let Some(&first) = polyline.first() else {
+        return String::new();
+    };
+    let mut d = format!("M{},{}", first.0, first.1);
+    for i in 1..polyline.len() {
+        let corner = polyline[i];
+        let prev = polyline[i - 1];
+        let next = polyline.get(i + 1).copied();
+        let turns = next.is_some_and(|next| {
+            let a = ((corner.0 - prev.0).signum(), (corner.1 - prev.1).signum());
+            let b = ((next.0 - corner.0).signum(), (next.1 - corner.1).signum());
+            a != (0, 0) && b != (0, 0) && a != b
+        });
+        let r = next.map_or(0, |next| {
+            radius.min(len(prev, corner) / 2).min(len(corner, next) / 2)
+        });
+        match next {
+            Some(next) if turns && r > 0 => {
+                let (ax, ay) = toward(corner, prev, r);
+                let (bx, by) = toward(corner, next, r);
+                d.push_str(&format!(" L{ax},{ay} Q{},{} {bx},{by}", corner.0, corner.1));
+            }
+            _ => d.push_str(&format!(" L{},{}", corner.0, corner.1)),
+        }
+    }
+    d
+}
+
 /// Draw a closed polygon.
 pub fn polygon(out: &mut String, points: &[(i32, i32)], fill: &str, stroke: &str) {
     let text: Vec<String> = points.iter().map(|(x, y)| format!("{x},{y}")).collect();
@@ -182,6 +237,38 @@ pub fn ellipse(out: &mut String, cx: i32, cy: i32, rx: i32, ry: i32, fill: &str,
 }
 
 /// Build the `d` attribute of a polyline.
+#[cfg(test)]
+mod rounded_tests {
+    use super::*;
+
+    #[test]
+    fn straight_and_square_paths_match_the_plain_path() {
+        assert_eq!(rounded_path(&[(0, 0), (40, 0)], 6), "M0,0 L40,0");
+        assert_eq!(
+            rounded_path(&[(0, 0), (20, 0), (40, 0)], 6),
+            "M0,0 L20,0 L40,0"
+        );
+        assert_eq!(rounded_path(&[], 6), "");
+    }
+
+    #[test]
+    fn a_turn_becomes_a_curve() {
+        assert_eq!(
+            rounded_path(&[(0, 0), (40, 0), (40, 30)], 6),
+            "M0,0 L34,0 Q40,0 40,6 L40,30"
+        );
+    }
+
+    #[test]
+    fn a_short_segment_caps_the_radius() {
+        // The 8 px jog leaves room for 4 px curves at each end.
+        assert_eq!(
+            rounded_path(&[(0, 0), (20, 0), (20, 8), (40, 8)], 6),
+            "M0,0 L16,0 Q20,0 20,4 L20,4 Q20,8 24,8 L40,8"
+        );
+    }
+}
+
 pub fn polyline_path(polyline: &[(i32, i32)]) -> String {
     let mut d = String::new();
     for (i, (x, y)) in polyline.iter().enumerate() {
