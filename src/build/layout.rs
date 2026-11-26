@@ -220,6 +220,10 @@ fn apply_node_attr(
                     })?;
                 diagram.node_mut(id).class = Some(class_name);
                 for (attr_name, attr_value) in class_attrs {
+                    diagram
+                        .node_mut(id)
+                        .attrs
+                        .insert(attr_name.clone(), attr_value.clone());
                     apply_node_attr(diagram, id, &attr_name, attr_value)?;
                 }
             }

@@ -592,6 +592,19 @@ mod tests {
     }
 
     #[test]
+    fn class_attributes_are_kept_in_the_node_attr_map() {
+        let set = build_str_ok(
+            "{ class red [color = \"#f00\", number_position = bottom-right]; A [class = red]; }",
+        );
+        let diagram = &set.root().diagrams[0];
+        let a = diagram.node(diagram.find_node("A").unwrap());
+        assert_eq!(
+            a.attrs.get("number_position"),
+            Some(&Some("bottom-right".to_string()))
+        );
+    }
+
+    #[test]
     fn lane_block_inline_attrs_set_lane_color() {
         let set = build_str_ok("{ lane foo [color = \"#ff0000\"] { A; } }");
         let diagram = &set.root().diagrams[0];
