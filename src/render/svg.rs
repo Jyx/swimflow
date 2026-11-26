@@ -55,6 +55,15 @@ const NODE_FILL: &str = "#ffffff";
 const NODE_LINE: &str = "#000000";
 /// Default text color (`Element.textcolor`).
 const TEXT_COLOR: &str = "#000000";
+/// Horizontal/vertical space between a node's border and its label.
+const NODE_TEXT_INSET_X: i32 = 6;
+const NODE_TEXT_INSET_Y: i32 = 2;
+/// How far a sequence-number badge sits outward from the node corner, so it
+/// does not cover the label.
+const BADGE_OFFSET: i32 = 4;
+/// Radius of a sequence-number badge.
+const BADGE_RADIUS: i32 = 10;
+
 /// Padding of the opaque halo behind a non-reference edge label.
 const HALO_PAD: i32 = 2;
 
@@ -267,7 +276,7 @@ fn canvas_bounds(
     bounds.add_box(&frame.headerbox);
     bounds.add_box(&frame.outline);
 
-    let badge_radius = crate::metrics::CELLSIZE * 3 / 2;
+    let badge_radius = BADGE_RADIUS + BADGE_OFFSET;
     for node in &diagram.nodes {
         let cell = metrics.cell(node);
         bounds.add_box(&cell);
@@ -373,7 +382,21 @@ fn draw_nodes(
         }
 
         let textcolor = paint(node.textcolor.as_deref(), TEXT_COLOR);
-        draw_text(out, text, &box_, &node.label, &textcolor, options, anchored);
+        let text_box = PixelBox {
+            x1: box_.x1 + NODE_TEXT_INSET_X,
+            y1: box_.y1 + NODE_TEXT_INSET_Y,
+            x2: box_.x2 - NODE_TEXT_INSET_X,
+            y2: box_.y2 - NODE_TEXT_INSET_Y,
+        };
+        draw_text(
+            out,
+            text,
+            &text_box,
+            &node.label,
+            &textcolor,
+            options,
+            anchored,
+        );
 
         if anchored {
             out.push_str("</a>\n");
@@ -581,7 +604,7 @@ fn draw_badges(
 
         let box_ = metrics.cell(node);
         let (cx, cy) = badge_center(&box_, node);
-        let radius = crate::metrics::CELLSIZE * 3 / 2;
+        let radius = BADGE_RADIUS;
         let badge = PixelBox {
             x1: cx - radius,
             y1: cy - radius,
@@ -615,10 +638,22 @@ fn badge_center(box_: &PixelBox, node: &crate::build::model::Node) -> (i32, i32)
         .map(|value| value.to_ascii_lowercase())
         .as_deref()
     {
-        Some("top-right") => box_.topright(),
-        Some("bottom-left") => box_.bottomleft(),
-        Some("bottom-right") => box_.bottomright(),
-        _ => box_.topleft(),
+        Some("top-right") => {
+            let (x, y) = box_.topright();
+            (x + BADGE_OFFSET, y - BADGE_OFFSET)
+        }
+        Some("bottom-left") => {
+            let (x, y) = box_.bottomleft();
+            (x - BADGE_OFFSET, y + BADGE_OFFSET)
+        }
+        Some("bottom-right") => {
+            let (x, y) = box_.bottomright();
+            (x + BADGE_OFFSET, y + BADGE_OFFSET)
+        }
+        _ => {
+            let (x, y) = box_.topleft();
+            (x - BADGE_OFFSET, y - BADGE_OFFSET)
+        }
     }
 }
 
