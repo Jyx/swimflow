@@ -1,0 +1,31 @@
+// edge-colors.diag -- colouring edge lines.
+//
+// An edge takes `color` like a node does: the line, its arrowheads and the
+// dot where it joins another edge are drawn in that colour. Any SVG colour
+// works (`red`, `"#2e7d32"`) and it combines with `style` and `label`:
+//
+//   A -> B [color = "#2e7d32"];
+//   A -> C [color = "#c62828", style = dashed];
+
+diagram edge_colors {
+  lane Developer {
+    Push [label = "Push change"];
+    Fix [label = "Fix the build"];
+  }
+  lane CI {
+    Build;
+    Test [label = "Run tests"];
+  }
+  lane Release {
+    Deploy;
+    Announce;
+  }
+
+  // The happy path in green, the failure path dashed in red.
+  Push -> Build -> Test [color = "#2e7d32"];
+  Test -> Deploy [color = "#2e7d32", label = "green"];
+  Build -> Fix [color = "#c62828", style = dashed, label = "broken", from_side = left ];
+  Test -> Fix [color = "#c62828", style = dashed, label = "red", to_side = right];
+  Fix -> Push [color = "#ef6c00", label = "retry"];
+  Deploy -> Announce [color = "#1565c0"];
+}

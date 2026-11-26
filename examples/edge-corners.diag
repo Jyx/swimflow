@@ -23,10 +23,10 @@ diagram edge_corners {
   }
 
   Order -> Check;
-  Check -> Pick [label = "ok"];
+  Check -> Pick [label = "ok", from_side = right];
   Check -> Reject;
   Reject -> Order [label = "fix", corner = square];
   Pick -> Pack -> Ship;
-  Pack -> Pick [label = "rework", from_side = left, to_side = left];
+  Pack -> Pick [label = "rework", from_side = right, to_side = right];
   Ship -> Receive [label = "deliver"];
 }

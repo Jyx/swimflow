@@ -86,6 +86,9 @@ What each example shows
    * - ``edge-corners.diag``
      - an order flow across three lanes with rounded edge corners
      - ``edge_corner = rounded``, ``corner = square`` on one loop
+   * - ``edge-colors.diag``
+     - a CI flow with a green happy path and a red failure path
+     - edge ``color``, combined with ``style = dashed`` and ``label``
    * - ``unicode.diag``
      - a multilingual workflow
      - unicode names, quoted ids, multiline labels

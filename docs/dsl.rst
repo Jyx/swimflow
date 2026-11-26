@@ -197,6 +197,22 @@ each turn instead; ``edge_corner`` sets it for every edge of the diagram, and
 
 Example: ``examples/edge-corners.diag``.
 
+3.3.3 Edge colours: ``color``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``color`` on an edge paints its line, its arrowheads and the dot where it
+joins another edge (default black). Any SVG colour works, and ``none`` hides
+the line. It combines with ``style`` and ``label``:
+
+.. code-block:: text
+
+    A -> B [color = "#2e7d32"];
+    A -> C [color = "#c62828", style = dashed, label = "failed"];
+
+Edges do not take a ``class``; set ``color`` on each edge.
+
+Example: ``examples/edge-colors.diag``.
+
 3.4 Legend block
 ~~~~~~~~~~~~~~~~
 
