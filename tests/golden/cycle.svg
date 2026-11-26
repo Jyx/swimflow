@@ -18,6 +18,6 @@
     <path fill="#000000" stroke="#000000" d="M 320 199 L 316 192 L 324 192 L 320 199 Z"/>
     <path fill="none" stroke="#000000" d="M 320 240 L 320 280"/>
     <path fill="#000000" stroke="#000000" d="M 320 279 L 316 272 L 324 272 L 320 279 Z"/>
-    <path fill="none" stroke="#000000" d="M 384 300 L 400 300 L 400 105 L 128 105 L 128 120"/>
+    <path fill="none" stroke="#000000" d="M 384 300 L 400 300 L 400 110 L 128 110 L 128 120"/>
     <path fill="#000000" stroke="#000000" d="M 128 119 L 124 112 L 132 112 L 128 119 Z"/>
 </svg>

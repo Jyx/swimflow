@@ -442,6 +442,21 @@ impl Metrics {
         }
     }
 
+    /// The height of the horizontal run that a looping edge takes just above
+    /// its target before dropping onto it.
+    ///
+    /// Normally that run is `span_height * 3/8` above the target. Above the
+    /// first row it would sit only a few pixels under the lane headers, so an
+    /// edge label centred on it would overlap the header; there it runs a
+    /// little closer to the target instead, which leaves room for the label.
+    fn approach_y(&self, cell: &PixelBox, target: &Node) -> i32 {
+        if target.grid.y == 0 {
+            cell.top().1 - self.span_height / 4
+        } else {
+            cell.top().1 - self.span_height / 2 + self.span_height / 8
+        }
+    }
+
     /// How far to push the horizontal run of a right-down edge below the usual
     /// track so that edges leaving one node for different columns do not lie on
     /// top of each other. The edge that goes farthest keeps the usual track and
@@ -655,7 +670,7 @@ impl Metrics {
                 lines.move_to(node1.bottom());
                 lines.line_to((cell1.bottom().0, cell1.bottom().1 + span_h / 2));
                 lines.line_to((cell2.right().0 + span_w / 4, cell1.bottom().1 + span_h / 2));
-                let y = cell2.top().1 - span_h / 2 + span_h / 8;
+                let y = self.approach_y(&cell2, to);
                 lines.line_to((cell2.right().0 + span_w / 4, y));
                 lines.line_to((cell2.top().0, y));
                 lines.line_to(node2.top());
@@ -663,7 +678,7 @@ impl Metrics {
             RelDir::LeftUp | RelDir::Left => {
                 lines.move_to(node1.right());
                 lines.line_to((cell1.right().0 + span_w / 4, cell1.right().1));
-                let y = cell2.top().1 - span_h / 2 + span_h / 8;
+                let y = self.approach_y(&cell2, to);
                 lines.line_to((cell1.right().0 + span_w / 4, y));
                 lines.line_to((cell2.top().0, y));
                 lines.line_to(node2.top());
@@ -788,7 +803,7 @@ impl Metrics {
             RelDir::LeftUp | RelDir::Left | RelDir::Same => {
                 lines.move_to(node1.right());
                 lines.line_to((cell1.right().0 + span_w / 4, cell1.right().1));
-                let y = cell2.top().1 - span_h / 2 + span_h / 8;
+                let y = self.approach_y(&cell2, to);
                 lines.line_to((cell1.right().0 + span_w / 4, y));
                 lines.line_to((cell2.top().0, y));
                 lines.line_to(node2.top());
@@ -810,7 +825,7 @@ impl Metrics {
                 if skipped {
                     lines.move_to(node1.right());
                     lines.line_to((cell1.right().0 + span_w / 2, cell1.right().1));
-                    let y = cell2.top().1 - span_h / 2 + span_h / 8;
+                    let y = self.approach_y(&cell2, to);
                     lines.line_to((cell1.right().0 + span_w / 2, y));
                     lines.line_to((cell2.top().0, y));
                 } else {
@@ -1415,6 +1430,28 @@ mod tests {
         let bus = |index: usize| m.edge_route(diagram, &diagram.edges[index]).polylines[0][1].1;
         // The farther target keeps the usual track; the nearer one drops below.
         assert_eq!(bus(1) + m.span_height / 8, bus(0));
+    }
+
+    #[test]
+    fn a_loop_to_the_first_row_keeps_clear_of_the_lane_header() {
+        // The run above the target must leave room for a label centred on it.
+        for source in [
+            "{ lane a { A; } lane b { B; } A -> B; B -> A; }",
+            "{ orientation = landscape; A -> B; B -> A; }",
+        ] {
+            let set = build::build_str(source).unwrap();
+            let diagram = &set.root().diagrams[0];
+            let m = Metrics::new(diagram);
+            let header = m.frame(&diagram.lanes).headerbox;
+            let route = m.edge_route(diagram, &diagram.edges[1]);
+            let run = route.polylines[0]
+                .windows(2)
+                .filter(|pair| pair[0].1 == pair[1].1)
+                .map(|pair| pair[0].1)
+                .min()
+                .expect("a horizontal run");
+            assert!(run - header.y2 >= 10, "{source}: run at {run}");
+        }
     }
 
     #[test]
