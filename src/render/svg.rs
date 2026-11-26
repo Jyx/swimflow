@@ -179,7 +179,13 @@ pub fn render_diagram_with_text(
         .iter()
         .map(|edge| metrics.edge_route(diagram, edge))
         .collect();
-    let labels = labels::layout(diagram, &metrics, &routes, text);
+    let badges: Vec<PixelBox> = diagram
+        .nodes
+        .iter()
+        .filter(|node| node.number.is_some())
+        .map(|node| badge_box(&metrics.cell(node), node))
+        .collect();
+    let labels = labels::layout(diagram, &metrics, &routes, &badges, text);
 
     let legend = legend::layout(diagram, text);
 
@@ -602,15 +608,9 @@ fn draw_badges(
             continue;
         };
 
-        let box_ = metrics.cell(node);
-        let (cx, cy) = badge_center(&box_, node);
+        let badge = badge_box(&metrics.cell(node), node);
+        let (cx, cy) = (badge.x1 + BADGE_RADIUS, badge.y1 + BADGE_RADIUS);
         let radius = BADGE_RADIUS;
-        let badge = PixelBox {
-            x1: cx - radius,
-            y1: cy - radius,
-            x2: cx + radius,
-            y2: cy + radius,
-        };
         let line = paint(node.linecolor.as_deref(), NODE_LINE);
         out.push_str(&format!(
             "<ellipse cx=\"{cx}\" cy=\"{cy}\" rx=\"{radius}\" ry=\"{radius}\" \
@@ -626,6 +626,17 @@ fn draw_badges(
             options,
             false,
         );
+    }
+}
+
+/// The box a node's sequence-number badge covers.
+fn badge_box(box_: &PixelBox, node: &crate::build::model::Node) -> PixelBox {
+    let (cx, cy) = badge_center(box_, node);
+    PixelBox {
+        x1: cx - BADGE_RADIUS,
+        y1: cy - BADGE_RADIUS,
+        x2: cx + BADGE_RADIUS,
+        y2: cy + BADGE_RADIUS,
     }
 }
 

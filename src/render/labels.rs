@@ -22,6 +22,9 @@ pub const OFFSET_PAD: i32 = 2;
 /// Below this segment length, offsetting is not worth it and the reference
 /// box is used instead.
 pub const MIN_OFFSET_WIDTH: i32 = 16;
+/// Pixels kept clear between an inline label and an obstacle (a
+/// sequence-number badge or another label) when the label slides along its run.
+pub const CLEAR_PAD: i32 = 3;
 
 /// Which side of a vertical shaft a label sits on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,13 +104,19 @@ impl Segment {
 
 /// Compute a placement for every edge, index-aligned with `diagram.edges`.
 /// `None` means "no label" (no `label`, or `style = none`).
+///
+/// `obstacles` are boxes drawn above the edges (the sequence-number badges)
+/// that an inline label slides away from. Labels are placed in edge order and
+/// each one also keeps clear of the labels placed before it.
 pub fn layout(
     diagram: &Diagram,
     metrics: &Metrics,
     routes: &[EdgeRoute],
+    obstacles: &[PixelBox],
     text: &mut TextMeasurer,
 ) -> Vec<Option<EdgeLabelLayout>> {
     let (page_w, _) = metrics.pagesize();
+    let mut placed: Vec<(String, PixelBox)> = Vec::new();
     diagram
         .edges
         .iter()
@@ -123,20 +132,108 @@ pub fn layout(
             }
             let label = edge.label.as_deref().filter(|label| !label.is_empty())?;
             let route = routes.get(index)?;
-            Some(place(label, edge, route, diagram, metrics, page_w, text))
+            let context = Context {
+                diagram,
+                metrics,
+                page_w,
+                obstacles,
+                placed: &placed,
+            };
+            let layout = place(label, edge, route, &context, text);
+            placed.push((label.to_string(), layout.text_box));
+            Some(layout)
         })
         .collect()
+}
+
+/// What a placement needs to know about the rest of the drawing.
+struct Context<'a> {
+    diagram: &'a Diagram,
+    metrics: &'a Metrics,
+    page_w: i32,
+    obstacles: &'a [PixelBox],
+    /// The labels placed so far, with their text.
+    placed: &'a [(String, PixelBox)],
+}
+
+fn overlaps(a: &PixelBox, b: &PixelBox, pad: i32) -> bool {
+    a.x1 < b.x2 + pad && a.x2 + pad > b.x1 && a.y1 < b.y2 + pad && a.y2 + pad > b.y1
+}
+
+/// The centre of an inline label of width `tw` on the run `lo..hi`.
+///
+/// Start in the middle of the run. If an earlier edge put the same text on the
+/// same line within this run (edges that merge into one line towards a shared
+/// target), reuse that spot so the line carries one label. Otherwise slide the
+/// label outward from the middle, a pixel at a time, to the nearest spot that
+/// clears every obstacle and earlier label; keep the middle if none does.
+fn inline_centre(
+    label: &str,
+    lo: i32,
+    hi: i32,
+    y: i32,
+    tw: i32,
+    th: i32,
+    context: &Context,
+) -> i32 {
+    let text_box = |centre: i32| PixelBox {
+        x1: centre - tw / 2,
+        y1: y - th / 2,
+        x2: centre + (tw - tw / 2),
+        y2: y - th / 2 + th,
+    };
+    let min = lo + tw / 2 + GAP_PAD;
+    let max = hi - (tw - tw / 2) - GAP_PAD;
+    let mid = lo + (hi - lo) / 2;
+
+    for (text, other) in context.placed {
+        let centre = other.x1 + tw / 2;
+        if text == label
+            && other.x2 - other.x1 == tw
+            && *other == text_box(centre)
+            && (min..=max).contains(&centre)
+        {
+            return centre;
+        }
+    }
+
+    let clear = |centre: i32| {
+        let candidate = text_box(centre);
+        context
+            .obstacles
+            .iter()
+            .chain(context.placed.iter().map(|(_, other)| other))
+            .all(|other| !overlaps(&candidate, other, CLEAR_PAD))
+    };
+    if clear(mid) {
+        return mid;
+    }
+    for step in 1..=(hi - lo) {
+        for centre in [mid + step, mid - step] {
+            if (min..=max).contains(&centre) && clear(centre) {
+                return centre;
+            }
+        }
+        if mid + step > max && mid - step < min {
+            break;
+        }
+    }
+    mid
 }
 
 fn place(
     label: &str,
     edge: &crate::build::model::Edge,
     route: &EdgeRoute,
-    diagram: &Diagram,
-    metrics: &Metrics,
-    page_w: i32,
+    context: &Context,
     text: &mut TextMeasurer,
 ) -> EdgeLabelLayout {
+    let Context {
+        diagram,
+        metrics,
+        page_w,
+        ..
+    } = *context;
     let segments = collect_segments(route);
     let natural = text.measure(label, None);
     let tw = natural.width.ceil() as i32;
@@ -152,7 +249,7 @@ fn place(
         && segment.len() >= tw + 2 * GAP_PAD
     {
         let (lo, hi) = segment.x_range();
-        let mid = lo + (hi - lo) / 2;
+        let mid = inline_centre(label, lo, hi, segment.y1, tw, th, context);
         let gap = (mid - (tw / 2 + GAP_PAD), mid + (tw - tw / 2 + GAP_PAD));
         let text_box = PixelBox {
             x1: mid - tw / 2,
@@ -277,8 +374,51 @@ mod tests {
             .map(|edge| metrics.edge_route(diagram, edge))
             .collect();
         let mut text = TextMeasurer::default_size();
-        let labels = layout(diagram, &metrics, &routes, &mut text);
+        let labels = layout(diagram, &metrics, &routes, &[], &mut text);
         (routes, labels)
+    }
+
+    fn layouts_with(source: &str, obstacles: &[PixelBox]) -> Vec<Option<EdgeLabelLayout>> {
+        let set = build::build_str(source).unwrap();
+        let diagram = &set.root().diagrams[0];
+        let metrics = Metrics::new(diagram);
+        let routes: Vec<EdgeRoute> = diagram
+            .edges
+            .iter()
+            .map(|edge| metrics.edge_route(diagram, edge))
+            .collect();
+        let mut text = TextMeasurer::default_size();
+        layout(diagram, &metrics, &routes, obstacles, &mut text)
+    }
+
+    #[test]
+    fn inline_label_slides_off_an_obstacle() {
+        let source = r#"{ orientation = landscape; A -> B [label = "abc"]; }"#;
+        let free = layouts_with(source, &[]);
+        let free = &free[0].as_ref().unwrap().text_box;
+        // An obstacle (a badge) right where the label would go.
+        let badge = PixelBox {
+            x1: free.x1 - 2,
+            y1: free.y1 - 2,
+            x2: free.x1 + 8,
+            y2: free.y2 + 2,
+        };
+        let moved = layouts_with(source, &[badge]);
+        let moved = moved[0].as_ref().unwrap();
+        assert!(matches!(moved.kind, EdgeLabelKind::Inline { .. }));
+        assert_eq!(moved.text_box.y1, free.y1, "stays on the run");
+        assert!(!overlaps(&moved.text_box, &badge, CLEAR_PAD), "{moved:?}");
+    }
+
+    #[test]
+    fn merging_edges_with_one_label_share_its_place() {
+        // Both loops run back to A on the same line above it.
+        let source = r#"{ orientation = landscape; A -> B -> C;
+            B -> A [label = "reset"]; C -> A [label = "reset"]; }"#;
+        let labels = layouts_with(source, &[]);
+        let first = &labels[2].as_ref().unwrap().text_box;
+        let second = &labels[3].as_ref().unwrap().text_box;
+        assert_eq!(first, second);
     }
 
     #[test]
