@@ -4,6 +4,7 @@
 //! from the same SVG tree so all formats share one layout and one font.
 
 pub mod bundle;
+pub mod joins;
 pub mod labels;
 pub mod legend;
 pub mod pdf;

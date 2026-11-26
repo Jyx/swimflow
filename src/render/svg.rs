@@ -15,6 +15,7 @@ use crate::core::svg::{
     self, TextAlign, TextStyle, close_document, dash_style, escape_xml, open_document,
 };
 use crate::metrics::{EdgeRoute, Metrics, PixelBox};
+use crate::render::joins;
 use crate::render::labels::{self, EdgeLabelKind, EdgeLabelLayout};
 use crate::render::legend::{self, LegendGlyph, LegendLayout};
 use crate::render::{RenderError, RenderOptions, Renderer};
@@ -250,6 +251,7 @@ pub fn render_diagram_with_text(
     draw_frame(&mut out, diagram, &metrics);
     draw_nodes(&mut out, text, diagram, &metrics, options, links);
     draw_edge_shafts(&mut out, diagram, &routes, &labels);
+    draw_joins(&mut out, diagram, &routes);
     draw_edge_labels(&mut out, text, diagram, &labels, options);
     draw_badges(&mut out, text, diagram, &metrics, options);
 
@@ -517,6 +519,29 @@ fn draw_edge_shafts(
                 points.join(" ")
             ));
         }
+    }
+}
+
+/// Radius of the dot where two edges to one target run onto one line.
+const JOIN_RADIUS: i32 = 3;
+
+/// A dot where an edge joins another on its way to the same target.
+fn draw_joins(out: &mut String, diagram: &Diagram, routes: &[EdgeRoute]) {
+    let visible: Vec<bool> = diagram
+        .edges
+        .iter()
+        .map(|edge| {
+            !edge
+                .style
+                .as_deref()
+                .is_some_and(|style| style.eq_ignore_ascii_case("none"))
+        })
+        .collect();
+    for (index, (x, y)) in joins::joins(routes, &visible) {
+        let color = paint(diagram.edges[index].color.as_deref(), TEXT_COLOR);
+        out.push_str(&format!(
+            "<circle cx=\"{x}\" cy=\"{y}\" r=\"{JOIN_RADIUS}\" fill=\"{color}\" stroke=\"none\"/>\n"
+        ));
     }
 }
 
