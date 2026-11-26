@@ -659,8 +659,8 @@ impl Metrics {
                 lines.move_to(node1.bottom());
                 if skipped {
                     lines.line_to((cell1.bottom().0, cell1.bottom().1 + span_h / 2));
-                    lines.line_to((cell1.right().0 + span_w / 2, cell1.bottom().1 + span_h / 2));
-                    lines.line_to((cell2.right().0 + span_w / 2, cell2.top().1 - span_h / 2));
+                    lines.line_to((cell1.right().0 + span_w / 4, cell1.bottom().1 + span_h / 2));
+                    lines.line_to((cell2.right().0 + span_w / 4, cell2.top().1 - span_h / 2));
                     lines.line_to((cell2.top().0, cell2.top().1 - span_h / 2));
                 }
                 lines.line_to(node2.top());
