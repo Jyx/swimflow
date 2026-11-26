@@ -14,7 +14,9 @@
 //!
 //! Constants follow `blockdiag.metrics.DiagramMetrics`.
 
-use crate::build::model::{Diagram, Direction, DocumentSet, Edge, Lane, Node, Orientation};
+use crate::build::model::{Diagram, Direction, DocumentSet, Edge, Lane, Node, Orientation, Side};
+
+mod sides;
 
 /// `cellsize` in blockdiag.
 pub const CELLSIZE: i32 = 8;
@@ -396,34 +398,47 @@ impl Metrics {
     /// `LandscapeEdgeMetrics` including the `EdgeLayoutManager` "skipped"
     /// detection. Ports of `EdgeMetrics._shaft`, `_head` and `headshapes`.
     pub fn edge_route(&self, diagram: &Diagram, edge: &Edge) -> EdgeRoute {
+        if edge.from_side.is_some() || edge.to_side.is_some() {
+            return self.sided_route(diagram, edge);
+        }
+
         let from = diagram.node(edge.from);
         let to = diagram.node(edge.to);
         let rel = relative_direction(from, to);
         let skipped = edge_is_skipped(diagram, from, to, rel);
         let hstyle = edge.attrs.get("hstyle").and_then(|v| v.as_deref());
 
-        let (heads, polylines) = match diagram.orientation {
-            Orientation::Portrait => (
-                self.portrait_headshapes(edge.dir, rel, skipped, hstyle),
-                self.portrait_shaft(from, to, rel, skipped, self.bus_shift(diagram, edge, rel)),
-            ),
-            Orientation::Landscape => (
-                self.landscape_headshapes(edge.dir, rel, skipped, hstyle),
-                self.landscape_shaft(from, to, rel, skipped),
-            ),
+        let heads = match diagram.orientation {
+            Orientation::Portrait => self.portrait_headshapes(edge.dir, rel, skipped, hstyle),
+            Orientation::Landscape => self.landscape_headshapes(edge.dir, rel, skipped, hstyle),
         };
+        let polylines = self.auto_shaft(diagram, edge);
 
         let mut head_polygons = Vec::new();
         if let Some(head) = heads[0] {
-            head_polygons.push(self.head_polygon(from, head, hstyle));
+            head_polygons.push(self.head_polygon(from, head, hstyle, 0));
         }
         if let Some(head) = heads[1] {
-            head_polygons.push(self.head_polygon(to, head, hstyle));
+            head_polygons.push(self.head_polygon(to, head, hstyle, 0));
         }
 
         EdgeRoute {
             polylines,
             heads: head_polygons,
+        }
+    }
+
+    /// The automatic shaft of an edge, ignoring `from_side` / `to_side`.
+    fn auto_shaft(&self, diagram: &Diagram, edge: &Edge) -> Vec<Vec<(i32, i32)>> {
+        let from = diagram.node(edge.from);
+        let to = diagram.node(edge.to);
+        let rel = relative_direction(from, to);
+        let skipped = edge_is_skipped(diagram, from, to, rel);
+        match diagram.orientation {
+            Orientation::Portrait => {
+                self.portrait_shaft(from, to, rel, skipped, self.bus_shift(diagram, edge, rel))
+            }
+            Orientation::Landscape => self.landscape_shaft(from, to, rel, skipped),
         }
     }
 
@@ -910,7 +925,16 @@ impl Metrics {
     }
 
     /// `EdgeMetrics._head`: the arrowhead polygon for one node endpoint.
-    fn head_polygon(&self, node: &Node, head: Head, hstyle: Option<&str>) -> Vec<(i32, i32)> {
+    ///
+    /// `offset` slides the head along the node side, for edges that were
+    /// moved off the middle of a side (see `sides`).
+    fn head_polygon(
+        &self,
+        node: &Node,
+        head: Head,
+        hstyle: Option<&str>,
+        offset: i32,
+    ) -> Vec<(i32, i32)> {
         let cell = CELLSIZE;
         let box_ = self.cell(node);
         let (x, y) = match head {
@@ -918,6 +942,10 @@ impl Metrics {
             Head::Down | Head::RDown => box_.top(),
             Head::Right | Head::RRight => box_.left(),
             Head::Left | Head::RLeft => box_.right(),
+        };
+        let (x, y) = match head {
+            Head::Up | Head::RUp | Head::Down | Head::RDown => (x + offset, y),
+            _ => (x, y + offset),
         };
 
         let mut points: Vec<(i32, i32)> = match head {

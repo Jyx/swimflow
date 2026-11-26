@@ -195,7 +195,39 @@ pub struct Edge {
     pub label: Option<String>,
     pub color: Option<String>,
     pub style: Option<String>,
+    /// `from_side`: the side of the source node the edge leaves from, when
+    /// the file asks for one; `None` keeps the automatic route.
+    pub from_side: Option<Side>,
+    /// `to_side`: the side of the target node the edge enters at.
+    pub to_side: Option<Side>,
     pub attrs: AttrMap,
+}
+
+/// A side of a node box, for the `from_side` / `to_side` edge attributes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Side {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Side {
+    /// Parse an attribute value (case-insensitive).
+    pub fn parse(value: &str) -> Option<Side> {
+        match value.to_ascii_lowercase().as_str() {
+            "top" => Some(Side::Top),
+            "bottom" => Some(Side::Bottom),
+            "left" => Some(Side::Left),
+            "right" => Some(Side::Right),
+            _ => None,
+        }
+    }
+
+    /// True for the left and right sides.
+    pub fn is_horizontal(self) -> bool {
+        matches!(self, Side::Left | Side::Right)
+    }
 }
 
 /// A swimlane (activity lane).

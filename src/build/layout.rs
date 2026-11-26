@@ -13,7 +13,7 @@ use super::grid;
 use super::link::link_from_attrs;
 use super::model::{
     AttrMap, Diagram, DiagramId, Direction, Edge, Lane, Legend, LegendEntry, LegendPosition,
-    NodeId, Numbering, Orientation,
+    NodeId, Numbering, Orientation, Side,
 };
 
 pub(super) fn build_diagram(
@@ -125,6 +125,8 @@ fn find_or_create_edge(diagram: &mut Diagram, from: NodeId, to: NodeId) -> usize
         label: None,
         color: None,
         style: None,
+        from_side: None,
+        to_side: None,
         attrs: AttrMap::new(),
     });
     diagram.edges.len() - 1
@@ -264,6 +266,18 @@ fn apply_node_attr(
     Ok(())
 }
 
+/// Parse a `from_side` / `to_side` value; a bare attribute means "automatic".
+fn parse_side(name: &str, value: Option<&str>) -> Result<Option<Side>, BuildError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    Side::parse(value).map(Some).ok_or_else(|| {
+        BuildError::Message(format!(
+            "invalid {name}: {value:?} (expected top, bottom, left or right)"
+        ))
+    })
+}
+
 fn apply_edge_attrs(
     diagram: &mut Diagram,
     idx: usize,
@@ -277,6 +291,8 @@ fn apply_edge_attrs(
             "label" => diagram.edges[idx].label = value,
             "color" => diagram.edges[idx].color = value,
             "style" => diagram.edges[idx].style = value,
+            "from_side" => diagram.edges[idx].from_side = parse_side(&name, value.as_deref())?,
+            "to_side" => diagram.edges[idx].to_side = parse_side(&name, value.as_deref())?,
             _ => {}
         }
     }

@@ -144,6 +144,36 @@ Canonical form uses the existing attribute syntax:
     A -> B [label = "approved"];
     A -> B -> C [label = "step"];     # applies to both hops (reference semantics)
 
+3.3.1 Edge sides: ``from_side`` and ``to_side``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+By default an edge leaves a node at the bottom and enters the next at the top
+(at the right and left in landscape). Two edge attributes override that, one
+edge at a time:
+
+.. code-block:: text
+
+    A -> B [from_side = right, to_side = top];
+    A -> C [label = "retry", from_side = left];    # keeps the automatic entry
+
+* Each is one of ``top | bottom | left | right`` (case-insensitive); any other
+  value is a build error.
+* An edge that names neither is routed exactly as before. An edge that names
+  one keeps the automatic side at the other end.
+* The route is orthogonal with at most three bends. It leaves the node with a
+  short stub at a right angle and takes the fewest turns to the stub of the
+  target. It does not steer around other nodes, so choose sides that keep it
+  clear of them.
+* The arrowhead sits on the side the edge enters (and on the side it leaves for
+  ``<-`` and ``<->``). ``label``, ``style``, ``color`` and ``hstyle`` work as on
+  any other edge.
+* Edges that share a side of one node are spread along it, ordered by where the
+  node at the other end lies so the lines do not cross. When an edge without
+  sides already uses the middle of that side, the others keep off the middle.
+* It works in portrait and in landscape.
+
+Examples: ``examples/edge-sides.diag`` and ``examples/edge-sides-landscape.diag``.
+
 3.4 Legend block
 ~~~~~~~~~~~~~~~~
 

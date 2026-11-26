@@ -214,6 +214,22 @@ fn snapshot_legend() {
     assert_snapshot("legend", LEGEND);
 }
 
+const EDGE_SIDES: &str = r##"{
+  lane a { A; B; }
+  lane b { C; }
+  lane c { D; }
+  A -> C;
+  C -> D [label = "ok"];
+  C -> B [label = "again", from_side = left, to_side = right];
+  C -> A [from_side = left, to_side = bottom];
+  A -> D [style = dotted, from_side = right, to_side = right];
+}"##;
+
+#[test]
+fn snapshot_edge_sides() {
+    assert_snapshot("edge_sides", EDGE_SIDES);
+}
+
 #[test]
 fn snapshot_landscape() {
     assert_snapshot("landscape", LANDSCAPE);

@@ -77,6 +77,12 @@ What each example shows
    * - ``autolane.diag``
      - deriving lanes from node-name prefixes
      - ``plugin autolane``, ``dev_*`` / ``ops_*`` nodes
+   * - ``edge-sides.diag``
+     - a review loop and a shortcut around the main flow
+     - ``from_side`` / ``to_side``, edges spread along a shared side
+   * - ``edge-sides-landscape.diag``
+     - a retry loop over the top and a hotfix underneath
+     - ``from_side`` / ``to_side`` in landscape
    * - ``unicode.diag``
      - a multilingual workflow
      - unicode names, quoted ids, multiline labels

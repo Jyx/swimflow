@@ -1,0 +1,42 @@
+// edge-sides.diag -- choosing the side an edge leaves and enters at.
+//
+// Edges leave a node at the bottom and enter at the top. `from_side` and
+// `to_side` (top | bottom | left | right) override that for one edge, which
+// keeps a long or looping edge off the lines it would otherwise share. An
+// edge that names no side is routed as usual, and an edge that names only one
+// keeps the automatic side at the other end.
+//
+// Edges that use the same side of a node are spread along it, ordered by where
+// the other end lies, so they do not sit on top of each other.
+
+diagram edge_sides {
+  numbering = topological;
+
+  class step [color = "#cfe8ff", shape = roundedbox];
+  class gate [color = "#ffe9b8", shape = roundedbox];
+
+  lane "Author" [color = "#eaf3ff"] {
+    Draft [label = "Write the change", class = step];
+    Revise [label = "Revise", class = step];
+  }
+  lane "Reviewer" [color = "#fff4d6"] {
+    Review [label = "Review", class = gate];
+  }
+  lane "Release" [color = "#eaf7ea"] {
+    Merge [label = "Merge", class = step];
+    Publish [label = "Publish", class = step];
+  }
+
+  Draft -> Review;
+  Review -> Merge [label = "approved"];
+  Merge -> Publish;
+
+  // Feedback leaves the reviewer at the left. Both edges use that side, so
+  // they are spread along it, the upper one first.
+  Review -> Revise [label = "changes", from_side = left, to_side = right];
+  Review -> Draft [label = "rejected", from_side = left, to_side = bottom];
+
+  // A shortcut that goes around the main flow instead of over it.
+  Draft -> Publish [label = "trivial fix", style = dotted,
+                    from_side = right, to_side = right];
+}

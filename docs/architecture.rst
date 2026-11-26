@@ -61,6 +61,7 @@ implementation's ``builder.py`` (grid) versus ``metrics.py`` (pixels).
           grid.rs          DiagramLayoutManager port (detect_circulars, set_node_height…)
           link.rs          ref/href resolution across diagrams/files
         metrics.rs         grid → pixel boxes; lane frame/header; SpreadSheet port
+        metrics/sides.rs   edges that name from_side/to_side: orthogonal routes, slots
         text.rs            cosmic-text measurement + wrapping, embedded font
         render/
           mod.rs           Renderer trait + format dispatch
