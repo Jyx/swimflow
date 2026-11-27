@@ -35,11 +35,12 @@ use super::{DiagramPlugin, DumpKind, PluginError, RenderContext, RenderMode, Ren
 const RUNTIME: &str = include_str!("runtime.js");
 
 /// The buttons in the page bar of an HTML bundle that fold or unfold every
-/// branch. The runtime gives them their behavior; a file or an image has no
-/// buttons.
+/// branch, and the one that hides or shows the fold circles. The runtime
+/// gives them their behavior; a file or an image has no buttons.
 const FOLD_ALL: &str = "<div class=\"swimflow-toolbar\">\
 <button type=\"button\" class=\"tree-collapse-all\">Collapse all</button>\
 <button type=\"button\" class=\"tree-expand-all\">Expand all</button>\
+<button type=\"button\" class=\"tree-folding-toggle\" aria-pressed=\"true\">Hide folding</button>\
 </div>\n";
 
 /// The tree diagram type.
@@ -139,7 +140,15 @@ impl DiagramPlugin for TreePlugin {
             }
             // An export of the live preview carries the folds the user made.
             let folded = context.options.view.collapsed.get(&key);
-            let svg = render::render_with_links(tree, &options, &links, folded);
+            // A file of the live preview leaves out the circles the user hid.
+            let hide_toggles = context.mode != RenderMode::Bundle
+                && context
+                    .options
+                    .view
+                    .hidden
+                    .get(&key)
+                    .is_some_and(|tokens| tokens.contains("folding"));
+            let svg = render::render_with_links(tree, &options, &links, folded, hide_toggles);
             let mut section = Section::new(key, id, svg).with_script(RUNTIME);
             // A tree whose nodes have no children has nothing to fold.
             if context.mode == RenderMode::Bundle && section.svg.contains("class=\"tree-toggle\"") {

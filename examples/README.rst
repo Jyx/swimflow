@@ -214,7 +214,8 @@ the tree from left to right.
 Every node with children has a small circle where its connector leaves it:
 click it (in the live preview or in an HTML bundle) to fold the branch, and
 again to unfold it. The **Collapse all** and **Expand all** buttons in the top
-bar fold or unfold every branch at once. A minus means the
+bar fold or unfold every branch at once, and **Hide folding** hides the
+circles (**Show folding** brings them back). A minus means the
 children are shown, a plus means they are folded away; ``collapsed`` starts a
 branch folded. ``ref = "other"`` makes a node open another ``tree`` block of
 the same file (the bundle's back button returns).

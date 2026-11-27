@@ -888,6 +888,13 @@ body.splitting iframe { pointer-events: none; }
         }
         parts.push('view:collapsed:' + encodeURIComponent(sections[i].getAttribute('data-diagram') || '') +
           '=' + folded.join(','));
+        // A tree whose fold circles were hidden (src/plugin/tree/runtime.js)
+        // downloads without them.
+        var group = sections[i].querySelector('.swimflow-tree');
+        if (group && group.getAttribute('data-folding-hidden') === '1') {
+          parts.push('view:hidden:' + encodeURIComponent(sections[i].getAttribute('data-diagram') || '') +
+            '=folding');
+        }
       }
       // A manifest keeps what is hidden on its section (see
       // src/plugin/manifest/runtime.js); the column, row or cell filter becomes `only:cN` / `only:rN` (both for a cell).

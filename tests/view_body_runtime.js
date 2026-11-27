@@ -42,6 +42,14 @@ const scenarios = {
     const only = element({ 'data-diagram': 'default' }, { '.tree-node': [node('n0'), node('n1')] });
     return { sections: [only], active: only };
   },
+  // A tree whose fold circles were hidden with the toolbar button.
+  nofolding: () => {
+    const only = element(
+      { 'data-diagram': 'default' },
+      { '.tree-node': [node('n0')], '.swimflow-tree': [element({ 'data-folding-hidden': '1' })] }
+    );
+    return { sections: [only], active: only };
+  },
   // Other diagram types have no tree nodes: only the open diagram is sent.
   activity: () => {
     const only = element({ 'data-diagram': 'detail' });

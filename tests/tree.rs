@@ -13,13 +13,16 @@ use swimflow::plugin::{DiagramPlugin, RenderContext, RenderMode, Rendered};
 use swimflow::render::RenderOptions;
 
 fn render(source: &str, mode: RenderMode) -> Rendered {
-    let options = RenderOptions::default();
+    render_with(source, mode, &RenderOptions::default())
+}
+
+fn render_with(source: &str, mode: RenderMode, options: &RenderOptions) -> Rendered {
     let load = LoadOptions::default();
     let overlay = Overlay::new();
     let context = RenderContext {
         source,
         path: None,
-        options: &options,
+        options,
         mode,
         load: &load,
         pixels: false,
@@ -151,6 +154,8 @@ fn a_bundle_has_fold_all_buttons_for_each_tree_and_a_file_does_not() {
     assert_eq!(page.matches("class=\"tree-expand-all\"").count(), 2);
     assert!(page.contains(">Collapse all</button>"));
     assert!(page.contains(">Expand all</button>"));
+    assert_eq!(page.matches("class=\"tree-folding-toggle\"").count(), 2);
+    assert!(page.contains(">Hide folding</button>"));
 
     // A tree without a single branch has nothing to fold, so no buttons.
     let flat = render("tree f { root A; }", RenderMode::Bundle);
@@ -159,6 +164,24 @@ fn a_bundle_has_fold_all_buttons_for_each_tree_and_a_file_does_not() {
     let standalone = render(source, RenderMode::Standalone);
     assert!(standalone.sections.iter().all(|s| s.toolbar.is_empty()));
     assert!(!standalone.sections[0].svg.contains("tree-collapse-all"));
+}
+
+#[test]
+fn a_download_with_hidden_folding_has_no_circles() {
+    let source = "tree { A { B; } }";
+    let mut options = RenderOptions::default();
+    options
+        .view
+        .hidden
+        .insert("default".to_string(), ["folding".to_string()].into());
+    let hidden = render_with(source, RenderMode::Standalone, &options);
+    assert!(
+        !hidden.sections[0].svg.contains("tree-toggle"),
+        "{}",
+        hidden.sections[0].svg
+    );
+    let shown = render(source, RenderMode::Standalone);
+    assert!(shown.sections[0].svg.contains("tree-toggle"));
 }
 
 #[test]

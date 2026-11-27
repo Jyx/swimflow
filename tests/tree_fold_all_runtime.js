@@ -26,6 +26,7 @@ const slot = doc.querySelector('.swimflow-toolbar-slot');
 const svg = section.querySelector('svg');
 const collapseButton = slot ? slot.querySelector('.tree-collapse-all') : null;
 const expandButton = slot ? slot.querySelector('.tree-expand-all') : null;
+const foldingButton = slot ? slot.querySelector('.tree-folding-toggle') : null;
 if (!collapseButton || !expandButton) {
   console.error('the page bar has no "Collapse all" and "Expand all" buttons');
   process.exit(2);
@@ -112,6 +113,28 @@ svg.querySelectorAll('.tree-node').forEach((element, i) => {
 svg.querySelectorAll('.tree-toggle').forEach((toggle) => {
   same(`expanded toggle ${nodeId(toggle)} label`, toggle.getAttribute('aria-label'), 'Collapse');
 });
+
+// ---- Hide folding: the circles go, the folds and the layout stay ----------
+
+if (!foldingButton) { console.error('the page bar has no "Hide folding" button'); process.exit(2); }
+click(foldingButton);
+same('folding button label', foldingButton.textContent, 'Show folding');
+same('folding button state', foldingButton.getAttribute('aria-pressed'), 'false');
+svg.querySelectorAll('.tree-toggle').forEach((toggle) => {
+  same(`hidden toggle ${nodeId(toggle)} display`, toggle.getAttribute('display'), 'none');
+});
+// A relayout (here: collapse all) keeps them hidden.
+click(collapseButton);
+svg.querySelectorAll('.tree-toggle').forEach((toggle) => {
+  same(`hidden toggle ${nodeId(toggle)} after relayout`, toggle.getAttribute('display'), 'none');
+});
+click(expandButton);
+click(foldingButton);
+same('folding button label again', foldingButton.textContent, 'Hide folding');
+svg.querySelectorAll('.tree-toggle').forEach((toggle) => {
+  same(`shown toggle ${nodeId(toggle)} display`, toggle.getAttribute('display'), null);
+});
+same('width after folding', svg.getAttribute('width'), start.width);
 
 if (failures) { console.error(failures + ' mismatches'); process.exit(1); }
 console.log('ok');

@@ -71,7 +71,7 @@ impl Links {
 
 /// Render a tree as a standalone SVG document (no navigation).
 pub fn render(tree: &Tree, options: &RenderOptions) -> String {
-    render_with_links(tree, options, &Links::default(), None)
+    render_with_links(tree, options, &Links::default(), None, false)
 }
 
 /// Render a tree as an SVG document.
@@ -80,12 +80,14 @@ pub fn render(tree: &Tree, options: &RenderOptions) -> String {
 /// are folded), or in the state `folded` describes.
 /// Every element a runtime needs to fold and unfold the branches carries the
 /// geometry in `data-*` attributes, so an HTML bundle can lay the tree out
-/// again without the server.
+/// again without the server. With `hide_toggles` the fold circles are left
+/// out (a download of a live preview whose folding was hidden).
 pub fn render_with_links(
     tree: &Tree,
     options: &RenderOptions,
     links: &Links,
     folded: Option<&BTreeSet<usize>>,
+    hide_toggles: bool,
 ) -> String {
     let mut text = TextMeasurer::from_spec(&options.font);
     let layout = layout::layout_with(tree, &mut text, folded);
@@ -114,7 +116,9 @@ pub fn render_with_links(
     ));
     draw_edges(&mut out, &mut text, &layout, options);
     draw_nodes(&mut out, &mut text, &layout, options, links);
-    draw_toggles(&mut out, &layout);
+    if !hide_toggles {
+        draw_toggles(&mut out, &layout);
+    }
     out.push_str("</g>\n");
 
     svg::close_document(&mut out);

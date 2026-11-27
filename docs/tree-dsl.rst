@@ -103,11 +103,14 @@ In an HTML bundle (the live preview and ``--bundle``) clicking the circle (or
 pressing Enter/Space on it) folds or unfolds the branch and the tree is laid
 out again, so the canvas shrinks and grows. In the top bar of a bundle, next
 to the zoom controls, two buttons, **Collapse all** and **Expand all**, fold
-every branch (the ones inside a folded branch too) or unfold them all. They are HTML
+every branch (the ones inside a folded branch too) or unfold them all, and a
+third, **Hide folding** / **Show folding**, hides or shows the circles without
+changing the folds or the layout. They are HTML
 controls, so an SVG, PNG or PDF has none. ``swimflow`` on the command line
 writes the initial state (``collapsed`` branches folded). The **Download**
 button of the live preview writes what is on screen: the folds the user made
-are sent along, so a PNG, PDF, SVG or HTML shows the same branches folded, and
+are sent along, so a PNG, PDF, SVG or HTML shows the same branches folded (and
+no circles if they were hidden), and
 an export of a file with several trees contains the tree that is open.
 
 How it works: the SVG carries the geometry of every node in ``data-*``

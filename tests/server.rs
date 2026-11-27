@@ -590,6 +590,10 @@ fn the_view_the_page_sends_is_understood_by_the_server() {
         view("unfolded"),
         "&view:active=default&view:collapsed:default="
     );
+    assert_eq!(
+        view("nofolding"),
+        "&view:active=default&view:collapsed:default=&view:hidden:default=folding"
+    );
     assert_eq!(view("activity"), "&view:active=detail");
     assert_eq!(
         view("manifest"),

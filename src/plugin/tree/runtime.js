@@ -276,6 +276,7 @@
       };
     });
     var result = layoutTree(nodes, group.getAttribute('data-orientation'));
+    var foldingHidden = group.getAttribute('data-folding-hidden') === '1';
 
     function find(selector, index) {
       return group.querySelector(selector + '[data-for="n' + index + '"]');
@@ -307,7 +308,7 @@
       var toggle = find('.tree-toggle', index);
       if (toggle) {
         shift(toggle, result.toggles[index][0], result.toggles[index][1]);
-        show(toggle, result.visible[index]);
+        show(toggle, result.visible[index] && !foldingHidden);
         var collapsed = nodes[index].collapsed;
         var plus = toggle.querySelector('.tree-plus');
         if (plus) show(plus, collapsed);
@@ -348,6 +349,17 @@
     relayout(group);
   }
 
+  // Hides or shows every fold circle; the layout and the folds are untouched.
+  function setFolding(group, visible, button) {
+    if (visible) group.removeAttribute('data-folding-hidden');
+    else group.setAttribute('data-folding-hidden', '1');
+    relayout(group);
+    if (button) {
+      button.setAttribute('aria-pressed', visible ? 'true' : 'false');
+      button.textContent = visible ? 'Hide folding' : 'Show folding';
+    }
+  }
+
   // The fold-all buttons live in the page bar, outside the section they act on.
   function sectionOf(element) {
     var section = element && element.closest ? element.closest('.swimflow-diagram') : null;
@@ -368,6 +380,16 @@
       var section = sectionOf(button);
       var tree = section ? section.querySelector('.swimflow-tree') : null;
       if (tree) setAll(tree, !!collapseAll);
+      return;
+    }
+    var folding = target && target.closest ? target.closest('.tree-folding-toggle') : null;
+    if (folding) {
+      event.preventDefault();
+      var foldingSection = sectionOf(folding);
+      var foldingTree = foldingSection ? foldingSection.querySelector('.swimflow-tree') : null;
+      if (foldingTree) {
+        setFolding(foldingTree, foldingTree.getAttribute('data-folding-hidden') === '1', folding);
+      }
       return;
     }
     var toggle = target && target.closest ? target.closest('.tree-toggle') : null;
