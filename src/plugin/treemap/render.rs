@@ -164,6 +164,7 @@ fn draw_label(
     underline: bool,
 ) {
     let color = paint(node.attr("textcolor"), TEXT_COLOR);
+    let bold = layout::is_bold(&node.attrs);
     let value = fmt_value(node.value);
 
     if node.header {
@@ -192,6 +193,7 @@ fn draw_label(
             options,
             TextAlign::Left,
             underline,
+            bold,
             "treemap-label",
         );
         if node.show_value && value_width <= header.width() as f32 {
@@ -205,6 +207,7 @@ fn draw_label(
                 options,
                 TextAlign::Right,
                 false,
+                bold,
                 "treemap-value",
             );
         }
@@ -246,6 +249,7 @@ fn draw_label(
             options,
             TextAlign::Center,
             underline,
+            bold,
             "treemap-label",
         );
         draw_fitted(
@@ -258,6 +262,7 @@ fn draw_label(
             options,
             TextAlign::Center,
             false,
+            bold,
             "treemap-value",
         );
     } else {
@@ -271,6 +276,7 @@ fn draw_label(
             options,
             TextAlign::Center,
             underline,
+            bold,
             "treemap-label",
         );
     }
@@ -288,6 +294,7 @@ fn draw_fitted(
     options: &RenderOptions,
     align: TextAlign,
     underline: bool,
+    bold: bool,
     class: &str,
 ) {
     let Some(fitted) = fit(text, value, max_width) else {
@@ -299,7 +306,7 @@ fn draw_fitted(
         text_as_paths: options.text_as_paths,
         align,
         underline,
-        bold: false,
+        bold,
     };
     svg::draw_text(out, text, box_, &fitted, &style);
     out.push_str("</g>\n");
@@ -421,6 +428,18 @@ mod tests {
         assert!(!hidden.contains("class=\"treemap-value\""));
         assert!(hidden.contains(">A</text>"), "{hidden}");
         assert!(!hidden.contains(">42</text>"), "{hidden}");
+    }
+
+    #[test]
+    fn a_bold_node_outlines_its_label_and_value() {
+        let svg = svg_of(
+            "treemap { class strong [bold]; A: 2 [class = strong]; B: 1 [class = strong, bold = no]; }",
+        );
+        let line = |needle: &str| svg.lines().find(|l| l.contains(needle)).unwrap_or("");
+        assert!(line(">A</text>").contains("stroke-width=\"0.6\""), "{svg}");
+        assert!(line(">2</text>").contains("stroke-width=\"0.6\""), "{svg}");
+        assert!(!line(">B</text>").contains("stroke="), "{svg}");
+        assert!(!line(">1</text>").contains("stroke="), "{svg}");
     }
 
     #[test]

@@ -141,6 +141,10 @@ Node attributes are the tree attributes that make sense for a rectangle:
        leaves)
    * - ``textcolor``
      - text color (default black)
+   * - ``bold``
+     - draw the label and the value bold (``bold = false`` turns it off, for
+       instance on a node whose class sets it). The glyphs are outlined in
+       their own color, so it works with any font; sizes do not change
    * - ``linecolor``
      - outline (default black)
    * - ``href``

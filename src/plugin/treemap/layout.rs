@@ -129,16 +129,17 @@ fn dimension(attrs: &[Attr], key: &str, default: i32) -> i32 {
 
 /// `showvalue` defaults to `true`; `false`, `no`, `off` and `0` turn it off.
 fn show_value(attrs: &[Attr], default: bool) -> bool {
-    match attrs.iter().rev().find(|attr| attr.key == "showvalue") {
-        None => default,
-        Some(attr) => match attr.value.as_deref() {
-            None => true,
-            Some(value) => !matches!(
-                value.to_ascii_lowercase().as_str(),
-                "false" | "no" | "off" | "0"
-            ),
-        },
-    }
+    last(attrs, "showvalue").map_or(default, |attr| crate::core::flag(attr.value.as_deref()))
+}
+
+/// Whether a node's text is drawn bold: a bare `bold`, or `bold = true`.
+pub fn is_bold(attrs: &[Attr]) -> bool {
+    last(attrs, "bold").is_some_and(|attr| crate::core::flag(attr.value.as_deref()))
+}
+
+/// The last attribute named `key` (a node's own value wins over its class).
+fn last<'a>(attrs: &'a [Attr], key: &str) -> Option<&'a Attr> {
+    attrs.iter().rev().find(|attr| attr.key == key)
 }
 
 fn has_room_for_header(box_: &PixelBox) -> bool {
