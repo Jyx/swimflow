@@ -356,6 +356,10 @@ Syntax notes
   ``[class = NAME]`` (see ``colors.diag``).
 * Diagram attributes (``orientation``, ``numbering``, ``node_width``, …) are
   statements such as ``orientation = landscape;``.
+* ``node_width`` / ``node_height`` (default 128 × 40) and ``span_width`` /
+  ``span_height`` (default 64 × 40) size the boxes and the gaps between them;
+  ``width`` / ``height`` on a node (or in a ``class``) resize that node's
+  column or row. A wider column widens its lane.
 * ``class NAME [attrs]`` defines reusable styling; attach it with
   ``A [class = NAME]``.
 * ``ref`` points at another diagram (``#detail``, ``other.diag``,

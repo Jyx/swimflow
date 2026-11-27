@@ -272,7 +272,39 @@ font has no bold face, so the glyphs are outlined in their own color (0.6 px):
 it works with any ``--font`` and looks the same in SVG, PNG and PDF. Box sizes
 do not change, and the sequence-number badge stays regular.
 
-3.7 Forward-compatibility rule
+3.7 Node and gap sizes
+~~~~~~~~~~~~~~~~~~~~~~
+
+These come from the original grammar. All values are whole pixels.
+
+.. code-block:: text
+
+    diagram {
+      node_width = 128;                 # default box width
+      node_height = 40;                 # default box height
+      span_width = 64;                  # gap between columns (lanes)
+      span_height = 40;                 # gap between rows
+      A [width = 200];                  # one node wider
+      B [height = 60];                  # one node taller
+    }
+
+* ``node_width`` / ``node_height`` set the default size of every node in
+  the diagram. The values above are the defaults.
+* ``span_width`` / ``span_height`` set the gaps between grid columns and rows.
+* ``width`` / ``height`` on a node override the default for that node. A
+  grid column is as wide as its widest node and a row as tall as its tallest,
+  so the other nodes in the column or row keep their own size but the column
+  or row grows with it. In portrait a column is a lane, so a wider node widens
+  its lane.
+* ``width`` / ``height`` can also go in a ``class``, which sizes every node
+  that uses the class.
+* Lanes follow the columns, so a bigger ``node_width`` widens every lane.
+* Box sizes do not follow the label, so make the box bigger when a label is
+  crowded.
+* Each ``diagram`` block has its own sizes; drill-down boards do not inherit
+  them from the diagram that refers to them.
+
+3.8 Forward-compatibility rule
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Any attribute not recognized is stored verbatim in the node/edge/lane/diagram
