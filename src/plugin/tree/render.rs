@@ -231,7 +231,8 @@ fn draw_edges(
                 box_.height()
             ));
             svg::rect(out, box_, "#ffffff", "none", "");
-            draw_text(out, text, box_, label, TEXT_COLOR, options, false);
+            let style = text_style(TEXT_COLOR, options, false, false);
+            svg::draw_text(out, text, box_, label, &style);
             out.push_str("</g>\n");
         }
     }
@@ -370,15 +371,8 @@ fn draw_nodes(
             link,
             Some(NodeLink::External(_)) | Some(NodeLink::Section(_))
         );
-        draw_text(
-            out,
-            text,
-            &inner_box(node),
-            &node.label,
-            &color,
-            options,
-            anchored,
-        );
+        let style = text_style(&color, options, anchored, layout::is_bold(node));
+        svg::draw_text(out, text, &inner_box(node), &node.label, &style);
 
         match link {
             Some(NodeLink::External(_)) | Some(NodeLink::Section(_)) => out.push_str("</a>\n"),
@@ -438,22 +432,20 @@ fn inner_box(node: &NodeLayout) -> PixelBox {
     }
 }
 
-fn draw_text(
-    out: &mut String,
-    text: &mut TextMeasurer,
-    box_: &PixelBox,
-    value: &str,
-    color: &str,
+/// The style of a node's or a label's text.
+fn text_style<'a>(
+    color: &'a str,
     options: &RenderOptions,
     underline: bool,
-) {
-    let style = TextStyle {
+    bold: bool,
+) -> TextStyle<'a> {
+    TextStyle {
         color,
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline,
-    };
-    svg::draw_text(out, text, box_, value, &style);
+        bold,
+    }
 }
 
 #[cfg(test)]
@@ -543,6 +535,28 @@ mod tests {
         assert_eq!(heads.len(), 3, "{svg}");
         assert!(!svg.contains("tree-head\" data-for=\"n2\""), "{svg}");
         assert!(!svg_of("tree { arrows = no; A; }").contains("tree-head"));
+    }
+
+    #[test]
+    fn a_bold_node_outlines_its_text_and_the_others_do_not() {
+        let svg = svg_of("tree { A [bold, textcolor = red]; B; }");
+        let texts: Vec<&str> = svg.lines().filter(|l| l.starts_with("<text")).collect();
+        assert!(
+            texts[1].contains("stroke=\"red\" stroke-width=\"0.6\""),
+            "{svg}"
+        );
+        assert!(
+            !texts[0].contains("stroke=") && !texts[2].contains("stroke="),
+            "{svg}"
+        );
+        let paths = render(
+            &parse("tree { A [bold = true]; }").unwrap().trees[0],
+            &RenderOptions {
+                text_as_paths: true,
+                ..RenderOptions::default()
+            },
+        );
+        assert!(paths.contains("stroke-width=\"0.6\""), "{paths}");
     }
 
     #[test]

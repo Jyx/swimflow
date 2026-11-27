@@ -120,6 +120,7 @@ impl Drawer<'_> {
             text_as_paths: self.options.text_as_paths,
             align,
             underline: false,
+            bold: false,
         };
         // A single line: a label never wraps.
         let box_ = PixelBox {

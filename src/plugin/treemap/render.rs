@@ -299,6 +299,7 @@ fn draw_fitted(
         text_as_paths: options.text_as_paths,
         align,
         underline,
+        bold: false,
     };
     svg::draw_text(out, text, box_, &fitted, &style);
     out.push_str("</g>\n");

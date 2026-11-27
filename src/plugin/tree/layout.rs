@@ -591,6 +591,11 @@ pub fn has_arrow(node: &NodeLayout, default: bool) -> bool {
     }
 }
 
+/// Whether a node's text is drawn bold: a bare `bold`, or `bold = true`.
+pub fn is_bold(node: &NodeLayout) -> bool {
+    flag(&node.attrs, "bold")
+}
+
 /// A boolean attribute: on when bare, off for `false`, `no`, `off` or `0`.
 /// The last one wins.
 fn flag(attrs: &[Attr], key: &str) -> bool {

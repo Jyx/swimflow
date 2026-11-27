@@ -63,6 +63,11 @@ children (a branch). Attributes before the brace are legal here.
      - fill (default white; the root is ``#ffff99``, the lane header yellow)
    * - ``textcolor``
      - text color (default black)
+   * - ``bold``
+     - draw the text bold (``bold = false`` turns it off). The glyphs are
+       outlined in their own color, so it works with any font, the built-in
+       one included, and looks the same in SVG, PNG and PDF; box sizes do not
+       change
    * - ``linecolor``
      - outline (default black)
    * - ``shape``

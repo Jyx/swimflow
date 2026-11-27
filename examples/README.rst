@@ -204,7 +204,7 @@ drawn as one SVG in the same fonts and colors as the other types. They use the
    :start-line: 4
    :end-line: 28
 
-Node attributes: ``label``, ``color``, ``textcolor``, ``linecolor``,
+Node attributes: ``label``, ``color``, ``textcolor``, ``bold``, ``linecolor``,
 ``shape = roundedbox``, ``style = dashed``, ``href``, ``target = _blank``
 (open the link in a new tab, as in HTML), ``edge`` (a label on the connector
 into the node), ``edgestyle = dashed`` (the connector into the node is
@@ -274,7 +274,7 @@ siblings; its children still fill its interior. ``width = 760;`` and
 default; ``showvalue = false`` hides one, and an HTML bundle gets a **Hide
 values** / **Show values** button in the top bar.
 
-Node attributes: ``label``, ``color``, ``textcolor``, ``linecolor``,
+Node attributes: ``label``, ``color``, ``textcolor``, ``bold``, ``linecolor``,
 ``href``, ``target = _blank`` and ``showvalue``. ``class NAME [attrs];``
 defines reusable attributes; apply them with ``[class = NAME]`` and override
 individual values on the node. Labels that do not fit are shortened with

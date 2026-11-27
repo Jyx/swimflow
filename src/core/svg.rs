@@ -30,7 +30,14 @@ pub struct TextStyle<'a> {
     pub align: TextAlign,
     /// Draw a line under the text (used for hyperlinks).
     pub underline: bool,
+    /// Fake bold: outline the glyphs in their own color ([`BOLD_STROKE`] px),
+    /// so the text looks heavier with any font. The measured width does not
+    /// change.
+    pub bold: bool,
 }
+
+/// The stroke width that thickens the glyphs of bold text.
+pub const BOLD_STROKE: &str = "0.6";
 
 impl<'a> TextStyle<'a> {
     /// A centred, plain text style.
@@ -40,6 +47,7 @@ impl<'a> TextStyle<'a> {
             text_as_paths: false,
             align: TextAlign::Center,
             underline: false,
+            bold: false,
         }
     }
 }
@@ -371,16 +379,27 @@ pub fn draw_text(
             TextAlign::Right => origin_x - line.width,
         };
 
+        let bold = if style.bold {
+            format!(
+                " stroke=\"{}\" stroke-width=\"{BOLD_STROKE}\" stroke-linejoin=\"round\"",
+                escape_xml(style.color)
+            )
+        } else {
+            String::new()
+        };
         if style.text_as_paths {
             let d = glyph_path(&line.glyphs, left, top);
             if !d.is_empty() {
-                out.push_str(&format!("<path d=\"{d}\" fill=\"{}\"/>\n", style.color));
+                out.push_str(&format!(
+                    "<path d=\"{d}\" fill=\"{}\"{bold}/>\n",
+                    style.color
+                ));
             }
         } else {
             out.push_str(&format!(
                 "<text x=\"{}\" y=\"{}\" font-family=\"{}, sans-serif\" font-size=\"{}\" \
                  text-anchor=\"{anchor}\" text-rendering=\"geometricPrecision\" \
-                 fill=\"{}\">{}</text>\n",
+                 fill=\"{}\"{bold}>{}</text>\n",
                 fmt(origin_x),
                 fmt(top + line.baseline),
                 escape_xml(measurer.family()),

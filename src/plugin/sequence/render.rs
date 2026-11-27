@@ -338,6 +338,7 @@ fn draw_text(
         text_as_paths: options.text_as_paths,
         align,
         underline: false,
+        bold: false,
     };
     svg::draw_text(out, text, box_, value, &style);
 }

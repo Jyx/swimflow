@@ -731,6 +731,7 @@ fn draw_text(
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline,
+        bold: false,
     };
     svg::draw_text(out, measurer, box_, value, &style);
 }
@@ -831,6 +832,7 @@ fn left_style(options: &RenderOptions) -> TextStyle<'static> {
         text_as_paths: options.text_as_paths,
         align: TextAlign::Left,
         underline: false,
+        bold: false,
     }
 }
 
