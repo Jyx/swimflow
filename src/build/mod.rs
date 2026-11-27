@@ -484,7 +484,67 @@ fn resolve_links(
         });
     }
 
+    inherit_sizes(set);
     Ok(())
+}
+
+/// Pass the size attributes (`node_width`, `node_height`, `span_width`,
+/// `span_height`) down the drill-down tree.
+///
+/// Walks the `ref` graph breadth-first from the root (the first diagram of the
+/// root document); a
+/// target that leaves a size unset takes it from the first diagram that refers
+/// to it. Sizes a target sets itself win, and diagrams no `ref` reaches keep
+/// their own (or the default) sizes.
+fn inherit_sizes(set: &mut DocumentSet) {
+    if set
+        .documents
+        .get(set.root)
+        .is_none_or(|doc| doc.diagrams.is_empty())
+    {
+        return;
+    }
+    let start = (set.root, 0);
+    let mut seen = std::collections::BTreeSet::from([start]);
+    let mut queue = std::collections::VecDeque::from([start]);
+    while let Some((doc, di)) = queue.pop_front() {
+        let source = &set.documents[doc].diagrams[di];
+        let sizes = [
+            source.node_width,
+            source.node_height,
+            source.span_width,
+            source.span_height,
+        ];
+        let targets: Vec<(usize, usize)> = source
+            .nodes
+            .iter()
+            .filter_map(|node| node.resolved.as_ref())
+            .filter_map(|link| {
+                let target = set.documents.get(link.document)?;
+                Some((link.document, *target.index.get(&link.diagram)?))
+            })
+            .collect();
+        for key in targets {
+            if !seen.insert(key) {
+                continue;
+            }
+            let target = &mut set.documents[key.0].diagrams[key.1];
+            for (slot, value) in [
+                &mut target.node_width,
+                &mut target.node_height,
+                &mut target.span_width,
+                &mut target.span_height,
+            ]
+            .into_iter()
+            .zip(sizes)
+            {
+                if slot.is_none() {
+                    *slot = value;
+                }
+            }
+            queue.push_back(key);
+        }
+    }
 }
 
 /// Produce a deterministic, line-oriented summary of a document set.
@@ -656,6 +716,23 @@ mod tests {
         let resolved = a.resolved.as_ref().expect("resolved");
         assert_eq!(resolved.document, 0);
         assert_eq!(resolved.diagram, "other");
+    }
+
+    #[test]
+    fn drill_down_boards_inherit_unset_sizes() {
+        let set = build_str_ok(
+            "diagram main { node_width = 180; span_height = 40; A [ref = \"#mid\"]; }\n\
+             diagram mid { node_width = 100; B [ref = \"#leaf\"]; }\n\
+             diagram leaf { C; }\n\
+             diagram other { D; }",
+        );
+        let doc = &set.documents[0];
+        let get = |id: &str| &doc.diagrams[doc.index[id]];
+        assert_eq!(get("mid").node_width, Some(100));
+        assert_eq!(get("mid").span_height, Some(40));
+        assert_eq!(get("leaf").node_width, Some(100));
+        assert_eq!(get("leaf").span_height, Some(40));
+        assert_eq!(get("other").node_width, None);
     }
 
     #[test]

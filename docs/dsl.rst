@@ -301,8 +301,11 @@ These come from the original grammar. All values are whole pixels.
 * Lanes follow the columns, so a bigger ``node_width`` widens every lane.
 * Box sizes do not follow the label, so make the box bigger when a label is
   crowded.
-* Each ``diagram`` block has its own sizes; drill-down boards do not inherit
-  them from the diagram that refers to them.
+* A drill-down board (a block reached through ``ref``, in the same file or
+  another) inherits the sizes it does not set itself from the first diagram
+  that refers to it, so setting them on the main diagram sizes the whole
+  drill-down tree. A size set on the board wins and is passed on to its own
+  boards. A block no ``ref`` reaches keeps its own sizes or the defaults.
 
 3.8 Forward-compatibility rule
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
