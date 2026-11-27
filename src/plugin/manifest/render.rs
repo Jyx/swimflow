@@ -21,6 +21,7 @@ use super::layout::{self, CELL_WIDTH, FOLD, Layout, PADDING, ROW_HEIGHT, TOGGLE,
 
 /// The corner radius of a `shape = roundedbox` column group.
 const GROUP_RADIUS: i32 = 6;
+use super::ast::Attr;
 use super::model::{Diagram, Mark};
 
 const GROUP_FILL: &str = "#ffff99";
@@ -113,14 +114,24 @@ struct Drawer<'a> {
     initial: &'a [String],
 }
 
+/// Whether a column's, row's or group's label is drawn bold: a bare `bold`,
+/// or `bold = true` (the last one wins).
+fn is_bold(attrs: &[Attr]) -> bool {
+    attrs
+        .iter()
+        .rev()
+        .find(|attr| attr.key == "bold")
+        .is_some_and(|attr| crate::core::flag(attr.value.as_deref()))
+}
+
 impl Drawer<'_> {
-    fn label(&mut self, box_: &PixelBox, value: &str, color: &str, align: TextAlign) {
+    fn label(&mut self, box_: &PixelBox, value: &str, color: &str, align: TextAlign, bold: bool) {
         let style = TextStyle {
             color,
             text_as_paths: self.options.text_as_paths,
             align,
             underline: false,
-            bold: false,
+            bold,
         };
         // A single line: a label never wraps.
         let box_ = PixelBox {
@@ -146,7 +157,7 @@ impl Drawer<'_> {
     fn title(&mut self) {
         if let (Some(b), Some(title)) = (self.layout.title, self.diagram.attr("title")) {
             self.out.push_str("<g class=\"manifest-title\">\n");
-            self.label(&b, title, TEXT_COLOR, TextAlign::Left);
+            self.label(&b, title, TEXT_COLOR, TextAlign::Left, false);
             self.out.push_str("</g>\n");
         }
     }
@@ -179,7 +190,13 @@ impl Drawer<'_> {
             if let Some(fitted) = fitted {
                 let color = paint(group.attr("textcolor"), TEXT_COLOR);
                 self.out.push_str("<g class=\"manifest-group-label\">\n");
-                self.label(&inner, &fitted, &color, TextAlign::Center);
+                self.label(
+                    &inner,
+                    &fitted,
+                    &color,
+                    TextAlign::Center,
+                    is_bold(&group.attrs),
+                );
                 self.out.push_str("</g>\n");
             }
             self.out.push_str(&format!(
@@ -235,7 +252,7 @@ impl Drawer<'_> {
 
     /// A label rotated a quarter turn, reading upwards from the bottom of
     /// `b`, centred on its width.
-    fn rotated(&mut self, b: &PixelBox, value: &str, color: &str) {
+    fn rotated(&mut self, b: &PixelBox, value: &str, color: &str, bold: bool) {
         let center = (b.x1 + b.x2) / 2;
         let height = CELL_WIDTH;
         self.out.push_str(&format!(
@@ -248,7 +265,7 @@ impl Drawer<'_> {
             x2: (b.height() - 2 * PADDING).max(1),
             y2: height / 2,
         };
-        self.label(&local, value, color, TextAlign::Left);
+        self.label(&local, value, color, TextAlign::Left, bold);
         self.out.push_str("</g>\n");
     }
 
@@ -301,7 +318,7 @@ impl Drawer<'_> {
             let fill = paint(column.attr("color"), "none");
             svg::rect(self.out, &b, &fill, GRID, "");
             let color = paint(column.attr("textcolor"), TEXT_COLOR);
-            self.rotated(&b, &column.label, &color);
+            self.rotated(&b, &column.label, &color, is_bold(&column.attrs));
             let mut tip = column.label.clone();
             if let Some(parent) = column.parent {
                 tip.push_str(&format!(
@@ -337,7 +354,7 @@ impl Drawer<'_> {
         if let Some(b) = self.layout.count_header {
             self.out.push_str("<g class=\"manifest-count-header\">\n");
             let label = layout::count_label(self.diagram).to_string();
-            self.rotated(&b, &label, TEXT_COLOR);
+            self.rotated(&b, &label, TEXT_COLOR, false);
             self.out.push_str("</g>\n");
         }
     }
@@ -353,7 +370,13 @@ impl Drawer<'_> {
             svg::rect(self.out, &b, &fill, LINE, "");
             let color = paint(group.attr("textcolor"), TEXT_COLOR);
             let inner = inset(&b, PADDING);
-            self.label(&inner, &group.label, &color, TextAlign::Left);
+            self.label(
+                &inner,
+                &group.label,
+                &color,
+                TextAlign::Left,
+                is_bold(&group.attrs),
+            );
             self.out.push_str("</g>\n");
         }
 
@@ -402,7 +425,13 @@ impl Drawer<'_> {
                 "<g class=\"manifest-row-label\" data-row=\"{}\">\n",
                 row_id(r)
             ));
-            self.label(&label_box, &row.label, &color, TextAlign::Left);
+            self.label(
+                &label_box,
+                &row.label,
+                &color,
+                TextAlign::Left,
+                is_bold(&row.attrs),
+            );
             self.out.push_str(&format!(
                 "<title>{}</title>\n</g>\n",
                 svg::escape_xml(&format!("{}: {}", row.label, row.count))
@@ -507,7 +536,13 @@ impl Drawer<'_> {
             x2: x + CELL_WIDTH - PADDING / 2,
             y2: b.y2,
         };
-        self.label(&number, &count.to_string(), TEXT_COLOR, TextAlign::Right);
+        self.label(
+            &number,
+            &count.to_string(),
+            TEXT_COLOR,
+            TextAlign::Right,
+            false,
+        );
         let full = layout::COUNT_WIDTH - CELL_WIDTH - PADDING;
         let bar = (full * count as i32) / columns as i32;
         if bar > 0 {
@@ -645,7 +680,7 @@ impl Drawer<'_> {
                 x2: cx + DOT + PADDING + width,
                 y2: b.y2,
             };
-            self.label(&text_box, label, TEXT_COLOR, TextAlign::Left);
+            self.label(&text_box, label, TEXT_COLOR, TextAlign::Left, false);
             if self.interactive {
                 // A transparent hit area over the mark and its label.
                 let hit = PixelBox {
@@ -755,6 +790,28 @@ mod tests {
         assert!(svg.contains("class=\"manifest-link\""), "{svg}");
         assert!(svg.contains("class=\"manifest-legend\""), "{svg}");
         usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+    }
+
+    #[test]
+    fn bold_columns_rows_and_groups_outline_their_labels() {
+        let svg = svg_of(
+            "manifest { group G [bold] { column a [bold] { x; } } column b { x; y; } \
+             rowgroup T [bold] { row y [bold]; } row x [bold = no]; }",
+        );
+        let line = |label: &str| {
+            svg.lines()
+                .find(|l| l.contains(&format!(">{label}</text>")))
+                .unwrap_or_else(|| panic!("no {label}: {svg}"))
+        };
+        for label in ["G", "a", "T", "y"] {
+            assert!(
+                line(label).contains("stroke-width=\"0.6\""),
+                "{label}: {svg}"
+            );
+        }
+        for label in ["b", "x"] {
+            assert!(!line(label).contains("stroke="), "{label}: {svg}");
+        }
     }
 
     #[test]

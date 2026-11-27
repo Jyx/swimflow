@@ -132,6 +132,10 @@ inherited or overridden).
    * - column, row, group, rowgroup
      - ``label``, ``color``, ``textcolor``
      - text and fill
+   * - column, row, group, rowgroup
+     - ``bold``
+     - draw the label bold (``bold = false`` turns it off); the glyphs are
+       outlined in their own color, so it works with any font
    * - group
      - ``shape``
      - ``roundedbox`` rounds the corners of the band (default ``box``)
