@@ -16,7 +16,7 @@ syntax keyword actdiagKeyword numbered numbering
 
 " Attribute names. Unknown attributes are allowed by the language, so the
 " generic `name = value` matcher below catches those as well.
-syntax keyword actdiagAttribute label color textcolor linecolor
+syntax keyword actdiagAttribute label color textcolor linecolor bold
 syntax keyword actdiagAttribute width height colwidth colheight
 syntax keyword actdiagAttribute shape style number description number_position
 syntax keyword actdiagAttribute node_width node_height span_width span_height

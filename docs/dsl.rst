@@ -263,7 +263,16 @@ Diagram-level switch plus per-node override:
 The existing blockdiag attribute name ``numbered`` is reused for compatibility
 (the RST ``:desctable:`` era used ``numbered`` plus ``description``).
 
-3.6 Forward-compatibility rule
+3.6 Bold labels: ``bold``
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``A [bold];`` (or ``bold = true``) draws the node's label bold; ``bold = false``
+turns it off again, for instance on a node whose ``class`` sets it. The pinned
+font has no bold face, so the glyphs are outlined in their own color (0.6 px):
+it works with any ``--font`` and looks the same in SVG, PNG and PDF. Box sizes
+do not change, and the sequence-number badge stays regular.
+
+3.7 Forward-compatibility rule
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Any attribute not recognized is stored verbatim in the node/edge/lane/diagram

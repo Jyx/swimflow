@@ -596,19 +596,13 @@ pub fn is_bold(node: &NodeLayout) -> bool {
     flag(&node.attrs, "bold")
 }
 
-/// A boolean attribute: on when bare, off for `false`, `no`, `off` or `0`.
-/// The last one wins.
+/// A boolean attribute (see [`crate::core::flag`]); the last one wins.
 fn flag(attrs: &[Attr], key: &str) -> bool {
-    match attrs.iter().rev().find(|attr| attr.key == key) {
-        None => false,
-        Some(attr) => match attr.value.as_deref() {
-            None => true,
-            Some(value) => !matches!(
-                value.to_ascii_lowercase().as_str(),
-                "false" | "no" | "off" | "0"
-            ),
-        },
-    }
+    attrs
+        .iter()
+        .rev()
+        .find(|attr| attr.key == key)
+        .is_some_and(|attr| crate::core::flag(attr.value.as_deref()))
 }
 
 /// Length of an arrowhead along its connector.

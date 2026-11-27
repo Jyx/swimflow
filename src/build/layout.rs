@@ -265,6 +265,7 @@ fn apply_node_attr(
         "shape" => diagram.node_mut(id).shape = value,
         "color" => diagram.node_mut(id).color = value,
         "textcolor" => diagram.node_mut(id).textcolor = value,
+        "bold" => diagram.node_mut(id).bold = crate::core::flag(value.as_deref()),
         "linecolor" => diagram.node_mut(id).linecolor = value,
         _ => {}
     }

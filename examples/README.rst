@@ -351,8 +351,8 @@ Syntax notes
   block (``lane "CI" [color = "#c8e6c9"] { ... }``), on a separate declaration
   (``lane "CI" [color = "#c8e6c9"];``), or inside the block
   (``color = "...";``).
-* Node fills use ``color``; ``linecolor`` sets the outline and ``textcolor``
-  the label. Define reusable ``class NAME [attrs]`` and attach with
+* Node fills use ``color``; ``linecolor`` sets the outline, ``textcolor``
+  the label and ``bold`` draws the label bold. Define reusable ``class NAME [attrs]`` and attach with
   ``[class = NAME]`` (see ``colors.diag``).
 * Diagram attributes (``orientation``, ``numbering``, ``node_width``, …) are
   statements such as ``orientation = landscape;``.

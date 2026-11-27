@@ -396,15 +396,11 @@ fn draw_nodes(
             x2: box_.x2 - NODE_TEXT_INSET_X,
             y2: box_.y2 - NODE_TEXT_INSET_Y,
         };
-        draw_text(
-            out,
-            text,
-            &text_box,
-            &node.label,
-            &textcolor,
-            options,
-            anchored,
-        );
+        let style = TextStyle {
+            bold: node.bold,
+            ..text_style(&textcolor, options, anchored)
+        };
+        svg::draw_text(out, text, &text_box, &node.label, &style);
 
         if anchored {
             out.push_str("</a>\n");
@@ -717,6 +713,17 @@ fn edge_label_color(edge: &crate::build::model::Edge) -> String {
 // Text
 // ---------------------------------------------------------------------------
 
+/// A centred, regular text style.
+fn text_style<'a>(color: &'a str, options: &RenderOptions, underline: bool) -> TextStyle<'a> {
+    TextStyle {
+        color,
+        text_as_paths: options.text_as_paths,
+        align: TextAlign::Center,
+        underline,
+        bold: false,
+    }
+}
+
 fn draw_text(
     out: &mut String,
     measurer: &mut TextMeasurer,
@@ -726,13 +733,7 @@ fn draw_text(
     options: &RenderOptions,
     underline: bool,
 ) {
-    let style = TextStyle {
-        color,
-        text_as_paths: options.text_as_paths,
-        align: TextAlign::Center,
-        underline,
-        bold: false,
-    };
+    let style = text_style(color, options, underline);
     svg::draw_text(out, measurer, box_, value, &style);
 }
 

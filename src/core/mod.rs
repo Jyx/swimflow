@@ -17,3 +17,29 @@ pub mod svg;
 pub mod view;
 
 pub use html::Section;
+
+/// The value of an on/off attribute such as `bold`: on when bare (`None`),
+/// off for `false`, `no`, `off` or `0` (any case), on for anything else.
+pub fn flag(value: Option<&str>) -> bool {
+    match value {
+        None => true,
+        Some(value) => !matches!(
+            value.to_ascii_lowercase().as_str(),
+            "false" | "no" | "off" | "0"
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::flag;
+
+    #[test]
+    fn a_flag_is_on_when_bare_and_off_when_denied() {
+        assert!(flag(None));
+        assert!(flag(Some("yes")) && flag(Some("true")));
+        for off in ["false", "No", "OFF", "0"] {
+            assert!(!flag(Some(off)), "{off}");
+        }
+    }
+}

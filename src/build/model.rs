@@ -148,6 +148,8 @@ pub struct Node {
     pub shape: Option<String>,
     pub color: Option<String>,
     pub textcolor: Option<String>,
+    /// `bold`: draw the label bold (see `core::svg::TextStyle::bold`).
+    pub bold: bool,
     pub linecolor: Option<String>,
     /// Explicit pixel size (`width`/`height` attributes). `None` uses the
     /// diagram defaults; see `metrics.rs`.
@@ -176,6 +178,7 @@ impl Node {
             shape: None,
             color: None,
             textcolor: None,
+            bold: false,
             linecolor: None,
             width: None,
             height: None,

@@ -441,3 +441,24 @@ fn an_unknown_corner_is_a_build_error() {
         assert!(err.contains("expected rounded or square"), "{src}: {err}");
     }
 }
+
+#[test]
+fn a_bold_node_outlines_its_label_and_a_class_can_set_it() {
+    let svg = render(
+        "{ class strong [bold]; A [bold, textcolor = red]; B [class = strong, bold = false]; C [class = strong]; A -> B -> C; }",
+        &RenderOptions::default(),
+    );
+    let text = |label: &str| {
+        svg.lines()
+            .find(|line| line.starts_with("<text") && line.contains(&format!(">{label}<")))
+            .unwrap_or_else(|| panic!("no {label} in {svg}"))
+            .to_string()
+    };
+    assert!(
+        text("A").contains("stroke=\"red\" stroke-width=\"0.6\""),
+        "{svg}"
+    );
+    assert!(!text("B").contains("stroke="), "{svg}");
+    assert!(text("C").contains("stroke-width=\"0.6\""), "{svg}");
+    assert!(!render("{ A -> B; }", &RenderOptions::default()).contains("stroke-width=\"0.6\""));
+}
