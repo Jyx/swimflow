@@ -93,7 +93,7 @@ for (const cls of ['tree-node', 'tree-label', 'tree-toggle']) {
     }
   });
 }
-for (const cls of ['tree-stem', 'tree-bus', 'tree-drop']) {
+for (const cls of ['tree-stem', 'tree-bus', 'tree-drop', 'tree-head']) {
   const a = open.querySelectorAll('.' + cls);
   const b = folded.querySelectorAll('.' + cls);
   a.forEach((element, i) => same(`${cls} ${element.getAttribute('data-for')}`, element.getAttribute('d'), b[i].getAttribute('d')));
@@ -121,7 +121,7 @@ for (const cls of ['tree-node', 'tree-label', 'tree-toggle']) {
     same(`reopened ${cls} ${id} y`, moved(element, 'y'), +b[i].getAttribute('data-y'));
   });
 }
-for (const cls of ['tree-stem', 'tree-bus', 'tree-drop']) {
+for (const cls of ['tree-stem', 'tree-bus', 'tree-drop', 'tree-head']) {
   open.querySelectorAll('.' + cls).forEach((element, i) => {
     same(`reopened ${cls} ${element.getAttribute('data-for')}`, element.getAttribute('d'),
       reopened.querySelectorAll('.' + cls)[i].getAttribute('d'));

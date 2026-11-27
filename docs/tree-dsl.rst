@@ -83,6 +83,9 @@ children (a branch). Attributes before the brace are legal here.
        node's own outline). Where the connector merges with a solid one, the
        solid line wins: a shared stretch of the bus is dashed only if every
        child that uses it is dashed
+   * - ``arrow``
+     - end the connector into the node in an arrowhead on the node's edge (off
+       by default; ``arrow = false`` turns it off again)
    * - ``collapsed``
      - start with the children folded away (``collapsed = false`` unfolds)
    * - ``ref``

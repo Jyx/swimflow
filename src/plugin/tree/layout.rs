@@ -572,7 +572,19 @@ fn measured(
 /// Whether the attributes ask for the children to be hidden: a bare
 /// `collapsed`, or `collapsed = true`.
 pub fn is_collapsed(attrs: &[Attr]) -> bool {
-    match attrs.iter().rev().find(|attr| attr.key == "collapsed") {
+    flag(attrs, "collapsed")
+}
+
+/// Whether the connector into a node ends in an arrowhead: a bare `arrow`, or
+/// `arrow = true`.
+pub fn has_arrow(node: &NodeLayout) -> bool {
+    flag(&node.attrs, "arrow")
+}
+
+/// A boolean attribute: on when bare, off for `false`, `no`, `off` or `0`.
+/// The last one wins.
+fn flag(attrs: &[Attr], key: &str) -> bool {
+    match attrs.iter().rev().find(|attr| attr.key == key) {
         None => false,
         Some(attr) => match attr.value.as_deref() {
             None => true,
@@ -582,6 +594,24 @@ pub fn is_collapsed(attrs: &[Attr]) -> bool {
             ),
         },
     }
+}
+
+/// Length of an arrowhead along its connector.
+pub const HEAD_LENGTH: i32 = 8;
+/// Half the width of an arrowhead across its connector.
+pub const HEAD_HALF_WIDTH: i32 = 4;
+
+/// The arrowhead at the end of a connector: the tip on the last point, the
+/// base `HEAD_LENGTH` back along the last (axis-aligned) segment. A hidden
+/// connector (fewer than two points) has none.
+pub fn arrow_head(polyline: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let [.., (fx, fy), (tx, ty)] = polyline else {
+        return Vec::new();
+    };
+    let (dx, dy) = ((tx - fx).signum(), (ty - fy).signum());
+    let (bx, by) = (tx - dx * HEAD_LENGTH, ty - dy * HEAD_LENGTH);
+    let (px, py) = (-dy * HEAD_HALF_WIDTH, dx * HEAD_HALF_WIDTH);
+    vec![(*tx, *ty), (bx + px, by + py), (bx - px, by - py)]
 }
 
 #[cfg(test)]
@@ -629,6 +659,19 @@ mod tests {
         assert!(layout.nodes[0].box_.x2 < layout.nodes[1].box_.x1);
         assert_eq!(layout.nodes[1].box_.x1, layout.nodes[2].box_.x1);
         assert!(layout.nodes[1].box_.y2 < layout.nodes[2].box_.y1);
+    }
+
+    #[test]
+    fn an_arrowhead_points_along_the_last_segment() {
+        assert_eq!(
+            arrow_head(&[(10, 0), (10, 20)]),
+            vec![(10, 20), (6, 12), (14, 12)]
+        );
+        assert_eq!(
+            arrow_head(&[(0, 5), (30, 5)]),
+            vec![(30, 5), (22, 9), (22, 1)]
+        );
+        assert!(arrow_head(&[]).is_empty());
     }
 
     #[test]

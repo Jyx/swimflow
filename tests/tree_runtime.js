@@ -108,6 +108,11 @@ function compare(title, model, parsed) {
     }
     const drop = parsed.find('tree-drop', id);
     if (drop) expectEqual(`${where} drop`, dOf(result.drops[index]), drop.d);
+    const head = parsed.find('tree-head', id);
+    if (head) {
+      const points = result.heads[index];
+      expectEqual(`${where} head`, points.length ? dOf(points) + ' Z' : '', head.d);
+    }
 
     const label = parsed.find('tree-label', id);
     if (label) {

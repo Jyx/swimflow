@@ -16,6 +16,23 @@
   // nodes: [{ parent: index or -1, depth, w, h, edgeW, edgeH, collapsed }, ...]
   // with parents before their children. Returns the geometry of the visible
   // part of the tree; a hidden node sits on its parent.
+  // The arrowhead at the end of a drop (`arrowHead` in layout.rs): the tip on
+  // the last point, the base HEAD_LENGTH back along the last segment.
+  var HEAD_LENGTH = 8;
+  var HEAD_HALF_WIDTH = 4;
+  function arrowHead(points) {
+    if (!points || points.length < 2) return [];
+    var from = points[points.length - 2];
+    var to = points[points.length - 1];
+    var dx = Math.sign(to[0] - from[0]);
+    var dy = Math.sign(to[1] - from[1]);
+    var bx = to[0] - dx * HEAD_LENGTH;
+    var by = to[1] - dy * HEAD_LENGTH;
+    var px = -dy * HEAD_HALF_WIDTH;
+    var py = dx * HEAD_HALF_WIDTH;
+    return [[to[0], to[1]], [bx + px, by + py], [bx - px, by - py]];
+  }
+
   function layoutTree(nodes, orientation) {
     var portrait = orientation !== 'landscape';
     var count = nodes.length;
@@ -216,6 +233,7 @@
     });
 
     return {
+      heads: drops.map(arrowHead),
       toggles: toggles,
       width: portrait ? breadthTotal : depthTotal,
       height: portrait ? depthTotal : breadthTotal,
@@ -298,6 +316,11 @@
       }
       var drop = find('.tree-drop', index);
       if (drop) drop.setAttribute('d', pathData(result.drops[index]));
+      var head = find('.tree-head', index);
+      if (head) {
+        var headPoints = result.heads[index];
+        head.setAttribute('d', headPoints.length ? pathData(headPoints) + ' Z' : '');
+      }
 
       var label = find('.tree-label', index);
       if (label && result.labels[index]) {

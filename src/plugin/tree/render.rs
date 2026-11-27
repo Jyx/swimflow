@@ -186,6 +186,21 @@ fn draw_edges(out: &mut String, text: &mut TextMeasurer, layout: &Layout, option
     for edge in &layout.edges {
         connector(out, "tree-drop", edge.child, &[&edge.polyline], edge.dashed);
     }
+    // An `arrow` ends the connector in a filled head on the child's edge.
+    for edge in &layout.edges {
+        if layout::has_arrow(&layout.nodes[edge.child]) {
+            let head = layout::arrow_head(&edge.polyline);
+            let d = if head.is_empty() {
+                String::new()
+            } else {
+                format!("{} Z", svg::polyline_path(&head))
+            };
+            out.push_str(&format!(
+                "<path class=\"tree-head\" data-for=\"{}\" d=\"{d}\" fill=\"{EDGE_COLOR}\" stroke=\"none\"/>\n",
+                node_id(edge.child),
+            ));
+        }
+    }
     // Labels are drawn after all connectors so no line crosses a label.
     for edge in &layout.edges {
         if let Some((label, box_)) = &edge.label {
@@ -496,6 +511,14 @@ mod tests {
         assert!(!line("class=\"tree-stem\"").contains(dashed), "{svg}");
         assert!(line("class=\"tree-bus-dashed\"").contains(dashed), "{svg}");
         assert!(!line("class=\"tree-bus\"").contains(dashed), "{svg}");
+    }
+
+    #[test]
+    fn an_arrow_is_drawn_only_where_asked_for() {
+        let svg = svg_of("tree { A [arrow]; B; C [arrow = no]; }");
+        assert_eq!(svg.matches("class=\"tree-head\"").count(), 1, "{svg}");
+        assert!(svg.contains("class=\"tree-head\" data-for=\"n1\""), "{svg}");
+        assert!(!svg_of("tree { A; B; }").contains("tree-head"));
     }
 
     #[test]
