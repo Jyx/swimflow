@@ -114,7 +114,13 @@ pub fn render_with_links(
     out.push_str(&format!(
         "<g class=\"swimflow-tree\" data-orientation=\"{orientation}\">\n"
     ));
-    draw_edges(&mut out, &mut text, &layout, options);
+    draw_edges(
+        &mut out,
+        &mut text,
+        &layout,
+        options,
+        layout::arrows_by_default(tree),
+    );
     draw_nodes(&mut out, &mut text, &layout, options, links);
     if !hide_toggles {
         draw_toggles(&mut out, &layout);
@@ -166,7 +172,13 @@ fn paint(value: Option<&str>, default: &str) -> String {
 }
 
 /// The connectors and their labels.
-fn draw_edges(out: &mut String, text: &mut TextMeasurer, layout: &Layout, options: &RenderOptions) {
+fn draw_edges(
+    out: &mut String,
+    text: &mut TextMeasurer,
+    layout: &Layout,
+    options: &RenderOptions,
+    arrows: bool,
+) {
     for trunk in &layout.trunks {
         connector(
             out,
@@ -186,9 +198,9 @@ fn draw_edges(out: &mut String, text: &mut TextMeasurer, layout: &Layout, option
     for edge in &layout.edges {
         connector(out, "tree-drop", edge.child, &[&edge.polyline], edge.dashed);
     }
-    // An `arrow` ends the connector in a filled head on the child's edge.
+    // An `arrow` (or `arrows = yes;` on the tree) ends the connector in a filled head on the child's edge.
     for edge in &layout.edges {
-        if layout::has_arrow(&layout.nodes[edge.child]) {
+        if layout::has_arrow(&layout.nodes[edge.child], arrows) {
             let head = layout::arrow_head(&edge.polyline);
             let d = if head.is_empty() {
                 String::new()
@@ -519,6 +531,18 @@ mod tests {
         assert_eq!(svg.matches("class=\"tree-head\"").count(), 1, "{svg}");
         assert!(svg.contains("class=\"tree-head\" data-for=\"n1\""), "{svg}");
         assert!(!svg_of("tree { A; B; }").contains("tree-head"));
+    }
+
+    #[test]
+    fn arrows_on_the_tree_are_the_default_a_node_can_turn_off() {
+        let svg = svg_of("tree { arrows = yes; A; B [arrow = no]; C { D; } }");
+        let heads: Vec<&str> = svg
+            .lines()
+            .filter(|l| l.contains("class=\"tree-head\""))
+            .collect();
+        assert_eq!(heads.len(), 3, "{svg}");
+        assert!(!svg.contains("tree-head\" data-for=\"n2\""), "{svg}");
+        assert!(!svg_of("tree { arrows = no; A; }").contains("tree-head"));
     }
 
     #[test]

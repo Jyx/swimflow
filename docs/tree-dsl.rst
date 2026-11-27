@@ -85,7 +85,8 @@ children (a branch). Attributes before the brace are legal here.
        child that uses it is dashed
    * - ``arrow``
      - end the connector into the node in an arrowhead on the node's edge (off
-       by default; ``arrow = false`` turns it off again)
+       by default, unless the tree says ``arrows = yes;``; ``arrow = false`` turns
+       it off)
    * - ``collapsed``
      - start with the children folded away (``collapsed = false`` unfolds)
    * - ``ref``
@@ -127,6 +128,10 @@ Diagram attributes
 
 ``orientation = portrait;`` (default, root on top) or
 ``orientation = landscape;`` (root on the left).
+
+``arrows = yes;`` ends every connector in an arrowhead, as if each node had
+``arrow``; a node with ``arrow = false`` keeps a plain connector. The default
+is ``arrows = no;``.
 
 3. Layout
 ---------

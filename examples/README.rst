@@ -117,7 +117,7 @@ The activity diagrams, in ``activity/``:
      - ``orientation = landscape;``, ``shape``, ``style``
    * - ``tree/decision-tree.tree``
      - a yes/no decision tree
-     - ``edge`` labels and ``arrow`` heads on the connectors
+     - ``edge`` labels and ``arrows = yes;`` heads on the connectors
    * - ``tree/product-map.tree``
      - two trees in one file
      - several ``tree`` blocks, ``href`` and ``ref`` links, ``collapsed``
@@ -210,7 +210,8 @@ Node attributes: ``label``, ``color``, ``textcolor``, ``linecolor``,
 into the node), ``edgestyle = dashed`` (the connector into the node is
 dashed until it merges with a solid one), and ``arrow`` (the connector ends
 in an arrowhead). ``orientation = landscape;`` grows
-the tree from left to right.
+the tree from left to right. ``arrows = yes;`` gives every connector an
+arrowhead.
 
 Every node with children has a small circle where its connector leaves it:
 click it (in the live preview or in an HTML bundle) to fold the branch, and

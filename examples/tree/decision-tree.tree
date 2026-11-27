@@ -1,14 +1,15 @@
 // decision-tree.tree -- a yes/no decision tree.
 //
-// `edge` labels the connector that leads into a node, and `arrow` ends it in
-// an arrowhead.
+// `edge` labels the connector that leads into a node; `arrows = yes;` ends
+// every connector in an arrowhead (`arrow` does it for one node).
 
 tree "Should we deploy?" {
+  arrows = yes;
   root "Is CI green?";
 
   "Is it Friday?" [edge = "yes", arrow, color = "#fde0d0"] {
     "Wait until Monday" [edge = "yes", arrow, color = "#f8c9c9"];
-    "Is it a hotfix?" [edge = "no", arrow] {
+    "Is it a hotfix?" [edge = "no"] {
       "Deploy" [edge = "yes", arrow, color = "#d9f2d9"];
       "Wait until Monday" [edge = "no", arrow, color = "#f8c9c9"];
     }

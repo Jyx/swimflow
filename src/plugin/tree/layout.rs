@@ -575,10 +575,20 @@ pub fn is_collapsed(attrs: &[Attr]) -> bool {
     flag(attrs, "collapsed")
 }
 
+/// Whether the connectors of a tree end in an arrowhead unless a node says
+/// otherwise: the diagram attribute `arrows = yes;`.
+pub fn arrows_by_default(tree: &Tree) -> bool {
+    flag(&tree.attrs, "arrows")
+}
+
 /// Whether the connector into a node ends in an arrowhead: a bare `arrow`, or
-/// `arrow = true`.
-pub fn has_arrow(node: &NodeLayout) -> bool {
-    flag(&node.attrs, "arrow")
+/// `arrow = true`; a node without `arrow` follows the tree's `default`.
+pub fn has_arrow(node: &NodeLayout, default: bool) -> bool {
+    if node.attrs.iter().any(|attr| attr.key == "arrow") {
+        flag(&node.attrs, "arrow")
+    } else {
+        default
+    }
 }
 
 /// A boolean attribute: on when bare, off for `false`, `no`, `off` or `0`.
