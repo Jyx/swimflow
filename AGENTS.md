@@ -236,7 +236,16 @@ which files we accept:
 - If `nvim` is available, open any `examples/activity/*.diag` file to
   review the highlighting whenever the syntax file changes.
 
-## 11. Do not
+## 11. git commits
+- Always create subject / title and descríption
+- git title never longer than 80 chars
+- git descríption should linewrap at 72 characters
+- Use plain english, not complicated engineering language
+- The commit message should answer the what and why
+- Don't repeat code that the is in the git diff
+- Always use a Signed-off-by tag
+
+## 12. Do not
 
 - Do not commit `target/` or any generated `examples/**/*.svg|png|pdf|html`.
 - Do not introduce global mutable state (upstream's registries are replaced by
