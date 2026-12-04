@@ -5,8 +5,8 @@ Small, runnable diagram files that show the language and the output modes,
 one directory per diagram type (plugin): ``activity/`` holds ``.diag``
 activity/swimlane diagrams, ``sequence/`` holds ``.seq`` sequence diagrams,
 ``tree/`` holds ``.tree`` tree diagrams, ``treemap/`` holds ``.tmap`` treemaps,
-``venn/`` holds ``.venn`` venn diagrams and ``manifest/`` holds ``.mfst``
-manifest diagrams. Every file here is covered by
+``venn/`` holds ``.venn`` venn diagrams, ``euler/`` holds ``.elr`` euler
+diagrams and ``manifest/`` holds ``.mfst`` manifest diagrams. Every file here is covered by
 ``tests/examples.rs``, which builds and renders it (SVG and HTML) to catch
 syntax or layout regressions.
 
@@ -134,6 +134,15 @@ The activity diagrams, in ``activity/``:
    * - ``venn/release-overlap.venn``
      - a large set reaching several neighbours, a small set only the center
      - varying percentages, translucent fills, ``width``/``height``
+   * - ``euler/animal-classes.elr``
+     - an animal taxonomy as nested sets
+     - nested sets, sizes, disjoint branches, reusable ``class`` colors
+   * - ``euler/deployment-targets.elr``
+     - two independent deployment targets
+     - top-level sets side by side, nested children, ``width``/``height``
+   * - ``euler/pet-owners.elr``
+     - cat and dog owners share a region, bird owners do not
+     - ``overlap A, B { Both; }``, a named lens, a separate sibling
    * - ``manifest/editions.mfst``
      - features per product edition
      - column ``group`` values, ``extends`` chains,
@@ -322,6 +331,46 @@ on the circle. Diagram attributes ``size`` (default) and ``width``/``height``
 (minimum canvas) are also supported. Labels that do not fit are shortened with
 ``...``. The complete grammar is in `../docs/venn-dsl.rst
 <../docs/venn-dsl.rst>`_.
+
+Euler diagrams
+--------------
+
+The ``euler/`` directory holds euler diagrams: nested circles that show which
+sets contain which, which pairs share a region, and which sets are separate. They use the ``.elr``
+extension and the same fonts, palette and output formats as the other types:
+
+.. code-block:: console
+
+   swimflow examples/euler/animal-classes.elr            # writes examples/euler/animal-classes.svg
+   swimflow examples/euler/animal-classes.elr --bundle animals.html --embed-font
+   swimflow examples/euler/pet-owners.elr                # overlapping sets
+
+.. include:: euler/animal-classes.elr
+   :literal:
+   :start-line: 4
+   :end-line: 22
+
+A set's children are written inside a braced body, so ``Animals { Mammals;
+Birds; }`` draws two separate circles inside ``Animals``. A child may nest
+further; the parent grows until its children fit. A leaf ends in ``;``. A set's
+size follows its name after a colon and is a percentage: ``Mammals: 80%;``.
+The ``%`` is optional; a bare number is still a percentage. A set without a
+size uses the diagram's ``size = …;`` (or 100%). The outermost sets sit next to
+each other and do not overlap unless the source says so. Unlike a venn diagram,
+an euler diagram does not draw every possible intersection: it draws the
+containment, separation and shared regions the source declares. A pair is made
+to overlap with ``overlap "Cat owners", "Dog owners" { Both; }``; the body names
+the set in the lens, so the shared region is not empty, and every other sibling
+stays separate.
+
+Set attributes: ``label``, ``class``, ``size``, ``color``, ``fillopacity``
+(``opacity`` is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``,
+``href`` and ``target = _blank``. ``class NAME [attrs];`` defines reusable
+attributes; apply them with ``[class = NAME]`` and override individual values
+on the set. Diagram attributes ``size`` (default) and ``width``/``height``
+(minimum canvas) are also supported. Labels that do not fit are shortened with
+``...``. The complete grammar is in `../docs/euler-dsl.rst
+<../docs/euler-dsl.rst>`_.
 
 Manifest diagrams
 -----------------

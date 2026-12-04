@@ -51,7 +51,7 @@ fn the_registry_lists_the_built_in_types() {
     assert_eq!(
         registry.names(),
         vec![
-            "sequence", "tree", "treemap", "venn", "manifest", "activity"
+            "sequence", "tree", "treemap", "venn", "euler", "manifest", "activity"
         ]
     );
     let sequence = registry.find("sequence").expect("the sequence plugin");
@@ -70,6 +70,7 @@ fn the_registry_describes_every_type() {
     assert_eq!(types[2].name, "tree");
     assert_eq!(types[3].name, "treemap");
     assert_eq!(types[4].name, "venn");
+    assert_eq!(types[5].name, "euler");
 
     let activity = &types[0];
     assert_eq!(activity.source_extension(), "diag");
@@ -96,7 +97,12 @@ fn the_registry_describes_every_type() {
     assert!(venn.claims("VENN"));
     assert_eq!(registry.type_for_extension("venn"), Some("venn"));
 
-    let manifest = &types[5];
+    let euler = &types[5];
+    assert_eq!(euler.source_extension(), "elr");
+    assert!(euler.claims("ELR"));
+    assert_eq!(registry.type_for_extension("elr"), Some("euler"));
+
+    let manifest = &types[6];
     assert_eq!(manifest.name, "manifest");
     assert_eq!(manifest.source_extension(), "mfst");
     assert!(manifest.claims("MFST"));
@@ -128,6 +134,8 @@ fn every_type_has_a_starter_template() {
     assert!(treemap.contains("treemap"), "{treemap}");
     let venn = registry.template("venn").expect("the venn template");
     assert!(venn.contains("venn"), "{venn}");
+    let euler = registry.template("euler").expect("the euler template");
+    assert!(euler.contains("euler"), "{euler}");
     let manifest = registry
         .template("manifest")
         .expect("the manifest template");
@@ -215,6 +223,7 @@ fn every_diagram_type_gets_png_and_pdf_for_free() {
             "tree" => "tree demo { A { B; } }",
             "treemap" => "treemap demo { A: 1; B: 2; }",
             "venn" => "venn demo { A: 100%; B: 50%; }",
+            "euler" => "euler demo { Root { A; B; } }",
             "manifest" => "manifest demo { column a { x; } }",
             _ => "diagram demo { A -> B; }",
         };

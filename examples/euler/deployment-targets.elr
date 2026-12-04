@@ -1,0 +1,24 @@
+// deployment-targets.elr -- two top-level sets that do not overlap, each
+// with its own nested sets.
+//
+//   swimflow examples/euler/deployment-targets.elr --bundle targets.html --embed-font
+
+euler "Deployment targets" {
+  size = 70;
+  width = 760;
+  height = 560;
+
+  class managed [color = "#cfe8ff", linecolor = "#33415c"];
+  class selfhosted [color = "#d9f2d9", linecolor = "#2e7d32"];
+
+  "Managed cloud" {
+    Kubernetes: 70% [class = managed];
+    Serverless: 55% [class = managed];
+    "Object storage": 75% [class = managed];
+  }
+
+  "Self hosted" {
+    "Virtual machines": 65% [class = selfhosted];
+    "Bare metal": 50% [class = selfhosted];
+  }
+}

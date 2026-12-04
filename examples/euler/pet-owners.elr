@@ -1,0 +1,18 @@
+// pet-owners.elr -- the shared region is a set of its own.
+//
+//   swimflow examples/euler/pet-owners.elr -o pet-owners.svg
+
+euler "Pet owners" {
+  class cats [color = "#cfe8ff", linecolor = "#33415c"];
+  class dogs [color = "#d9f2d9", linecolor = "#2e7d32"];
+  class both [textcolor = "#8a6d00", bold];
+  class birds [color = "#fde0d0", linecolor = "#c0392b"];
+
+  "Cat owners": 70% [class = cats];
+  "Dog owners": 70% [class = dogs];
+  overlap "Cat owners", "Dog owners" {
+    Both: 100% [class = both];
+  }
+
+  "Bird owners": 45% [class = birds];
+}

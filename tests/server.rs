@@ -415,6 +415,55 @@ fn the_shell_offers_a_venn_tab() {
 }
 
 #[test]
+fn the_shell_offers_an_euler_tab() {
+    let dir = temp_dir("euler-tab");
+    std::fs::write(
+        dir.join("animals.elr"),
+        "euler { Animals { Mammals; Birds; } }\n",
+    )
+    .unwrap();
+    let addr = spawn(&dir, None);
+    let shell = http(addr, "GET", "/", "");
+    assert!(shell.contains("data-type=\"euler\""), "{shell}");
+    assert!(shell.contains("id=\"tree-euler\""), "{shell}");
+    assert!(shell.contains("\"source\":\"elr\""), "{shell}");
+    assert!(shell.contains("animals.elr"), "{shell}");
+}
+
+#[test]
+fn an_euler_file_is_rendered_and_exported() {
+    let dir = temp_dir("euler-render");
+    std::fs::write(
+        dir.join("animals.elr"),
+        "euler { Animals { Mammals; Birds; } }\n",
+    )
+    .unwrap();
+    let addr = spawn(&dir, None);
+    let source = "euler \"Animals\" { Animals { Mammals: 80%; Birds: 50%; } }\n";
+
+    let rendered = http(
+        addr,
+        "POST",
+        "/api/render?path=animals.elr&type=euler",
+        source,
+    );
+    assert!(rendered.starts_with("HTTP/1.1 200"), "{rendered}");
+    assert!(rendered.contains("<svg"), "{rendered}");
+    assert!(rendered.contains("swimflow-euler"), "{rendered}");
+    assert!(rendered.contains("Mammals"), "{rendered}");
+
+    let svg = http_form(
+        addr,
+        "POST",
+        "/api/export?path=animals.elr&format=svg",
+        &form(&[("source", source)]),
+    );
+    assert!(svg.starts_with("HTTP/1.1 200"), "{svg}");
+    assert!(svg.contains("filename=\"animals.svg\""), "{svg}");
+    assert!(svg.contains("swimflow-euler"), "{svg}");
+}
+
+#[test]
 fn a_venn_file_is_rendered_and_exported() {
     let dir = temp_dir("venn-render");
     std::fs::write(dir.join("skills.venn"), "venn { A: 100%; }\n").unwrap();

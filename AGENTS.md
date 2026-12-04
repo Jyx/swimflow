@@ -11,8 +11,9 @@ deterministically, and emits **standalone files**: self-contained SVG by
 default, PNG/PDF derived from the same SVG, and an interactive HTML bundle for
 drill-down navigation.
 
-Six built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
-venn and manifest (`.diag`, `.seq`, `.tree`, `.tmap`, `.venn`, `.mfst`) — each a plugin that
+Seven built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
+venn, euler and manifest (`.diag`, `.seq`, `.tree`, `.tmap`, `.venn`, `.elr`,
+`.mfst`) — each a plugin that
 owns parsing and drawing; fonts, PNG/PDF conversion and the HTML bundle are
 shared (see [`docs/plugin-architecture.rst`](docs/plugin-architecture.rst)). The
 live-preview server (`swimflow --serve`) edits sources in the browser, with
@@ -24,8 +25,8 @@ the committed corpora. On top of that grammar it adds edge labels, legends,
 node sequence numbers, per-edge exit/entry sides (`from_side`/`to_side`) and
 drill-down (`ref`) across diagrams and files. The
 language references live in [`docs/`](docs/): `dsl.rst` (activity),
-`sequence-dsl.rst`, `tree-dsl.rst`, `treemap-dsl.rst`, `venn-dsl.rst` and
-`manifest-dsl.rst`, plus
+`sequence-dsl.rst`, `tree-dsl.rst`, `treemap-dsl.rst`, `venn-dsl.rst`,
+`euler-dsl.rst` and `manifest-dsl.rst`, plus
 `architecture.rst`.
 
 ## 2. Diagram types
@@ -54,6 +55,12 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   large one also overlaps its neighbours. Fills are translucent so the
   intersections stay visible. `class NAME [attrs];` and `[class = NAME]` work
   like the activity diagram's classes. Static: no runtime or toolbar.
+* **Euler** (`.elr`, `src/plugin/euler/`): nested sets drawn as circles. A
+  set's children are inside its circle; siblings stay separate unless an
+  `overlap A, B { Region }` statement gives a pair a real shared region,
+  named by the set in the body. The outermost sets sit next to each other. A parent grows until its children fit. `class
+  NAME [attrs];` and `[class = NAME]` work like the venn diagram's classes.
+  Static: no runtime or toolbar.
 * **Manifest** (`.mfst`, `src/plugin/manifest/`): rows × columns with a mark
   per member cell; columns can be grouped and can `extends` another column
   (`remove` / `override` edit the inherited rows). A bundle highlights the
@@ -80,7 +87,8 @@ src/
   core/               diagram-agnostic services: geometry, SVG primitives,
                       SVG->PNG/PDF, HTML shell, zoom.js, ViewState
   plugin/             the diagram types (activity.rs, sequence/, tree/,
-                      treemap/, venn/, manifest/); each owns ast/parser, and most add
+                      treemap/, venn/, euler/, manifest/); each owns ast/parser,
+                      and most add
                       model/layout/render plus a runtime.js for the bundle
   plugins/            activity *feature* plugins, e.g. autolane.rs
   build/              activity AST -> arena IR, link resolution, lane/grid layout

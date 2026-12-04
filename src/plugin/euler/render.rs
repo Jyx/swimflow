@@ -1,0 +1,384 @@
+//! Rendering: the euler layout -> SVG.
+//!
+//! The drawing uses the shared core primitives (`crate::core::svg`) and the
+//! palette of the venn/activity/tree diagrams. The outermost sets are the
+//! lane-header yellow, deeper sets cycle through the soft lane colours. Fills
+//! are translucent so a child stays visible inside its parent. Outlines and
+//! text are black.
+
+use crate::core::geom::PixelBox;
+use crate::core::svg::{self, TextAlign, TextStyle};
+use crate::render::RenderOptions;
+use crate::text::TextMeasurer;
+
+use super::layout::SetLayout;
+use super::model::Diagram;
+
+/// Fill of the outermost sets.
+const ROOT_FILL: &str = "#ffff99";
+/// Default fills of the nested sets, by depth; the list repeats.
+const NESTED_FILLS: &[&str] = &[
+    "#cfe8ff", "#d9f2d9", "#fde0d0", "#fff3bf", "#e8f3ff", "#f3e8ff",
+];
+/// Default outline.
+const CIRCLE_LINE: &str = "#000000";
+/// Default text color.
+const TEXT_COLOR: &str = "#000000";
+/// The fill opacity of the outermost and the nested sets.
+const ROOT_OPACITY: f64 = 0.5;
+const NESTED_OPACITY: f64 = 0.45;
+
+/// Render an euler diagram as an SVG document.
+pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
+    let mut text = TextMeasurer::from_spec(&options.font);
+    let layout = super::layout::layout(diagram);
+
+    let mut out = String::new();
+    svg::open_document(
+        &mut out,
+        &svg::DocumentOptions {
+            width: layout.width,
+            height: layout.height,
+            font: &options.font,
+            embed_font: options.embed_font,
+            text_as_paths: options.text_as_paths,
+            nodoctype: options.nodoctype,
+            noviewbox: options.noviewbox,
+            transparent: options.transparent,
+        },
+    );
+
+    out.push_str("<g class=\"swimflow-euler\">\n");
+    for (index, set) in layout.sets.iter().enumerate() {
+        draw_shape(&mut out, set, index, options);
+    }
+    for (index, set) in layout.sets.iter().enumerate() {
+        draw_label(&mut out, &mut text, set, index, options);
+    }
+    out.push_str("</g>\n");
+
+    svg::close_document(&mut out);
+    out
+}
+
+/// The id of a set in the SVG (`n0`, `n1`, …).
+fn node_id(index: usize) -> String {
+    format!("n{index}")
+}
+
+fn default_fill(depth: usize) -> &'static str {
+    if depth == 0 {
+        ROOT_FILL
+    } else {
+        NESTED_FILLS[(depth - 1) % NESTED_FILLS.len()]
+    }
+}
+
+fn draw_shape(out: &mut String, set: &SetLayout, index: usize, options: &RenderOptions) {
+    let id = node_id(index);
+    let parent = set.parent.map(node_id).unwrap_or_default();
+    let kind = if set.region { " euler-region" } else { "" };
+    let region = if set.region {
+        " data-region=\"true\""
+    } else {
+        ""
+    };
+    out.push_str(&format!(
+        "<g class=\"euler-set euler-depth-{}{kind}\" data-id=\"{id}\" data-parent=\"{parent}\" \
+         data-depth=\"{}\" data-size=\"{}\" data-x=\"{}\" data-y=\"{}\" data-r=\"{}\"{region}>\n",
+        set.depth,
+        set.depth,
+        svg::fmt(set.size as f32),
+        set.cx,
+        set.cy,
+        set.radius,
+    ));
+
+    // A region is the lens itself, not another circle inside it. Its label
+    // marks the shared area; the two parent circles draw the outline.
+    if !set.region {
+        let fill = paint(set.attr("color"), default_fill(set.depth));
+        let stroke = paint(set.attr("linecolor"), CIRCLE_LINE);
+        let opacity = fill_opacity(set);
+        let mut extra = format!(" fill-opacity=\"{}\"", svg::fmt(opacity as f32));
+        extra.push_str(&svg::dash_style(set.attr("style")));
+
+        let href = link_of(set, options);
+        if let Some(href) = href {
+            out.push_str(&format!(
+                "<a href=\"{}\"{}>\n",
+                svg::escape_xml(href),
+                link_target(set)
+            ));
+        }
+        svg::circle(out, set.cx, set.cy, set.radius, &fill, &stroke, &extra);
+        if href.is_some() {
+            out.push_str("</a>\n");
+        }
+    }
+
+    out.push_str(&format!(
+        "<title>{}</title>\n",
+        svg::escape_xml(&title(set))
+    ));
+    out.push_str("</g>\n");
+}
+
+fn draw_label(
+    out: &mut String,
+    text: &mut TextMeasurer,
+    set: &SetLayout,
+    index: usize,
+    options: &RenderOptions,
+) {
+    let line_height = text.line_height();
+    let (anchor_x, anchor_y, max_width) = if set.has_children {
+        // A parent's label sits at the top, in the gap the ring layout leaves
+        // free; children keep the middle of the circle.
+        (
+            set.cx as f32,
+            set.cy as f32 - set.radius as f32 + line_height / 2.0 + 8.0,
+            (set.radius as f32 * 1.6).max(1.0),
+        )
+    } else {
+        (
+            set.cx as f32,
+            set.cy as f32,
+            (set.radius as f32 * 1.4).max(1.0),
+        )
+    };
+
+    let Some(label) = fit(text, &set.label, max_width) else {
+        return;
+    };
+    let half_height = (line_height / 2.0).ceil() as i32;
+    let half_width = (max_width / 2.0).ceil() as i32;
+    let box_ = PixelBox {
+        x1: anchor_x as i32 - half_width,
+        y1: anchor_y as i32 - half_height,
+        x2: anchor_x as i32 + half_width,
+        y2: anchor_y as i32 + half_height,
+    };
+
+    let color = paint(set.attr("textcolor"), TEXT_COLOR);
+    let href = link_of(set, options);
+    let style = TextStyle {
+        color: &color,
+        text_as_paths: options.text_as_paths,
+        align: TextAlign::Center,
+        underline: href.is_some(),
+        bold: is_bold(set),
+    };
+    out.push_str(&format!(
+        "<g class=\"euler-label euler-depth-{}-label\" data-for=\"{}\">\n",
+        set.depth,
+        node_id(index)
+    ));
+    if let Some(href) = href {
+        out.push_str(&format!(
+            "<a href=\"{}\"{}>\n",
+            svg::escape_xml(href),
+            link_target(set)
+        ));
+    }
+    svg::draw_text(out, text, &box_, &label, &style);
+    if href.is_some() {
+        out.push_str("</a>\n");
+    }
+    out.push_str("</g>\n");
+}
+
+fn title(set: &SetLayout) -> String {
+    if set.region {
+        return set.label.clone();
+    }
+    let size = svg::fmt(set.size as f32);
+    if set.label.is_empty() {
+        format!("{size}%")
+    } else {
+        format!("{} ({size}%)", set.label)
+    }
+}
+
+/// Truncate `value` with three ASCII dots so it fits `max_width`.
+fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
+    if max_width < 1.0 || value.is_empty() {
+        return None;
+    }
+    if text.measure(value, None).width <= max_width {
+        return Some(value.to_string());
+    }
+    let dots = "...";
+    if text.measure(dots, None).width > max_width {
+        return None;
+    }
+    let chars: Vec<char> = value.chars().collect();
+    let mut low = 0usize;
+    let mut high = chars.len();
+    while low < high {
+        let middle = (low + high).div_ceil(2);
+        let mut candidate: String = chars[..middle].iter().collect();
+        candidate.push_str(dots);
+        if text.measure(&candidate, None).width <= max_width {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    let mut fitted: String = chars[..low].iter().collect();
+    fitted.truncate(fitted.trim_end().len());
+    fitted.push_str(dots);
+    Some(fitted)
+}
+
+/// A color attribute, with `none`/`transparent` meaning no paint.
+fn paint(value: Option<&str>, default: &str) -> String {
+    match value {
+        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
+            "none".to_string()
+        }
+        Some(v) if !v.is_empty() => v.to_string(),
+        _ => default.to_string(),
+    }
+}
+
+/// The `fillopacity` attribute (or its alias `opacity`), clamped to 0..1.
+fn fill_opacity(set: &SetLayout) -> f64 {
+    set.attr("fillopacity")
+        .or_else(|| set.attr("opacity"))
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+        .map(|value| value.clamp(0.0, 1.0))
+        .unwrap_or(if set.depth == 0 {
+            ROOT_OPACITY
+        } else {
+            NESTED_OPACITY
+        })
+}
+
+/// Whether a set's label is drawn bold: a bare `bold`, or `bold = true`.
+fn is_bold(set: &SetLayout) -> bool {
+    set.attrs
+        .iter()
+        .rev()
+        .find(|attr| attr.key == "bold")
+        .is_some_and(|attr| crate::core::flag(attr.value.as_deref()))
+}
+
+fn link_of<'a>(set: &'a SetLayout, options: &RenderOptions) -> Option<&'a str> {
+    set.attr("href")
+        .filter(|href| !href.is_empty() && !options.no_external)
+}
+
+/// The `target` of an external link, as in HTML.
+fn link_target(set: &SetLayout) -> String {
+    match set.attr("target") {
+        Some(target) if !target.is_empty() => {
+            let rel = if target.eq_ignore_ascii_case("_self") {
+                ""
+            } else {
+                " rel=\"noopener noreferrer\""
+            };
+            format!(" target=\"{}\"{rel}", svg::escape_xml(target))
+        }
+        _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::model;
+    use super::super::parser::parse;
+    use super::*;
+
+    fn svg_of(source: &str) -> String {
+        let ast = parse(source).unwrap();
+        let document = model::build(&ast).unwrap();
+        render(&document.diagrams[0], &RenderOptions::default())
+    }
+
+    fn fitted(source: &str, width: f32) -> Option<String> {
+        let mut text = TextMeasurer::default_size();
+        fit(&mut text, source, width)
+    }
+
+    #[test]
+    fn the_roots_are_yellow_and_the_nested_sets_cycle_the_palette() {
+        let svg = svg_of("euler { Root { Child { Grand { A; B; } } } }");
+        assert!(svg.contains(ROOT_FILL), "{svg}");
+        for fill in &NESTED_FILLS[..3] {
+            assert!(svg.contains(fill), "{fill} missing from {svg}");
+        }
+        assert!(svg.contains("fill-opacity=\"0.45\""), "{svg}");
+    }
+
+    #[test]
+    fn every_set_has_a_label_and_the_size_is_in_the_title() {
+        let svg = svg_of("euler { Animals: 100% { Mammals: 80%; Birds: 50%; } }");
+        for label in ["Animals", "Mammals", "Birds"] {
+            assert!(svg.contains(&format!(">{label}</text>")), "{label}: {svg}");
+        }
+        assert!(svg.contains("<title>Mammals (80%)</title>"), "{svg}");
+    }
+
+    #[test]
+    fn colors_labels_links_and_targets_are_applied() {
+        let svg = svg_of(
+            "euler { A: 80% [label = Alpha, color = \"#cfe8ff\", textcolor = red, \
+             linecolor = blue, fillopacity = 0.3, href = \"https://example.com\", \
+             target = _blank, bold]; }",
+        );
+        assert!(svg.contains("fill=\"#cfe8ff\""), "{svg}");
+        assert!(svg.contains("fill=\"red\""), "{svg}");
+        assert!(svg.contains("stroke=\"blue\""), "{svg}");
+        assert!(svg.contains("fill-opacity=\"0.3\""), "{svg}");
+        assert!(svg.contains(">Alpha</text>"), "{svg}");
+        assert!(
+            svg.contains(
+                "<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">"
+            ),
+            "{svg}"
+        );
+        assert!(svg.contains("stroke-width=\"0.6\""), "{svg}");
+    }
+
+    #[test]
+    fn no_external_drops_the_link() {
+        let ast = parse("euler { A [href = \"https://example.com\"]; }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let options = RenderOptions {
+            no_external: true,
+            ..RenderOptions::default()
+        };
+        assert!(!render(&document.diagrams[0], &options).contains("<a "));
+    }
+
+    #[test]
+    fn a_long_label_is_truncated_with_three_dots() {
+        assert_eq!(fitted("abcdefghij", 1_000.0).as_deref(), Some("abcdefghij"));
+        let short = fitted("a very long label", 35.0).unwrap();
+        assert!(short.ends_with("..."), "{short:?}");
+        assert!(!short.contains('…'), "{short:?}");
+    }
+
+    #[test]
+    fn an_overlap_region_is_a_label_not_another_circle() {
+        let svg = svg_of("euler { A: 70%; B: 70%; overlap A, B { Both; } }");
+        assert_eq!(svg.matches("<circle").count(), 2, "{svg}");
+        assert!(svg.contains("euler-region"), "{svg}");
+        assert!(svg.contains("data-region=\"true\""), "{svg}");
+        assert!(svg.contains(">Both</text>"), "{svg}");
+    }
+
+    #[test]
+    fn sets_carry_the_geometry_for_a_runtime() {
+        let svg = svg_of("euler { Parent { Child: 80%; } }");
+        assert!(
+            svg.contains("class=\"euler-set euler-depth-0\" data-id=\"n0\""),
+            "{svg}"
+        );
+        assert!(svg.contains("data-parent=\"n0\""), "{svg}");
+        assert!(svg.contains("data-size=\"80\""), "{svg}");
+        assert!(svg.contains("data-r=\""), "{svg}");
+    }
+}

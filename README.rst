@@ -1,7 +1,7 @@
 swimflow
 ========
 
-Activity, sequence, tree, treemap, venn and manifest diagrams from a small text DSL.
+Activity, sequence, tree, treemap, venn, euler and manifest diagrams from a small text DSL.
 
 ``swimflow`` is a single static binary. It reads a diagram source, lays it out
 deterministically and writes standalone files: self-contained SVG by default,
@@ -9,13 +9,14 @@ PNG or PDF derived from the same SVG, and an interactive HTML bundle with
 drill-down navigation. The live-preview server edits sources in the browser;
 a download reproduces exactly what is on screen.
 
-Six diagram types are built in:
+Seven diagram types are built in:
 
 * activity/swimlane (``.diag``)
 * sequence (``.seq``)
 * tree (``.tree``)
 * treemap (``.tmap``)
 * venn (``.venn``)
+* euler (``.elr``)
 * manifest (``.mfst``)
 
 Each type is a plugin that owns its parser and drawing code. Fonts, PNG/PDF
@@ -163,6 +164,26 @@ one, a large one also reaches its neighbours. From
    :end-line: 16
 
 The complete grammar is in `docs/venn-dsl.rst <docs/venn-dsl.rst>`_.
+
+Euler
+~~~~~
+
+An euler diagram draws nested sets: a child is inside its parent, siblings are
+separate unless a pair is declared to overlap, and a shared region is real.
+That is the part a venn diagram cannot express. From
+``examples/euler/animal-classes.elr``:
+
+.. include:: examples/euler/animal-classes.elr
+   :literal:
+   :start-line: 4
+   :end-line: 22
+
+``examples/euler/pet-owners.elr`` adds a real shared region with
+``overlap "Cat owners", "Dog owners" { Both; }`` while a third set stays
+separate. The body names the set in the lens, so the intersection is not an
+empty relation. An euler diagram never draws an intersection the source did
+not ask for. The complete grammar is in `docs/euler-dsl.rst
+<docs/euler-dsl.rst>`_.
 
 Manifest
 ~~~~~~~~

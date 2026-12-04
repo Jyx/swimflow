@@ -115,6 +115,15 @@ check(vennOut.includes('<span class="tok-keyword">center</span>'), 'the venn cen
 check(vennOut.includes('<span class="tok-number">100</span>'), 'venn sizes are numbers');
 check(vennOut.includes('<span class="tok-op">%</span>'), 'the venn percent sign is an operator');
 check(!vennOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for venn diagrams');
+// The euler grammar knows its block and the shared class keyword.
+const eulerOut = highlight(
+  'euler "Animals" {\n  class warm [color = "red"];\n  Animals { Mammals: 80%; Birds; }\n}',
+  'euler'
+);
+check(eulerOut.includes('<span class="tok-keyword">euler</span>'), 'the euler keyword is highlighted');
+check(eulerOut.includes('<span class="tok-keyword">class</span>'), 'the euler class keyword is highlighted');
+check(!eulerOut.includes('<span class="tok-keyword">center</span>'), 'the euler grammar does not know the venn center');
+check(!eulerOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for euler diagrams');
 // The manifest grammar knows its block keywords and the inheritance edits.
 const manifestOut = highlight(
   'manifest "M" {\n  group g {\n    column a { x; }\n    column b [extends = a] { remove x; override y; }\n  }\n  rowgroup t { row z: a; }\n}',

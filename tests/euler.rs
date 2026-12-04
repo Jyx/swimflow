@@ -1,0 +1,159 @@
+//! Integration tests for the euler diagram: nesting, separation and the SVG.
+
+use swimflow::build::LoadOptions;
+use swimflow::core::overlay::Overlay;
+use swimflow::plugin::euler::layout::{self, Layout, SetLayout};
+use swimflow::plugin::euler::{EulerPlugin, model, parser};
+use swimflow::plugin::{DiagramPlugin, RenderContext, RenderMode, Rendered};
+use swimflow::render::RenderOptions;
+
+fn render(source: &str, mode: RenderMode) -> Rendered {
+    let options = RenderOptions::default();
+    let load = LoadOptions::default();
+    let overlay = Overlay::new();
+    let context = RenderContext {
+        source,
+        path: None,
+        options: &options,
+        mode,
+        load: &load,
+        pixels: false,
+        overlay: &overlay,
+    };
+    EulerPlugin.render(&context).expect("render")
+}
+
+fn svg(source: &str) -> String {
+    render(source, RenderMode::Standalone)
+        .first()
+        .expect("a section")
+        .svg
+        .clone()
+}
+
+fn layout_of(source: &str) -> Layout {
+    let ast = parser::parse(source).expect("parse");
+    let document = model::build(&ast).expect("model");
+    layout::layout(&document.diagrams[0])
+}
+
+fn distance(a: &SetLayout, b: &SetLayout) -> f64 {
+    let dx = (a.cx - b.cx) as f64;
+    let dy = (a.cy - b.cy) as f64;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn contains(outer: &SetLayout, inner: &SetLayout) -> bool {
+    distance(outer, inner) + inner.radius as f64 <= outer.radius as f64 + 1.0
+}
+
+fn overlaps(a: &SetLayout, b: &SetLayout) -> bool {
+    let d = distance(a, b);
+    d < (a.radius + b.radius) as f64 - 1.0 && d > (a.radius as f64 - b.radius as f64).abs() + 1.0
+}
+
+#[test]
+fn an_euler_renders_nested_sets() {
+    let svg = svg("euler { Animals { Mammals { Dogs; Cats; } Birds; } }");
+    assert!(svg.contains("<svg"), "{svg}");
+    assert!(svg.contains("class=\"swimflow-euler\""), "{svg}");
+    assert_eq!(svg.matches("class=\"euler-set").count(), 5, "{svg}");
+    for label in ["Animals", "Mammals", "Dogs", "Cats", "Birds"] {
+        assert!(svg.contains(&format!(">{label}</text>")), "{label}: {svg}");
+    }
+    usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
+fn nested_sets_are_contained_and_siblings_stay_apart() {
+    let layout = layout_of("euler { Animals { Mammals { Dogs; Cats; } Birds; Fish; } }");
+    let animals = &layout.sets[0];
+    let mammals = &layout.sets[1];
+    let birds = &layout.sets[4];
+    let fish = &layout.sets[5];
+    assert_eq!(animals.depth, 0);
+    assert_eq!(mammals.depth, 1);
+    assert_eq!(mammals.parent, Some(0));
+    assert_eq!(birds.parent, Some(0));
+    assert!(contains(animals, mammals), "{animals:?} {mammals:?}");
+    assert!(contains(animals, birds), "{animals:?} {birds:?}");
+    assert!(contains(animals, fish), "{animals:?} {fish:?}");
+    assert!(contains(mammals, &layout.sets[2]), "{mammals:?}");
+    assert!(contains(mammals, &layout.sets[3]), "{mammals:?}");
+    for (index, a) in [mammals, birds, fish].iter().enumerate() {
+        for b in &[mammals, birds, fish][index + 1..] {
+            assert!(
+                distance(a, b) > (a.radius + b.radius) as f64 - 1.0,
+                "{a:?} {b:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn overlapping_sets_share_a_lens_and_other_siblings_stay_apart() {
+    let layout = layout_of("euler { Root { A: 70%; B: 70%; overlap A, B { Both; } C: 45%; } }");
+    let root = &layout.sets[0];
+    let a = &layout.sets[1];
+    let b = &layout.sets[2];
+    let both = &layout.sets[3];
+    let c = &layout.sets[4];
+    assert_eq!(both.label, "Both");
+    assert!(both.region);
+    assert!(overlaps(a, b), "{a:?} {b:?}");
+    assert!(contains(a, both), "{a:?} {both:?}");
+    assert!(contains(b, both), "{b:?} {both:?}");
+    assert!(!overlaps(a, c), "{a:?} {c:?}");
+    assert!(!overlaps(b, c), "{b:?} {c:?}");
+    assert!(contains(root, a), "{root:?} {a:?}");
+    assert!(contains(root, b), "{root:?} {b:?}");
+    assert!(contains(root, both), "{root:?} {both:?}");
+    assert!(contains(root, c), "{root:?} {c:?}");
+}
+
+#[test]
+fn outermost_sets_are_drawn_next_to_each_other() {
+    let layout = layout_of("euler { Cloud: 100%; On-prem: 80%; Edge: 50%; }");
+    let roots: Vec<_> = layout.sets.iter().filter(|set| set.depth == 0).collect();
+    assert_eq!(roots.len(), 3);
+    for (index, a) in roots.iter().enumerate() {
+        for b in &roots[index + 1..] {
+            assert!(
+                distance(a, b) > (a.radius + b.radius) as f64 - 1.0,
+                "{a:?} {b:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sizes_scale_the_circles_and_the_canvas_grows() {
+    let small = layout_of("euler { A: 50%; B: 50%; }");
+    let large = layout_of("euler { A: 150%; B: 150%; }");
+    assert!(large.sets[0].radius > small.sets[0].radius);
+    assert!(large.width > small.width && large.height > small.height);
+}
+
+#[test]
+fn classes_links_and_colors_are_applied() {
+    let svg = svg(
+        "euler { class warm [color = \"#fff3bf\"]; A: 80% [class = warm, href = \"https://example.com\"]; }",
+    );
+    assert!(svg.contains("#fff3bf"), "{svg}");
+    assert!(svg.contains("<a href=\"https://example.com\">"), "{svg}");
+}
+
+#[test]
+fn several_eulers_are_rendered_in_definition_order() {
+    let rendered = render("euler one { A; } euler two { B; }", RenderMode::Bundle);
+    assert_eq!(rendered.sections.len(), 2);
+    assert_eq!(rendered.sections[0].key, "one");
+    assert_eq!(rendered.sections[1].key, "two-n1");
+}
+
+#[test]
+fn the_layout_and_the_svg_are_deterministic() {
+    let source = "euler { Animals { Mammals { Dogs; Cats; } Birds; Fish; } }";
+    assert_eq!(layout_of(source), layout_of(source));
+    assert_eq!(svg(source), svg(source));
+}

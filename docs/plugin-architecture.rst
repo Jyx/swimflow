@@ -3,7 +3,8 @@ The diagram-type plugin architecture
 
 .. note::
 
-   Built-in types: activity, sequence, tree, treemap, venn and manifest.
+   Built-in types: activity, sequence, tree, treemap, venn, euler and
+   manifest.
 
 1. The problem
 --------------
@@ -228,10 +229,39 @@ files), each with a size in percent.
 It is static: there is no runtime, no toolbar and no folding. The language is
 documented in `venn-dsl.rst <venn-dsl.rst>`_.
 
-4.6 ``manifest`` — ``src/plugin/manifest/``
+4.6 ``euler`` — ``src/plugin/euler/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The sixth plugin: nested sets drawn as circles (``.elr`` files). A set's
+children are inside its circle; siblings are separate unless an
+``overlap A, B { Region }`` statement gives a pair a real shared region, named
+by the set in the body. The outermost sets sit next to each other.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``ast.rs``, ``parser.rs``
+     - the syntax tree and a recursive-descent parser over the treemap scanner
+       (``Animals { Mammals; }``, ``Name: 80%;``, ``class``)
+   * - ``model.rs``
+     - labels, classes and sizes resolved; the diagram sets a default size
+   * - ``layout.rs``
+     - a nested-circle layout: sibling units on a ring inside their parent
+       (an overlapping pair is one unit with a lens), the parent grown until
+       they fit, outermost sets in a row
+   * - ``render.rs``
+     - the geometry → SVG with ``core::svg``; translucent fills, top labels
+       for parents, labels and links
+
+It is static: there is no runtime, no toolbar and no folding. The language is
+documented in `euler-dsl.rst <euler-dsl.rst>`_.
+
+4.7 ``manifest`` — ``src/plugin/manifest/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The sixth plugin: which rows belong to which columns (``.mfst`` files), with
+The seventh plugin: which rows belong to which columns (``.mfst`` files), with
 column groups and column inheritance (``extends``, ``remove``, ``override``).
 
 .. list-table::
@@ -262,12 +292,13 @@ The language is documented in `manifest-dsl.rst <manifest-dsl.rst>`_.
 1. the type given with ``--type`` (an error lists the known types);
 2. the file extension (``.diag`` and its legacy alias → activity; ``.seq``,
    ``.seqdiag``, ``.sdiag`` → sequence; ``.tree``, ``.treediag`` → tree;
-   ``.tmap``, ``.treemap`` → treemap; ``.venn`` → venn; ``.mfst``,
-   ``.manifest`` → manifest);
+   ``.tmap``, ``.treemap`` → treemap; ``.venn`` → venn; ``.elr`` → euler;
+   ``.mfst``, ``.manifest`` → manifest);
 3. the content of the file (``sequence {`` or a ``participant`` declaration
    → sequence; a ``tree … {`` block header → tree; a ``treemap … {`` block
-   header → treemap; a ``venn … {`` block header → venn; a ``manifest … {``
-   block header → manifest; otherwise activity).
+   header → treemap; a ``venn … {`` block header → venn; an ``euler … {``
+   block header → euler; a ``manifest … {`` block header → manifest;
+   otherwise activity).
 
 ``--list-types`` prints the known types and their descriptions.
 
@@ -317,7 +348,8 @@ Two things made this possible:
 -----------------------------
 
 * **The Neovim syntax file** highlights the activity DSL. Sequence, tree,
-  treemap, venn and manifest syntax files would be separate ``ft`` groups
+  treemap, venn, euler and manifest syntax files would be separate ``ft``
+  groups
   (the live preview's editor does highlight all of them).
 * **Cross-file ``ref`` values** are an activity feature. A plugin that wants
   them needs a way to load other files; the interface passes the source, the

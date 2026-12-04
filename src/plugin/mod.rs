@@ -7,7 +7,7 @@
 //!
 //! The activity/swimlane diagram is implemented by [`activity`], the sequence
 //! diagram by [`sequence`], the tree by [`tree`], the treemap by [`treemap`], the venn by
-//! [`venn`] and the manifest by [`manifest`].
+//! [`venn`], the euler by [`euler`] and the manifest by [`manifest`].
 //! All are built-in, but the trait is deliberately small so that another type
 //! (a state machine, a class diagram, …) is a self-contained module plus one
 //! line in [`Registry::builtin`].
@@ -23,6 +23,7 @@
 //! modules here are *diagram-type* plugins.
 
 pub mod activity;
+pub mod euler;
 pub mod manifest;
 pub mod sequence;
 pub mod tree;
@@ -245,6 +246,7 @@ impl Registry {
                 Box::new(tree::TreePlugin),
                 Box::new(treemap::TreemapPlugin),
                 Box::new(venn::VennPlugin),
+                Box::new(euler::EulerPlugin),
                 Box::new(manifest::ManifestPlugin),
                 Box::new(activity::ActivityPlugin),
             ],
@@ -447,7 +449,7 @@ mod tests {
         assert_eq!(
             registry.names(),
             vec![
-                "sequence", "tree", "treemap", "venn", "manifest", "activity"
+                "sequence", "tree", "treemap", "venn", "euler", "manifest", "activity"
             ]
         );
         assert!(registry.find("activity").is_some());
@@ -514,6 +516,23 @@ mod tests {
             source: "",
         };
         assert_eq!(registry.resolve(&request).unwrap().name(), "venn");
+    }
+
+    #[test]
+    fn the_euler_extension_and_content_pick_the_plugin() {
+        let registry = Registry::builtin();
+        let by_extension = PluginRequest {
+            type_name: None,
+            path: Some(Path::new("animals.elr")),
+            source: "",
+        };
+        assert_eq!(registry.resolve(&by_extension).unwrap().name(), "euler");
+        let by_content = PluginRequest {
+            type_name: None,
+            path: None,
+            source: "euler demo {\n  Animals { Mammals; Birds; }\n}",
+        };
+        assert_eq!(registry.resolve(&by_content).unwrap().name(), "euler");
     }
 
     #[test]

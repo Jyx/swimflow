@@ -322,6 +322,8 @@ fn list_types_prints_the_known_diagram_types() {
     assert!(stdout.contains(".tmap"), "{stdout}");
     assert!(stdout.contains("venn"), "{stdout}");
     assert!(stdout.contains(".venn"), "{stdout}");
+    assert!(stdout.contains("euler"), "{stdout}");
+    assert!(stdout.contains(".elr"), "{stdout}");
 }
 
 #[test]
@@ -493,6 +495,63 @@ fn a_venn_file_is_rendered_as_a_venn_diagram() {
 }
 
 #[test]
+fn an_euler_file_is_rendered_as_an_euler_diagram() {
+    let dir = temp_dir("euler");
+    let input = dir.join("animals.elr");
+    std::fs::write(
+        &input,
+        "euler \"Animals\" {\n  Animals {\n    Mammals { Dogs: 55%; Cats: 55%; }\n    Birds: 45%;\n  }\n}\n",
+    )
+    .unwrap();
+
+    let output = dir.join("animals.svg");
+    let status = Command::new(bin())
+        .arg(&input)
+        .arg("-o")
+        .arg(output.to_str().unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let svg = std::fs::read_to_string(&output).expect("animals.svg should be written");
+    assert!(svg.contains("swimflow-euler"), "{svg}");
+    for label in ["Animals", "Mammals", "Dogs", "Birds"] {
+        assert!(svg.contains(label), "{label}: {svg}");
+    }
+
+    // The same source on standard input is detected by its content.
+    let piped = Command::new(bin())
+        .args(["-o", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"euler T {\n  Root { Leaf; }\n}\n")
+                .unwrap();
+            child.wait_with_output().unwrap()
+        })
+        .unwrap();
+    assert!(piped.status.success());
+    assert!(String::from_utf8_lossy(&piped.stdout).contains("swimflow-euler"));
+}
+
+#[test]
+fn a_broken_euler_file_reports_its_position() {
+    let dir = temp_dir("euler-broken");
+    let input = dir.join("bad.elr");
+    std::fs::write(&input, "euler {\n  A: nope;\n}\n").unwrap();
+    let output = Command::new(bin()).arg(&input).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("line 2"), "{stderr}");
+}
+
+#[test]
 fn a_broken_venn_file_reports_its_position() {
     let dir = temp_dir("venn-broken");
     let input = dir.join("bad.venn");
@@ -571,6 +630,10 @@ fn root_selects_the_entry_diagram_for_every_bundle_type() {
         (
             "multi.venn",
             "venn \"main\" { A: 100%; }\nvenn \"detail\" { B: 100%; }\n",
+        ),
+        (
+            "multi.elr",
+            "euler \"main\" { A; }\neuler \"detail\" { B; }\n",
         ),
         (
             "multi.mfst",

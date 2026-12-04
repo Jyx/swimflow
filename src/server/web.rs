@@ -194,8 +194,9 @@ body.splitting iframe { pointer-events: none; }
 // Dependency-free syntax highlighter for the DSL. Deliberately approximate:
 // it is a highlighter, not a parser, and must never throw on partial input.
 // The grammar depends on the diagram type, so the editor can highlight an
-// activity, a sequence, a tree, a treemap, a venn or a manifest diagram alike. Exposed on `window` so the
-// Node regression harness can exercise it without a DOM.
+// activity, a sequence, a tree, a treemap, a venn, an euler or a manifest
+// diagram alike. Exposed on `window` so the Node regression harness can
+// exercise it without a DOM.
 // See `tests/highlight_runtime.js`.
 (function (global) {
   'use strict';
@@ -225,6 +226,10 @@ body.splitting iframe { pointer-events: none; }
     },
     venn: {
       keywords: { venn: true, center: true, class: true },
+      relations: []
+    },
+    euler: {
+      keywords: { euler: true, class: true },
       relations: []
     },
     manifest: {
@@ -1404,6 +1409,7 @@ mod tests {
         assert!(html.contains("data-type=\"tree\""), "{html}");
         assert!(html.contains("data-type=\"treemap\""), "{html}");
         assert!(html.contains("data-type=\"venn\""), "{html}");
+        assert!(html.contains("data-type=\"euler\""), "{html}");
         assert!(html.contains("data-type=\"manifest\""), "{html}");
         assert!(html.contains("aria-selected=\"true\""), "{html}");
         assert!(html.contains("aria-controls=\"tree-activity\""), "{html}");
@@ -1412,6 +1418,7 @@ mod tests {
         assert!(html.contains(">Tree</button>"), "{html}");
         assert!(html.contains(">Treemap</button>"), "{html}");
         assert!(html.contains(">Venn</button>"), "{html}");
+        assert!(html.contains(">Euler</button>"), "{html}");
         assert!(html.contains(">Manifest</button>"), "{html}");
         // The tab bar is for navigation; the file extensions only add noise.
         assert!(!html.contains("type-ext"), "{html}");
@@ -1419,6 +1426,7 @@ mod tests {
         assert!(!html.contains(".seq"), "{html}");
         assert!(!html.contains(".tmap"), "{html}");
         assert!(!html.contains(".venn"), "{html}");
+        assert!(!html.contains(".elr"), "{html}");
         assert!(!html.contains(".mfst"), "{html}");
     }
 }

@@ -1,0 +1,23 @@
+// animal-classes.elr -- nested sets with disjoint branches.
+//
+//   swimflow examples/euler/animal-classes.elr -o animal-classes.svg
+
+euler "Animal classes" {
+  class warm [color = "#fff3bf", linecolor = "#8a6d00"];
+  class cool [color = "#cfe8ff", linecolor = "#33415c"];
+
+  Animals {
+    Vertebrates {
+      Mammals {
+        Dogs: 55%;
+        Cats: 55%;
+      }
+      Birds: 45%;
+    }
+
+    Invertebrates {
+      Insects: 40% [class = warm];
+      Molluscs: 35% [class = cool];
+    }
+  }
+}
