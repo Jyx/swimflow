@@ -6,7 +6,7 @@ DSL specification
    This document specifies the **activity/swimlane** language. The other
    diagram types have their own languages, documented in
    `sequence-dsl.rst <sequence-dsl.rst>`_, `tree-dsl.rst <tree-dsl.rst>`_,
-   `treemap-dsl.rst <treemap-dsl.rst>`_ and
+   `treemap-dsl.rst <treemap-dsl.rst>`_, `venn-dsl.rst <venn-dsl.rst>`_ and
    `manifest-dsl.rst <manifest-dsl.rst>`_.
 
 Two layers:

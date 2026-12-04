@@ -1,5 +1,5 @@
 # Render every examples/**/*.diag, examples/**/*.seq, examples/**/*.tree,
-# examples/**/*.tmap and examples/**/*.mfst file.
+# examples/**/*.tmap, examples/**/*.venn and examples/**/*.mfst file.
 #
 # Normally invoked through the top-level Makefile:
 #   make examples
@@ -22,16 +22,17 @@ DIAG_SOURCES := $(shell find . -type f -name '*.diag' -print | LC_ALL=C sort)
 SEQ_SOURCES := $(shell find . -type f -name '*.seq' -print | LC_ALL=C sort)
 TREE_SOURCES := $(shell find . -type f -name '*.tree' -print | LC_ALL=C sort)
 TMAP_SOURCES := $(shell find . -type f -name '*.tmap' -print | LC_ALL=C sort)
+VENN_SOURCES := $(shell find . -type f -name '*.venn' -print | LC_ALL=C sort)
 MFST_SOURCES := $(shell find . -type f -name '*.mfst' -print | LC_ALL=C sort)
-SOURCES := $(DIAG_SOURCES) $(SEQ_SOURCES) $(TREE_SOURCES) $(TMAP_SOURCES) $(MFST_SOURCES)
+SOURCES := $(DIAG_SOURCES) $(SEQ_SOURCES) $(TREE_SOURCES) $(TMAP_SOURCES) $(VENN_SOURCES) $(MFST_SOURCES)
 OUTPUTS := $(DIAG_SOURCES:.diag=.$(TYPE)) $(SEQ_SOURCES:.seq=.$(TYPE)) \
 	$(TREE_SOURCES:.tree=.$(TYPE)) $(TMAP_SOURCES:.tmap=.$(TYPE)) \
-	$(MFST_SOURCES:.mfst=.$(TYPE))
+	$(VENN_SOURCES:.venn=.$(TYPE)) $(MFST_SOURCES:.mfst=.$(TYPE))
 # `clean` removes every output format, not only the one selected for this run.
 GENERATED := $(foreach ext,svg png pdf html,\
 	$(DIAG_SOURCES:.diag=.$(ext)) $(SEQ_SOURCES:.seq=.$(ext)) \
 	$(TREE_SOURCES:.tree=.$(ext)) $(TMAP_SOURCES:.tmap=.$(ext)) \
-	$(MFST_SOURCES:.mfst=.$(ext)))
+	$(VENN_SOURCES:.venn=.$(ext)) $(MFST_SOURCES:.mfst=.$(ext)))
 
 .DEFAULT_GOAL := all
 .PHONY: all clean list
@@ -51,6 +52,9 @@ list:
 	$(SWIMFLOW) "$<" -f "$(TYPE)" -o "$@"
 
 %.$(TYPE): %.tmap
+	$(SWIMFLOW) "$<" -f "$(TYPE)" -o "$@"
+
+%.$(TYPE): %.venn
 	$(SWIMFLOW) "$<" -f "$(TYPE)" -o "$@"
 
 %.$(TYPE): %.mfst

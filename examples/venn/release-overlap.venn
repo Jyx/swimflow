@@ -1,0 +1,17 @@
+// release-overlap.venn -- a large set reaches several neighbours, a small
+// one only the shared center.
+//
+//   swimflow examples/venn/release-overlap.venn -o release-overlap.svg
+
+venn "Release overlap" {
+  size = 80;
+  width = 760;
+  height = 620;
+
+  center "Shared platform" [size = 110, color = "#ffff99", linecolor = "#8a6d00"];
+
+  Security: 220% [color = "#fde0d0", linecolor = "#c0392b"];
+  Cloud: 95% [color = "#cfe8ff", linecolor = "#33415c"];
+  "On-prem": 45% [color = "#d9f2d9", linecolor = "#2e7d32"];
+  Edge: 30% [color = "#fff3bf", linecolor = "#c9b037"];
+}

@@ -4,8 +4,9 @@ swimflow examples
 Small, runnable diagram files that show the language and the output modes,
 one directory per diagram type (plugin): ``activity/`` holds ``.diag``
 activity/swimlane diagrams, ``sequence/`` holds ``.seq`` sequence diagrams,
-``tree/`` holds ``.tree`` tree diagrams, ``treemap/`` holds ``.tmap`` treemaps
-and ``manifest/`` holds ``.mfst`` manifest diagrams. Every file here is covered by
+``tree/`` holds ``.tree`` tree diagrams, ``treemap/`` holds ``.tmap`` treemaps,
+``venn/`` holds ``.venn`` venn diagrams and ``manifest/`` holds ``.mfst``
+manifest diagrams. Every file here is covered by
 ``tests/examples.rs``, which builds and renders it (SVG and HTML) to catch
 syntax or layout regressions.
 
@@ -127,6 +128,12 @@ The activity diagrams, in ``activity/``:
    * - ``treemap/disk-usage.tmap``
      - disk usage with decimal values
      - classes, flat and nested entries, custom ``width``/``height``
+   * - ``venn/skills.venn``
+     - a team's overlapping skills
+     - percentages, ``center``, reusable ``class`` colors
+   * - ``venn/release-overlap.venn``
+     - a large set reaching several neighbours, a small set only the center
+     - varying percentages, translucent fills, ``width``/``height``
    * - ``manifest/editions.mfst``
      - features per product edition
      - column ``group`` values, ``extends`` chains,
@@ -280,6 +287,41 @@ defines reusable attributes; apply them with ``[class = NAME]`` and override
 individual values on the node. Labels that do not fit are shortened with
 ``...``. The complete grammar is in `../docs/treemap-dsl.rst
 <../docs/treemap-dsl.rst>`_.
+
+Venn diagrams
+-------------
+
+The ``venn/`` directory holds venn diagrams: overlapping circles around an
+inner circle. They use the ``.venn`` extension and the same fonts, palette and
+output formats as the other types:
+
+.. code-block:: console
+
+   swimflow examples/venn/skills.venn            # writes examples/venn/skills.svg
+   swimflow examples/venn/skills.venn --bundle skills.html --embed-font
+
+.. include:: venn/skills.venn
+   :literal:
+   :start-line: 4
+   :end-line: 16
+
+A circle's size follows its name after a colon and is a percentage:
+``Frontend: 100%;``. The ``%`` is optional; a bare number is still a
+percentage. A circle without a size uses the diagram's ``size = …;`` (or
+100%). ``center "…" [attrs];`` declares the inner circle; without it the inner
+circle is labelled with the block name. Every outer circle overlaps the inner
+one; whether it also reaches its neighbours follows from the sizes, so a small
+circle can touch only the center. Fills are translucent so every intersection
+stays visible.
+
+Node attributes: ``label``, ``class``, ``size``, ``color``, ``fillopacity``
+(``opacity`` is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``,
+``href`` and ``target = _blank``. ``class NAME [attrs];`` defines reusable
+attributes; apply them with ``[class = NAME]`` and override individual values
+on the circle. Diagram attributes ``size`` (default) and ``width``/``height``
+(minimum canvas) are also supported. Labels that do not fit are shortened with
+``...``. The complete grammar is in `../docs/venn-dsl.rst
+<../docs/venn-dsl.rst>`_.
 
 Manifest diagrams
 -----------------

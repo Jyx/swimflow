@@ -1,0 +1,16 @@
+// skills.venn -- a team's overlapping skills around a shared base.
+//
+//   swimflow examples/venn/skills.venn -o skills.svg
+
+venn "Team skills" {
+  class frontend [color = "#cfe8ff", linecolor = "#33415c"];
+  class backend [color = "#d9f2d9", linecolor = "#2e7d32"];
+  class data [color = "#fde0d0", linecolor = "#c0392b"];
+
+  center "Product team" [color = "#ffff99", linecolor = "#8a6d00"];
+
+  Frontend: 100% [class = frontend];
+  Backend: 95% [class = backend];
+  Data: 70% [class = data];
+  Mobile: 55% [class = frontend];
+}

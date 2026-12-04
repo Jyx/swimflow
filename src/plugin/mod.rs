@@ -6,8 +6,8 @@
 //! bundle, the CLI — belongs to the core and is shared by every plugin.
 //!
 //! The activity/swimlane diagram is implemented by [`activity`], the sequence
-//! diagram by [`sequence`], the tree by [`tree`], the treemap by [`treemap`] and the manifest by
-//! [`manifest`].
+//! diagram by [`sequence`], the tree by [`tree`], the treemap by [`treemap`], the venn by
+//! [`venn`] and the manifest by [`manifest`].
 //! All are built-in, but the trait is deliberately small so that another type
 //! (a state machine, a class diagram, …) is a self-contained module plus one
 //! line in [`Registry::builtin`].
@@ -27,6 +27,7 @@ pub mod manifest;
 pub mod sequence;
 pub mod tree;
 pub mod treemap;
+pub mod venn;
 
 use std::path::Path;
 
@@ -243,6 +244,7 @@ impl Registry {
                 Box::new(sequence::SequencePlugin),
                 Box::new(tree::TreePlugin),
                 Box::new(treemap::TreemapPlugin),
+                Box::new(venn::VennPlugin),
                 Box::new(manifest::ManifestPlugin),
                 Box::new(activity::ActivityPlugin),
             ],
@@ -444,7 +446,9 @@ mod tests {
         let registry = Registry::builtin();
         assert_eq!(
             registry.names(),
-            vec!["sequence", "tree", "treemap", "manifest", "activity"]
+            vec![
+                "sequence", "tree", "treemap", "venn", "manifest", "activity"
+            ]
         );
         assert!(registry.find("activity").is_some());
         assert!(registry.find("treemap").is_some());
@@ -502,6 +506,17 @@ mod tests {
     }
 
     #[test]
+    fn the_venn_extension_picks_the_plugin() {
+        let registry = Registry::builtin();
+        let request = PluginRequest {
+            type_name: None,
+            path: Some(Path::new("skills.venn")),
+            source: "",
+        };
+        assert_eq!(registry.resolve(&request).unwrap().name(), "venn");
+    }
+
+    #[test]
     fn the_content_picks_the_plugin() {
         let registry = Registry::builtin();
         let request = PluginRequest {
@@ -510,6 +525,17 @@ mod tests {
             source: "sequence demo {\n  participant A;\n}",
         };
         assert_eq!(registry.resolve(&request).unwrap().name(), "sequence");
+    }
+
+    #[test]
+    fn the_venn_content_picks_the_plugin() {
+        let registry = Registry::builtin();
+        let request = PluginRequest {
+            type_name: None,
+            path: None,
+            source: "venn demo {\n  A: 80%;\n}",
+        };
+        assert_eq!(registry.resolve(&request).unwrap().name(), "venn");
     }
 
     #[test]

@@ -3,7 +3,7 @@ The diagram-type plugin architecture
 
 .. note::
 
-   Built-in types: activity, sequence, tree, treemap and manifest.
+   Built-in types: activity, sequence, tree, treemap, venn and manifest.
 
 1. The problem
 --------------
@@ -201,10 +201,37 @@ number (``.tmap`` files).
 It is static: there is no drill-down (``ref``) or folding. The language is
 documented in `treemap-dsl.rst <treemap-dsl.rst>`_.
 
-4.5 ``manifest`` — ``src/plugin/manifest/``
+4.5 ``venn`` — ``src/plugin/venn/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The fifth plugin: overlapping circles around an inner circle (``.venn``
+files), each with a size in percent.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``ast.rs``, ``parser.rs``
+     - the syntax tree and a recursive-descent parser over the treemap scanner
+       (``center "…";``, ``Name: 80%;``)
+   * - ``model.rs``
+     - labels, classes and sizes resolved; the diagram sets a default size
+   * - ``layout.rs``
+     - a hub-and-ring layout: the inner circle in the middle, every outer
+       circle on its own radial line, overlapping the inner one by a fixed
+       fraction of the smaller radius
+   * - ``render.rs``
+     - the geometry → SVG with ``core::svg``; translucent fills, labels and
+       links
+
+It is static: there is no runtime, no toolbar and no folding. The language is
+documented in `venn-dsl.rst <venn-dsl.rst>`_.
+
+4.6 ``manifest`` — ``src/plugin/manifest/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The fifth plugin: which rows belong to which columns (``.mfst`` files), with
+The sixth plugin: which rows belong to which columns (``.mfst`` files), with
 column groups and column inheritance (``extends``, ``remove``, ``override``).
 
 .. list-table::
@@ -235,11 +262,12 @@ The language is documented in `manifest-dsl.rst <manifest-dsl.rst>`_.
 1. the type given with ``--type`` (an error lists the known types);
 2. the file extension (``.diag`` and its legacy alias → activity; ``.seq``,
    ``.seqdiag``, ``.sdiag`` → sequence; ``.tree``, ``.treediag`` → tree;
-   ``.tmap``, ``.treemap`` → treemap; ``.mfst``, ``.manifest`` → manifest);
+   ``.tmap``, ``.treemap`` → treemap; ``.venn`` → venn; ``.mfst``,
+   ``.manifest`` → manifest);
 3. the content of the file (``sequence {`` or a ``participant`` declaration
    → sequence; a ``tree … {`` block header → tree; a ``treemap … {`` block
-   header → treemap; a ``manifest … {`` block header → manifest; otherwise
-   activity).
+   header → treemap; a ``venn … {`` block header → venn; a ``manifest … {``
+   block header → manifest; otherwise activity).
 
 ``--list-types`` prints the known types and their descriptions.
 
@@ -288,9 +316,9 @@ Two things made this possible:
 7. What is *not* plugin-aware
 -----------------------------
 
-* **The Neovim syntax file** highlights the activity DSL. Sequence, tree and
-  treemap syntax files would be separate ``ft`` groups (the live preview's
-  editor does highlight all four).
+* **The Neovim syntax file** highlights the activity DSL. Sequence, tree,
+  treemap, venn and manifest syntax files would be separate ``ft`` groups
+  (the live preview's editor does highlight all of them).
 * **Cross-file ``ref`` values** are an activity feature. A plugin that wants
   them needs a way to load other files; the interface passes the source, the
   path and the overlay, and the plugin decides what to do with them.

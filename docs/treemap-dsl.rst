@@ -5,7 +5,8 @@ The treemap diagram DSL
 
    Other languages: `dsl.rst <dsl.rst>`_ (activity),
    `sequence-dsl.rst <sequence-dsl.rst>`_ (sequence),
-   `tree-dsl.rst <tree-dsl.rst>`_ (tree).
+   `tree-dsl.rst <tree-dsl.rst>`_ (tree), `venn-dsl.rst <venn-dsl.rst>`_
+   (venn) and `manifest-dsl.rst <manifest-dsl.rst>`_ (manifest).
 
 A treemap draws a hierarchy as nested rectangles whose **areas are
 proportional to a number**. It is a *diagram type* of its own (see

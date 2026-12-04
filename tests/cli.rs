@@ -320,6 +320,8 @@ fn list_types_prints_the_known_diagram_types() {
     assert!(stdout.contains(".tree"), "{stdout}");
     assert!(stdout.contains("treemap"), "{stdout}");
     assert!(stdout.contains(".tmap"), "{stdout}");
+    assert!(stdout.contains("venn"), "{stdout}");
+    assert!(stdout.contains(".venn"), "{stdout}");
 }
 
 #[test]
@@ -447,6 +449,61 @@ fn a_broken_treemap_file_reports_its_position() {
 }
 
 #[test]
+fn a_venn_file_is_rendered_as_a_venn_diagram() {
+    let dir = temp_dir("venn");
+    let input = dir.join("skills.venn");
+    std::fs::write(
+        &input,
+        "venn \"Skills\" {\n  center \"Team\";\n  Frontend: 100%;\n  Backend: 60%;\n}\n",
+    )
+    .unwrap();
+
+    let output = dir.join("skills.svg");
+    let status = Command::new(bin())
+        .arg(&input)
+        .arg("-o")
+        .arg(output.to_str().unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let svg = std::fs::read_to_string(&output).expect("skills.svg should be written");
+    assert!(svg.contains("swimflow-venn"), "{svg}");
+    assert!(svg.contains("Frontend") && svg.contains("Backend"), "{svg}");
+
+    // The same source on standard input is detected by its content.
+    let piped = Command::new(bin())
+        .args(["-o", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"venn T {\n  A: 100%;\n}\n")
+                .unwrap();
+            child.wait_with_output().unwrap()
+        })
+        .unwrap();
+    assert!(piped.status.success());
+    assert!(String::from_utf8_lossy(&piped.stdout).contains("swimflow-venn"));
+}
+
+#[test]
+fn a_broken_venn_file_reports_its_position() {
+    let dir = temp_dir("venn-broken");
+    let input = dir.join("bad.venn");
+    std::fs::write(&input, "venn {\n  A: nope;\n}\n").unwrap();
+    let output = Command::new(bin()).arg(&input).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("line 2"), "{stderr}");
+}
+
+#[test]
 fn a_broken_tree_file_reports_its_position() {
     let dir = temp_dir("tree-broken");
     let input = dir.join("bad.tree");
@@ -510,6 +567,10 @@ fn root_selects_the_entry_diagram_for_every_bundle_type() {
         (
             "multi.tmap",
             "treemap \"main\" { A: 1; }\ntreemap \"detail\" { B: 2; }\n",
+        ),
+        (
+            "multi.venn",
+            "venn \"main\" { A: 100%; }\nvenn \"detail\" { B: 100%; }\n",
         ),
         (
             "multi.mfst",

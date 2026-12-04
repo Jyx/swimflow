@@ -57,6 +57,7 @@ pub(crate) enum Token {
     Comma,
     Eq,
     Colon,
+    Percent,
     Eof,
 }
 
@@ -73,6 +74,7 @@ impl Token {
             Token::Comma => "','".to_string(),
             Token::Eq => "'='".to_string(),
             Token::Colon => "':'".to_string(),
+            Token::Percent => "'%'".to_string(),
             Token::Eof => "the end of the file".to_string(),
         }
     }
@@ -197,6 +199,10 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Spanned>, ParseError> {
             b':' => {
                 bump!();
                 push(Token::Colon);
+            }
+            b'%' => {
+                bump!();
+                push(Token::Percent);
             }
             b'"' | b'\'' => {
                 let quote = bump!();

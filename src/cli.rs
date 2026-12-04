@@ -17,12 +17,12 @@ use clap::Parser;
 #[command(
     name = "swimflow",
     version,
-    about = "Generate activity/swimlane, sequence, tree, treemap and manifest diagrams from a text DSL",
+    about = "Generate activity/swimlane, sequence, tree, treemap, venn and manifest diagrams from a text DSL",
     long_about = "swimflow reads a diagram specification and writes a standalone \
 diagram. Several diagram types are supported, each one a plugin that owns the \
 reading of the source and the drawing: the activity/swimlane diagram (a small \
 DOT-like language compatible with the reference grammar, read from .diag files) and the \
-sequence diagram (read from .seq files), the tree diagram (read from .tree files), the treemap (read from .tmap files) and the manifest (read from .mfst files). The type is detected from the file \
+sequence diagram (read from .seq files), the tree diagram (read from .tree files), the treemap (read from .tmap files), the venn diagram (read from .venn files) and the manifest (read from .mfst files). The type is detected from the file \
 extension or the content, and can be selected with --type.\n\nSVG is the canonical \
 output; PNG and PDF are derived from it, and --bundle produces a single \
 self-contained HTML file with drill-down navigation.",
@@ -34,6 +34,7 @@ EXAMPLES:
   swimflow checkout.seq -f png -o checkout.png
   swimflow org-chart.tree -o org-chart.svg
   swimflow budget.tmap --bundle budget.html --embed-font
+  swimflow skills.venn -o skills.svg
   swimflow editions.mfst -o editions.svg
   swimflow simple.diag --dump-geometry
   swimflow --list-types",
@@ -44,14 +45,14 @@ pub struct Cli {
     #[arg(help_heading = "Input", value_name = "FILE")]
     pub input: Option<String>,
 
-    /// Diagram type: activity, sequence, tree, treemap or manifest.
+    /// Diagram type: activity, sequence, tree, treemap, venn or manifest.
     #[arg(
         short = 't',
         long = "type",
         value_name = "TYPE",
         help_heading = "Input",
         long_help = "Select the diagram type of the input. The type is normally detected from \
-the file extension (.diag, .seq, .tree, .tmap, .mfst) or from the content of the file, so this \
+the file extension (.diag, .seq, .tree, .tmap, .venn, .mfst) or from the content of the file, so this \
 flag is only needed for files with an unusual extension or for standard input."
     )]
     pub diagram_type: Option<String>,

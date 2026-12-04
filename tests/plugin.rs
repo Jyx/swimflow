@@ -50,7 +50,9 @@ fn the_registry_lists_the_built_in_types() {
     let registry = registry();
     assert_eq!(
         registry.names(),
-        vec!["sequence", "tree", "treemap", "manifest", "activity"]
+        vec![
+            "sequence", "tree", "treemap", "venn", "manifest", "activity"
+        ]
     );
     let sequence = registry.find("sequence").expect("the sequence plugin");
     assert!(sequence.description().contains("sequence"));
@@ -67,6 +69,7 @@ fn the_registry_describes_every_type() {
     assert_eq!(types[1].name, "sequence");
     assert_eq!(types[2].name, "tree");
     assert_eq!(types[3].name, "treemap");
+    assert_eq!(types[4].name, "venn");
 
     let activity = &types[0];
     assert_eq!(activity.source_extension(), "diag");
@@ -88,7 +91,12 @@ fn the_registry_describes_every_type() {
     assert!(treemap.claims("TMAP"));
     assert_eq!(registry.type_for_extension("tmap"), Some("treemap"));
 
-    let manifest = &types[4];
+    let venn = &types[4];
+    assert_eq!(venn.source_extension(), "venn");
+    assert!(venn.claims("VENN"));
+    assert_eq!(registry.type_for_extension("venn"), Some("venn"));
+
+    let manifest = &types[5];
     assert_eq!(manifest.name, "manifest");
     assert_eq!(manifest.source_extension(), "mfst");
     assert!(manifest.claims("MFST"));
@@ -118,6 +126,8 @@ fn every_type_has_a_starter_template() {
     assert!(tree.contains("tree"), "{tree}");
     let treemap = registry.template("treemap").expect("the treemap template");
     assert!(treemap.contains("treemap"), "{treemap}");
+    let venn = registry.template("venn").expect("the venn template");
+    assert!(venn.contains("venn"), "{venn}");
     let manifest = registry
         .template("manifest")
         .expect("the manifest template");
@@ -204,6 +214,7 @@ fn every_diagram_type_gets_png_and_pdf_for_free() {
             "sequence" => SEQUENCE,
             "tree" => "tree demo { A { B; } }",
             "treemap" => "treemap demo { A: 1; B: 2; }",
+            "venn" => "venn demo { A: 100%; B: 50%; }",
             "manifest" => "manifest demo { column a { x; } }",
             _ => "diagram demo { A -> B; }",
         };

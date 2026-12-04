@@ -1,7 +1,7 @@
 .\" Man page for swimflow. -*- nroff -*-
 .TH SWIMFLOW 1 "2025" "swimflow" "User Commands"
 .SH NAME
-swimflow \- generate activity/swimlane, sequence, tree, treemap and manifest \
+swimflow \- generate activity/swimlane, sequence, tree, treemap, venn and manifest \
 diagrams from a text DSL
 .SH SYNOPSIS
 .B swimflow
@@ -19,10 +19,10 @@ The
 language is a small DOT-like language, compatible with the reference
 implementation.
 .PP
-Five diagram types are supported. Each one is a plugin: it owns the reading of
+Six diagram types are supported. Each one is a plugin: it owns the reading of
 the source and the drawing, while fonts, PNG/PDF conversion and the HTML
 bundle are shared. The type is detected from the file extension
-.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .mfst )
+.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .venn ", " .mfst )
 or from the content of the file, and can be selected explicitly with
 .BR \-\-type .
 Run
@@ -60,6 +60,8 @@ Select the diagram type of the input:
 (tree diagrams), or
 .B treemap
 (nested rectangles sized by a number) or
+.B venn
+(overlapping circles sized by a percentage) or
 .B manifest
 (which rows belong to which columns). The type is normally detected
 automatically, so this option is only needed for files with an unusual
@@ -410,6 +412,57 @@ set the canvas (default 800 by 500 pixels). Labels that do not fit are
 truncated with three dots. The core zoom works on a treemap like on every
 other diagram type.
 .PP
+The venn language looks like this:
+.PP
+.nf
+venn "Team skills" {
+  class frontend [color = "#cfe8ff", linecolor = "#33415c"];
+
+  center "Product team";
+
+  Frontend: 100% [class = frontend];
+  Backend: 90%;
+  Data: 60%;
+}
+.fi
+.PP
+A venn diagram draws overlapping circles around an inner circle. Every outer
+circle is placed on its own radial line and always overlaps the inner circle;
+its size then decides whether it also reaches its neighbours. A small circle
+touches only the center, a large one can overlap several others. The size
+follows the name after a colon and is a percentage;
+.B %
+is optional and a bare number is still a percentage. A circle without a size
+uses the diagram attribute
+.B size
+(default 100).
+.B center
+declares the inner circle; without it the inner circle is labelled with the
+block name. The circle attributes are
+.BR label ,
+.BR class ,
+.BR size ,
+.BR color ,
+.BR fillopacity
+(or
+.BR opacity ),
+.BR textcolor ,
+.BR bold ,
+.BR linecolor ,
+.BR style ,
+.B href
+and
+.BR target .
+Fills are translucent so the intersections stay visible. The diagram
+attributes
+.B width
+and
+.B height
+only add a minimum canvas; the drawing grows automatically to fit its circles.
+Labels that do not fit are truncated with three dots. A venn diagram is static:
+it has no runtime, no toolbar and no folding, but the core zoom works on it
+like on every other diagram type.
+.PP
 The manifest language looks like this:
 .PP
 .nf
@@ -536,6 +589,8 @@ Render a treemap:
 .nf
     swimflow examples/treemap/budget.tmap
     swimflow examples/treemap/disk-usage.tmap -f png -o disk-usage.png
+    swimflow examples/venn/skills.venn -o skills.svg
+    swimflow examples/venn/release-overlap.venn --bundle overlap.html --embed-font
 .fi
 .PP
 Render a manifest:
@@ -582,7 +637,9 @@ directory). Only files of a known diagram type below it are served:
 .I .tree
 (tree),
 .I .tmap
-(treemap) and
+(treemap),
+.I .venn
+(venn) and
 .I .mfst
 (manifest).
 .TP

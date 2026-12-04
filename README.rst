@@ -1,7 +1,7 @@
 swimflow
 ========
 
-Activity, sequence, tree, treemap and manifest diagrams from a small text DSL.
+Activity, sequence, tree, treemap, venn and manifest diagrams from a small text DSL.
 
 ``swimflow`` is a single static binary. It reads a diagram source, lays it out
 deterministically and writes standalone files: self-contained SVG by default,
@@ -9,12 +9,13 @@ PNG or PDF derived from the same SVG, and an interactive HTML bundle with
 drill-down navigation. The live-preview server edits sources in the browser;
 a download reproduces exactly what is on screen.
 
-Five diagram types are built in:
+Six diagram types are built in:
 
 * activity/swimlane (``.diag``)
 * sequence (``.seq``)
 * tree (``.tree``)
 * treemap (``.tmap``)
+* venn (``.venn``)
 * manifest (``.mfst``)
 
 Each type is a plugin that owns its parser and drawing code. Fonts, PNG/PDF
@@ -147,6 +148,21 @@ From ``examples/treemap/budget.tmap``:
    :end-line: 20
 
 The complete grammar is in `docs/treemap-dsl.rst <docs/treemap-dsl.rst>`_.
+
+Venn
+~~~~
+
+A venn diagram draws overlapping circles around an inner circle. Each outer
+circle has an optional size in percent; a small circle only overlaps the inner
+one, a large one also reaches its neighbours. From
+``examples/venn/skills.venn``:
+
+.. include:: examples/venn/skills.venn
+   :literal:
+   :start-line: 4
+   :end-line: 16
+
+The complete grammar is in `docs/venn-dsl.rst <docs/venn-dsl.rst>`_.
 
 Manifest
 ~~~~~~~~

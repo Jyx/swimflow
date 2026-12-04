@@ -105,6 +105,16 @@ check(treemapOut.includes('<span class="tok-keyword">class</span>'), 'the treema
 check(treemapOut.includes('<span class="tok-number">1</span>'), 'treemap values are numbers');
 check(treemapOut.includes('<span class="tok-op">:</span>'), 'the treemap value separator is an operator');
 check(!treemapOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for treemaps');
+// The venn grammar knows its block and the center declaration.
+const vennOut = highlight(
+  'venn "Team" {\n  center "Shared";\n  A: 100% [color = "red"];\n  B: 60;\n}',
+  'venn'
+);
+check(vennOut.includes('<span class="tok-keyword">venn</span>'), 'the venn keyword is highlighted');
+check(vennOut.includes('<span class="tok-keyword">center</span>'), 'the venn center is highlighted');
+check(vennOut.includes('<span class="tok-number">100</span>'), 'venn sizes are numbers');
+check(vennOut.includes('<span class="tok-op">%</span>'), 'the venn percent sign is an operator');
+check(!vennOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for venn diagrams');
 // The manifest grammar knows its block keywords and the inheritance edits.
 const manifestOut = highlight(
   'manifest "M" {\n  group g {\n    column a { x; }\n    column b [extends = a] { remove x; override y; }\n  }\n  rowgroup t { row z: a; }\n}',

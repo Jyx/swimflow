@@ -31,7 +31,7 @@ fn collect_diagrams(dir: &Path, out: &mut Vec<PathBuf>) {
             collect_diagrams(&path, out);
         } else if matches!(
             path.extension().and_then(|ext| ext.to_str()),
-            Some("diag") | Some("seq") | Some("tree") | Some("tmap") | Some("mfst")
+            Some("diag") | Some("seq") | Some("tree") | Some("tmap") | Some("venn") | Some("mfst")
         ) {
             out.push(path);
         }

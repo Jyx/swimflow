@@ -244,6 +244,22 @@ pub fn ellipse(out: &mut String, cx: i32, cy: i32, rx: i32, ry: i32, fill: &str,
     ));
 }
 
+/// Draw a circle.
+pub fn circle(
+    out: &mut String,
+    cx: i32,
+    cy: i32,
+    radius: i32,
+    fill: &str,
+    stroke: &str,
+    extra: &str,
+) {
+    out.push_str(&format!(
+        "<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{radius}\" fill=\"{fill}\" \
+         stroke=\"{stroke}\"{extra}/>\n"
+    ));
+}
+
 /// Build the `d` attribute of a polyline.
 #[cfg(test)]
 mod rounded_tests {
