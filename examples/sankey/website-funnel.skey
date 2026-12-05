@@ -1,0 +1,13 @@
+// website-funnel.skey -- where visitors leave a shop.
+sankey "Website funnel" {
+  "Visits" -> "Product page": 1000;
+  "Visits" -> "Search": 600;
+
+  "Search" -> "Product page": 320;
+  "Product page" -> "Cart": 250;
+
+  "Cart" -> "Checkout": 160;
+  "Cart" -> "Left cart": 90 [label = "abandoned"];
+
+  "Checkout" -> "Purchase": 110;
+}

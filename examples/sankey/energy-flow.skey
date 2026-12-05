@@ -1,0 +1,28 @@
+// energy-flow.skey -- how primary energy is converted and used.
+sankey "Energy flow" {
+  class source [color = "#fff3bf"];
+  class carrier [color = "#cfe8ff"];
+  class use [color = "#d9f2d9"];
+
+  Coal [class = source];
+  Gas [class = source];
+  Solar [class = source];
+
+  Electricity [class = carrier];
+  Heat [class = carrier];
+
+  Homes [class = use];
+  Industry [class = use];
+  Transport [class = use];
+
+  Coal -> Electricity: 38;
+  Gas -> Electricity: 24;
+  Gas -> Heat: 18;
+  Solar -> Electricity: 12;
+
+  Electricity -> Homes: 30;
+  Electricity -> Industry: 28;
+  Electricity -> Transport: 10;
+  Heat -> Homes: 12;
+  Heat -> Industry: 6;
+}

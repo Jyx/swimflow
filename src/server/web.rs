@@ -1419,6 +1419,7 @@ mod tests {
         assert!(html.contains("data-type=\"treemap\""), "{html}");
         assert!(html.contains("data-type=\"venn\""), "{html}");
         assert!(html.contains("data-type=\"euler\""), "{html}");
+        assert!(html.contains("data-type=\"sankey\""), "{html}");
         assert!(html.contains("data-type=\"manifest\""), "{html}");
         assert!(html.contains("aria-selected=\"true\""), "{html}");
         assert!(html.contains("aria-controls=\"tree-activity\""), "{html}");
@@ -1428,6 +1429,7 @@ mod tests {
         assert!(html.contains(">Treemap</button>"), "{html}");
         assert!(html.contains(">Venn</button>"), "{html}");
         assert!(html.contains(">Euler</button>"), "{html}");
+        assert!(html.contains(">Sankey</button>"), "{html}");
         assert!(html.contains(">Manifest</button>"), "{html}");
         // The tab bar is for navigation; the file extensions only add noise.
         assert!(!html.contains("type-ext"), "{html}");

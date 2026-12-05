@@ -464,6 +464,47 @@ fn an_euler_file_is_rendered_and_exported() {
 }
 
 #[test]
+fn the_shell_offers_a_sankey_tab() {
+    let dir = temp_dir("sankey-tab");
+    std::fs::write(dir.join("energy.skey"), "sankey { A -> B: 1; }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let shell = http(addr, "GET", "/", "");
+    assert!(shell.contains("data-type=\"sankey\""), "{shell}");
+    assert!(shell.contains("id=\"tree-sankey\""), "{shell}");
+    assert!(shell.contains("\"source\":\"skey\""), "{shell}");
+    assert!(shell.contains("energy.skey"), "{shell}");
+}
+
+#[test]
+fn a_sankey_file_is_rendered_and_exported() {
+    let dir = temp_dir("sankey-render");
+    std::fs::write(dir.join("energy.skey"), "sankey { A -> B: 1; }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let source = "sankey \"Energy\" { Coal -> Power: 30; Power -> Homes: 20; }\n";
+
+    let rendered = http(
+        addr,
+        "POST",
+        "/api/render?path=energy.skey&type=sankey",
+        source,
+    );
+    assert!(rendered.starts_with("HTTP/1.1 200"), "{rendered}");
+    assert!(rendered.contains("<svg"), "{rendered}");
+    assert!(rendered.contains("swimflow-sankey"), "{rendered}");
+    assert!(rendered.contains("Coal"), "{rendered}");
+
+    let svg = http_form(
+        addr,
+        "POST",
+        "/api/export?path=energy.skey&format=svg",
+        &form(&[("source", source)]),
+    );
+    assert!(svg.starts_with("HTTP/1.1 200"), "{svg}");
+    assert!(svg.contains("filename=\"energy.svg\""), "{svg}");
+    assert!(svg.contains("swimflow-sankey"), "{svg}");
+}
+
+#[test]
 fn a_venn_file_is_rendered_and_exported() {
     let dir = temp_dir("venn-render");
     std::fs::write(dir.join("skills.venn"), "venn { A: 100%; }\n").unwrap();

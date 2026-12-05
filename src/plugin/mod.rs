@@ -26,6 +26,7 @@
 pub mod activity;
 pub mod euler;
 pub mod manifest;
+pub mod sankey;
 pub mod sequence;
 pub mod tree;
 pub mod treemap;
@@ -248,6 +249,7 @@ impl Registry {
                 Box::new(treemap::TreemapPlugin),
                 Box::new(venn::VennPlugin),
                 Box::new(euler::EulerPlugin),
+                Box::new(sankey::SankeyPlugin),
                 Box::new(manifest::ManifestPlugin),
                 Box::new(activity::ActivityPlugin),
             ],
@@ -450,7 +452,7 @@ mod tests {
         assert_eq!(
             registry.names(),
             vec![
-                "sequence", "tree", "treemap", "venn", "euler", "manifest", "activity"
+                "sequence", "tree", "treemap", "venn", "euler", "sankey", "manifest", "activity"
             ]
         );
         assert!(registry.find("activity").is_some());

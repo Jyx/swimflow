@@ -324,6 +324,8 @@ fn list_types_prints_the_known_diagram_types() {
     assert!(stdout.contains(".venn"), "{stdout}");
     assert!(stdout.contains("euler"), "{stdout}");
     assert!(stdout.contains(".elr"), "{stdout}");
+    assert!(stdout.contains("sankey"), "{stdout}");
+    assert!(stdout.contains(".skey"), "{stdout}");
 }
 
 #[test]
@@ -541,6 +543,63 @@ fn an_euler_file_is_rendered_as_an_euler_diagram() {
 }
 
 #[test]
+fn a_skey_file_is_rendered_as_a_sankey_diagram() {
+    let dir = temp_dir("sankey");
+    let input = dir.join("energy.skey");
+    std::fs::write(
+        &input,
+        "sankey \"Energy\" {\n  Coal -> Power: 30;\n  Gas -> Power: 20;\n  Power -> Homes: 35;\n}\n",
+    )
+    .unwrap();
+
+    let output = dir.join("energy.svg");
+    let status = Command::new(bin())
+        .arg(&input)
+        .arg("-o")
+        .arg(output.to_str().unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let svg = std::fs::read_to_string(&output).expect("energy.svg should be written");
+    assert!(svg.contains("swimflow-sankey"), "{svg}");
+    for label in ["Coal", "Gas", "Power", "Homes"] {
+        assert!(svg.contains(label), "{label}: {svg}");
+    }
+
+    // The same source on standard input is detected by its content.
+    let piped = Command::new(bin())
+        .args(["-o", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"sankey T {\n  A -> B: 1;\n}\n")
+                .unwrap();
+            child.wait_with_output().unwrap()
+        })
+        .unwrap();
+    assert!(piped.status.success());
+    assert!(String::from_utf8_lossy(&piped.stdout).contains("swimflow-sankey"));
+}
+
+#[test]
+fn a_broken_sankey_file_reports_its_position() {
+    let dir = temp_dir("sankey-broken");
+    let input = dir.join("bad.skey");
+    std::fs::write(&input, "sankey {\n  A -> B: nope;\n}\n").unwrap();
+    let output = Command::new(bin()).arg(&input).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("line 2"), "{stderr}");
+}
+
+#[test]
 fn a_broken_euler_file_reports_its_position() {
     let dir = temp_dir("euler-broken");
     let input = dir.join("bad.elr");
@@ -634,6 +693,10 @@ fn root_selects_the_entry_diagram_for_every_bundle_type() {
         (
             "multi.elr",
             "euler \"main\" { A; }\neuler \"detail\" { B; }\n",
+        ),
+        (
+            "multi.skey",
+            "sankey \"main\" { A -> B: 1; }\nsankey \"detail\" { C -> D: 2; }\n",
         ),
         (
             "multi.mfst",

@@ -1,0 +1,478 @@
+//! Layout: the sankey diagram -> pixel geometry.
+//!
+//! Nodes are assigned to layers by the longest path through the flows. Each
+//! layer is a column; within a column the nodes are ordered by the average
+//! position of their neighbours, which keeps most links from crossing. Node
+//! heights and link thicknesses share one scale, so a flow that carries twice
+//! the value is twice as thick.
+//!
+//! The graph must be acyclic: a cycle is reported instead of being broken
+//! silently. The result is deterministic and independent of the font.
+
+use std::collections::VecDeque;
+
+use super::ast::{Attr, attr_value};
+use super::model::{Diagram, Node};
+
+/// Space around the whole drawing.
+pub const MARGIN: i32 = 24;
+/// Default canvas size.
+pub const DEFAULT_WIDTH: i32 = 900;
+pub const DEFAULT_HEIGHT: i32 = 520;
+/// Width of a node bar.
+pub const NODE_WIDTH: f32 = 18.0;
+/// Space above and below the columns.
+pub const TOP: i32 = 32;
+pub const BOTTOM: i32 = 32;
+/// The smallest and largest label gutter on the left and right.
+const MIN_LABEL_SPACE: f32 = 36.0;
+const MAX_LABEL_SPACE: f32 = 110.0;
+
+/// The complete geometry of a sankey diagram.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Layout {
+    pub width: i32,
+    pub height: i32,
+    /// The x position of every layer's node column.
+    pub layer_x: Vec<f32>,
+    /// The horizontal distance between two layers.
+    pub layer_step: f32,
+    /// The gutter reserved for labels on the left and right.
+    pub label_space: f32,
+    /// The placed nodes, in source order.
+    pub nodes: Vec<NodeLayout>,
+    /// The placed flows, in source order.
+    pub flows: Vec<FlowLayout>,
+}
+
+/// A placed node.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeLayout {
+    /// The text drawn next to the bar.
+    pub label: String,
+    /// The attributes the renderer reads.
+    pub attrs: Vec<Attr>,
+    /// The layer (column) the node belongs to.
+    pub layer: usize,
+    /// The total value flowing in.
+    pub value_in: f64,
+    /// The total value flowing out.
+    pub value_out: f64,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    /// The line the node was first seen on (for diagnostics).
+    pub line: usize,
+}
+
+impl NodeLayout {
+    /// The value of the attribute `key`, if it has one.
+    pub fn attr(&self, key: &str) -> Option<&str> {
+        attr_value(&self.attrs, key)
+    }
+
+    /// The value that decides the node's height: the larger side.
+    pub fn value(&self) -> f64 {
+        self.value_in.max(self.value_out)
+    }
+}
+
+/// A placed flow.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowLayout {
+    /// The index of the source node in [`Layout::nodes`].
+    pub source: usize,
+    /// The index of the target node in [`Layout::nodes`].
+    pub target: usize,
+    pub value: f64,
+    /// The attributes the renderer reads.
+    pub attrs: Vec<Attr>,
+    /// The thickness of the link.
+    pub thickness: f32,
+    /// The start and end of the link's center line.
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
+    /// The line the flow starts on (for diagnostics).
+    pub line: usize,
+}
+
+impl FlowLayout {
+    /// The value of the attribute `key`, if it has one.
+    pub fn attr(&self, key: &str) -> Option<&str> {
+        attr_value(&self.attrs, key)
+    }
+}
+
+/// Compute the geometry of a sankey diagram.
+pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
+    let width = dimension(diagram, "width", DEFAULT_WIDTH);
+    let height = dimension(diagram, "height", DEFAULT_HEIGHT);
+
+    // Only nodes with a positive value take room.
+    let active: Vec<bool> = diagram
+        .nodes
+        .iter()
+        .map(|node| node.value() > 0.0)
+        .collect();
+
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    for flow in &diagram.flows {
+        if flow.value <= 0.0 {
+            continue;
+        }
+        if flow.source == flow.target {
+            return Err(format!(
+                "a sankey flow cannot go from {:?} to itself",
+                diagram.nodes[flow.source].name
+            ));
+        }
+        if active[flow.source] && active[flow.target] {
+            edges.push((flow.source, flow.target));
+        }
+    }
+    if edges.is_empty() {
+        return Err("a sankey diagram needs at least one flow with a positive value".to_string());
+    }
+
+    let mut indegree = vec![0usize; diagram.nodes.len()];
+    let mut outgoing: Vec<Vec<usize>> = vec![Vec::new(); diagram.nodes.len()];
+    let mut incoming: Vec<Vec<usize>> = vec![Vec::new(); diagram.nodes.len()];
+    for &(source, target) in &edges {
+        indegree[target] += 1;
+        outgoing[source].push(target);
+        incoming[target].push(source);
+    }
+
+    // Kahn's algorithm, in source order, so the result is deterministic.
+    let mut queue: VecDeque<usize> = VecDeque::new();
+    for (index, &is_active) in active.iter().enumerate() {
+        if is_active && indegree[index] == 0 {
+            queue.push_back(index);
+        }
+    }
+    let mut order = Vec::new();
+    while let Some(node) = queue.pop_front() {
+        order.push(node);
+        for &target in &outgoing[node] {
+            indegree[target] -= 1;
+            if indegree[target] == 0 {
+                queue.push_back(target);
+            }
+        }
+    }
+    let active_count = active.iter().filter(|active| **active).count();
+    if order.len() != active_count {
+        return Err("the sankey graph has a cycle".to_string());
+    }
+
+    // The longest path gives every node a layer.
+    let mut layer_of = vec![0usize; diagram.nodes.len()];
+    for &node in &order {
+        for &target in &outgoing[node] {
+            layer_of[target] = layer_of[target].max(layer_of[node] + 1);
+        }
+    }
+    let layer_count = layer_of.iter().copied().max().unwrap_or(0) + 1;
+    let mut layers: Vec<Vec<usize>> = vec![Vec::new(); layer_count];
+    for (index, &is_active) in active.iter().enumerate() {
+        if is_active {
+            layers[layer_of[index]].push(index);
+        }
+    }
+
+    // A few barycenter sweeps reduce crossings without making the layout
+    // depend on anything but the source order.
+    let mut position = vec![0.0f64; diagram.nodes.len()];
+    for _ in 0..4 {
+        update_positions(&layers, &mut position);
+        for layer in 1..layers.len() {
+            sort_layer(&mut layers[layer], &incoming, &position);
+            update_positions(&layers, &mut position);
+        }
+        for layer in (0..layers.len().saturating_sub(1)).rev() {
+            sort_layer(&mut layers[layer], &outgoing, &position);
+            update_positions(&layers, &mut position);
+        }
+    }
+
+    let available_height = (height - TOP - BOTTOM).max(1) as f32;
+    let max_count = layers.iter().map(Vec::len).max().unwrap_or(1).max(1);
+    let gap = if max_count > 1 {
+        (available_height * 0.18 / (max_count - 1) as f32).clamp(1.0, 14.0)
+    } else {
+        0.0
+    };
+    let max_layer_value = layers
+        .iter()
+        .map(|layer| {
+            layer
+                .iter()
+                .map(|&node| diagram.nodes[node].value())
+                .sum::<f64>()
+        })
+        .fold(0.0f64, f64::max);
+    if max_layer_value <= 0.0 {
+        return Err("a sankey diagram needs at least one flow with a positive value".to_string());
+    }
+    let height_room = (available_height - gap * (max_count - 1) as f32).max(1.0);
+    let scale = height_room as f64 / max_layer_value;
+
+    let label_space = ((width as f32) * 0.12).clamp(MIN_LABEL_SPACE, MAX_LABEL_SPACE);
+    let mut left = MARGIN as f32 + label_space;
+    let mut right = width as f32 - MARGIN as f32 - label_space - NODE_WIDTH;
+    if right <= left {
+        left = (width as f32 - NODE_WIDTH) / 2.0;
+        right = left;
+    }
+    let layer_step = if layer_count > 1 {
+        (right - left) / (layer_count - 1) as f32
+    } else {
+        0.0
+    };
+    let layer_x: Vec<f32> = (0..layer_count)
+        .map(|index| left + layer_step * index as f32)
+        .collect();
+
+    // Place every active node; inactive nodes are simply absent.
+    let mut geometry: Vec<Option<(usize, f32, f32, f32)>> = vec![None; diagram.nodes.len()];
+    for (layer_index, layer) in layers.iter().enumerate() {
+        let heights: Vec<f32> = layer
+            .iter()
+            .map(|&node| (diagram.nodes[node].value() * scale) as f32)
+            .collect();
+        let total: f32 = heights.iter().sum::<f32>() + gap * layer.len().saturating_sub(1) as f32;
+        let mut cursor = TOP as f32 + (available_height - total) / 2.0;
+        for (&node, &node_height) in layer.iter().zip(&heights) {
+            geometry[node] = Some((layer_index, layer_x[layer_index], cursor, node_height));
+            cursor += node_height + gap;
+        }
+    }
+
+    let mut nodes = Vec::new();
+    let mut layout_index = vec![None; diagram.nodes.len()];
+    for (index, node) in diagram.nodes.iter().enumerate() {
+        let Some((layer, x, y, node_height)) = geometry[index] else {
+            continue;
+        };
+        layout_index[index] = Some(nodes.len());
+        nodes.push(node_layout(node, layer, x, y, node_height));
+    }
+
+    let mut flows = Vec::new();
+    for flow in &diagram.flows {
+        if flow.value <= 0.0 {
+            continue;
+        }
+        let (Some(source), Some(target)) = (layout_index[flow.source], layout_index[flow.target])
+        else {
+            continue;
+        };
+        flows.push(FlowLayout {
+            source,
+            target,
+            value: flow.value,
+            attrs: flow.attrs.clone(),
+            thickness: (flow.value * scale) as f32,
+            x1: nodes[source].x + NODE_WIDTH,
+            y1: 0.0,
+            x2: nodes[target].x,
+            y2: 0.0,
+            line: flow.line,
+        });
+    }
+
+    place_flow_ends(&mut nodes, &mut flows);
+    Ok(Layout {
+        width,
+        height,
+        layer_x,
+        layer_step,
+        label_space,
+        nodes,
+        flows,
+    })
+}
+
+fn update_positions(layers: &[Vec<usize>], position: &mut [f64]) {
+    for layer in layers {
+        for (index, &node) in layer.iter().enumerate() {
+            position[node] = index as f64;
+        }
+    }
+}
+
+fn sort_layer(layer: &mut [usize], neighbours: &[Vec<usize>], position: &[f64]) {
+    layer.sort_by(|&a, &b| {
+        let barycenter = |node: usize| {
+            let list = &neighbours[node];
+            if list.is_empty() {
+                position[node]
+            } else {
+                list.iter().map(|&other| position[other]).sum::<f64>() / list.len() as f64
+            }
+        };
+        barycenter(a)
+            .partial_cmp(&barycenter(b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.cmp(&b))
+    });
+}
+
+fn node_layout(node: &Node, layer: usize, x: f32, y: f32, height: f32) -> NodeLayout {
+    NodeLayout {
+        label: node.label.clone(),
+        attrs: node.attrs.clone(),
+        layer,
+        value_in: node.value_in,
+        value_out: node.value_out,
+        x,
+        y,
+        width: NODE_WIDTH,
+        height,
+        line: node.line,
+    }
+}
+
+/// Distribute the link ends along the sides of the bars.
+fn place_flow_ends(nodes: &mut [NodeLayout], flows: &mut [FlowLayout]) {
+    let mut outgoing: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
+    let mut incoming: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
+    for (index, flow) in flows.iter().enumerate() {
+        outgoing[flow.source].push(index);
+        incoming[flow.target].push(index);
+    }
+
+    for (node_index, node) in nodes.iter().enumerate() {
+        outgoing[node_index].sort_by(|&a, &b| {
+            let center = |flow: &FlowLayout| nodes[flow.target].y + nodes[flow.target].height / 2.0;
+            center(&flows[a])
+                .partial_cmp(&center(&flows[b]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.cmp(&b))
+        });
+        let total: f32 = outgoing[node_index]
+            .iter()
+            .map(|&flow| flows[flow].thickness)
+            .sum();
+        let mut cursor = node.y + (node.height - total) / 2.0;
+        for &flow in &outgoing[node_index] {
+            flows[flow].y1 = cursor + flows[flow].thickness / 2.0;
+            cursor += flows[flow].thickness;
+        }
+
+        incoming[node_index].sort_by(|&a, &b| {
+            let center = |flow: &FlowLayout| nodes[flow.source].y + nodes[flow.source].height / 2.0;
+            center(&flows[a])
+                .partial_cmp(&center(&flows[b]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.cmp(&b))
+        });
+        let total: f32 = incoming[node_index]
+            .iter()
+            .map(|&flow| flows[flow].thickness)
+            .sum();
+        let mut cursor = node.y + (node.height - total) / 2.0;
+        for &flow in &incoming[node_index] {
+            flows[flow].y2 = cursor + flows[flow].thickness / 2.0;
+            cursor += flows[flow].thickness;
+        }
+    }
+}
+
+fn dimension(diagram: &Diagram, key: &str, default: i32) -> i32 {
+    diagram
+        .attr(key)
+        .and_then(|value| value.trim().parse::<i32>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::model;
+    use super::super::parser::parse;
+    use super::*;
+
+    fn laid_out(source: &str) -> Layout {
+        let ast = parse(source).unwrap();
+        let document = model::build(&ast).unwrap();
+        layout(&document.diagrams[0]).unwrap()
+    }
+
+    #[test]
+    fn sources_sit_left_of_targets() {
+        let layout = laid_out("sankey { A -> B: 2; B -> C: 2; }");
+        assert_eq!(layout.nodes.len(), 3);
+        let a = &layout.nodes[0];
+        let b = &layout.nodes[1];
+        let c = &layout.nodes[2];
+        assert!(a.x < b.x && b.x < c.x, "{a:?} {b:?} {c:?}");
+        assert_eq!((a.layer, b.layer, c.layer), (0, 1, 2));
+    }
+
+    #[test]
+    fn a_flow_twice_as_large_is_twice_as_thick() {
+        let layout = laid_out("sankey { A -> B: 2; C -> D: 4; }");
+        let small = &layout.flows[0];
+        let large = &layout.flows[1];
+        let ratio = large.thickness / small.thickness;
+        assert!((ratio - 2.0).abs() < 0.01, "ratio was {ratio}");
+    }
+
+    #[test]
+    fn links_stay_inside_their_nodes() {
+        let layout = laid_out("sankey { A -> B: 2; A -> C: 3; B -> D: 2; C -> D: 3; }");
+        for flow in &layout.flows {
+            let source = &layout.nodes[flow.source];
+            let target = &layout.nodes[flow.target];
+            assert!(flow.y1 >= source.y - 0.01, "{flow:?} {source:?}");
+            assert!(flow.y1 <= source.y + source.height + 0.01, "{flow:?}");
+            assert!(flow.y2 >= target.y - 0.01, "{flow:?} {target:?}");
+            assert!(flow.y2 <= target.y + target.height + 0.01, "{flow:?}");
+            assert!((flow.x1 - (source.x + NODE_WIDTH)).abs() < 0.01);
+            assert!((flow.x2 - target.x).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn nodes_stay_inside_the_canvas() {
+        let layout = laid_out("sankey { width = 700; height = 400; A -> B: 2; B -> C: 3; }");
+        for node in &layout.nodes {
+            assert!(node.x >= 0.0 && node.x + node.width <= layout.width as f32);
+            assert!(node.y >= 0.0 && node.y + node.height <= layout.height as f32);
+        }
+    }
+
+    #[test]
+    fn a_cycle_is_an_error() {
+        let ast = parse("sankey { A -> B: 1; B -> A: 1; }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let err = layout(&document.diagrams[0]).unwrap_err();
+        assert!(err.contains("cycle"), "{err}");
+    }
+
+    #[test]
+    fn a_self_flow_is_an_error() {
+        let ast = parse("sankey { A -> A: 1; }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let err = layout(&document.diagrams[0]).unwrap_err();
+        assert!(err.contains("itself"), "{err}");
+    }
+
+    #[test]
+    fn zero_flows_take_no_room() {
+        let layout = laid_out("sankey { A -> B: 0; C -> D: 2; }");
+        assert_eq!(layout.nodes.len(), 2);
+        assert_eq!(layout.flows.len(), 1);
+        assert_eq!(layout.nodes[0].label, "C");
+    }
+
+    #[test]
+    fn the_layout_is_deterministic() {
+        let source = "sankey { A -> C: 1; B -> C: 2; C -> D: 3; B -> D: 1; }";
+        assert_eq!(laid_out(source), laid_out(source));
+    }
+}

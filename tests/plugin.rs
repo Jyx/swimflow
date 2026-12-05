@@ -51,7 +51,7 @@ fn the_registry_lists_the_built_in_types() {
     assert_eq!(
         registry.names(),
         vec![
-            "sequence", "tree", "treemap", "venn", "euler", "manifest", "activity"
+            "sequence", "tree", "treemap", "venn", "euler", "sankey", "manifest", "activity"
         ]
     );
     let sequence = registry.find("sequence").expect("the sequence plugin");
@@ -71,6 +71,7 @@ fn the_registry_describes_every_type() {
     assert_eq!(types[3].name, "treemap");
     assert_eq!(types[4].name, "venn");
     assert_eq!(types[5].name, "euler");
+    assert_eq!(types[6].name, "sankey");
 
     let activity = &types[0];
     assert_eq!(activity.source_extension(), "diag");
@@ -102,7 +103,12 @@ fn the_registry_describes_every_type() {
     assert!(euler.claims("ELR"));
     assert_eq!(registry.type_for_extension("elr"), Some("euler"));
 
-    let manifest = &types[6];
+    let sankey = &types[6];
+    assert_eq!(sankey.source_extension(), "skey");
+    assert!(sankey.claims("SKEY"));
+    assert_eq!(registry.type_for_extension("skey"), Some("sankey"));
+
+    let manifest = &types[7];
     assert_eq!(manifest.name, "manifest");
     assert_eq!(manifest.source_extension(), "mfst");
     assert!(manifest.claims("MFST"));
@@ -136,6 +142,8 @@ fn every_type_has_a_starter_template() {
     assert!(venn.contains("venn"), "{venn}");
     let euler = registry.template("euler").expect("the euler template");
     assert!(euler.contains("euler"), "{euler}");
+    let sankey = registry.template("sankey").expect("the sankey template");
+    assert!(sankey.contains("sankey"), "{sankey}");
     let manifest = registry
         .template("manifest")
         .expect("the manifest template");
@@ -160,6 +168,19 @@ fn a_type_is_chosen_by_name_extension_or_content() {
         .resolve(&request(None, None, SEQUENCE))
         .expect("resolve by content");
     assert_eq!(by_content.name(), "sequence");
+}
+
+#[test]
+fn the_sankey_extension_and_content_pick_the_plugin() {
+    let registry = registry();
+    let by_extension = registry
+        .resolve(&request(None, Some(Path::new("energy.skey")), ""))
+        .expect("resolve by extension");
+    assert_eq!(by_extension.name(), "sankey");
+    let by_content = registry
+        .resolve(&request(None, None, "sankey { A -> B: 1; }"))
+        .expect("resolve by content");
+    assert_eq!(by_content.name(), "sankey");
 }
 
 #[test]
@@ -224,6 +245,7 @@ fn every_diagram_type_gets_png_and_pdf_for_free() {
             "treemap" => "treemap demo { A: 1; B: 2; }",
             "venn" => "venn demo { A: 100%; B: 50%; }",
             "euler" => "euler demo { Root { A; B; } }",
+            "sankey" => "sankey demo { A -> B: 2; }",
             "manifest" => "manifest demo { column a { x; } }",
             _ => "diagram demo { A -> B; }",
         };
