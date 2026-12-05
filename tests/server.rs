@@ -505,6 +505,82 @@ fn a_sankey_file_is_rendered_and_exported() {
 }
 
 #[test]
+fn the_shell_offers_a_sunburst_tab() {
+    let dir = temp_dir("sunburst-tab");
+    std::fs::write(dir.join("budget.sbrst"), "sunburst { A: 1; }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let shell = http(addr, "GET", "/", "");
+    assert!(shell.contains("data-type=\"sunburst\""), "{shell}");
+    assert!(shell.contains("id=\"tree-sunburst\""), "{shell}");
+    assert!(shell.contains("\"source\":\"sbrst\""), "{shell}");
+    assert!(shell.contains("budget.sbrst"), "{shell}");
+}
+
+#[test]
+fn a_sunburst_file_is_rendered_and_exported() {
+    let dir = temp_dir("sunburst-render");
+    std::fs::write(dir.join("budget.sbrst"), "sunburst { A: 1; }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let source =
+        "sunburst \"Budget\" { root \"Monthly\"; Housing: 2 { Rent: 1; Utilities: 1; } }\n";
+
+    let rendered = http(
+        addr,
+        "POST",
+        "/api/render?path=budget.sbrst&type=sunburst",
+        source,
+    );
+    assert!(rendered.starts_with("HTTP/1.1 200"), "{rendered}");
+    assert!(rendered.contains("<svg"), "{rendered}");
+    assert!(rendered.contains("swimflow-sunburst"), "{rendered}");
+    assert!(rendered.contains("Housing"), "{rendered}");
+
+    let svg = http_form(
+        addr,
+        "POST",
+        "/api/export?path=budget.sbrst&format=svg",
+        &form(&[("source", source)]),
+    );
+    assert!(svg.starts_with("HTTP/1.1 200"), "{svg}");
+    assert!(svg.contains("filename=\"budget.svg\""), "{svg}");
+    assert!(svg.contains("swimflow-sunburst"), "{svg}");
+}
+
+#[test]
+fn a_sunburst_download_starts_at_the_focused_segment() {
+    let dir = temp_dir("sunburst-focus");
+    let source = "sunburst { root \"All\"; Code: 3 { Rust: 1; } Assets: 2 { Images: 1; } }\n";
+    std::fs::write(dir.join("disk.sbrst"), source).unwrap();
+    let addr = spawn(&dir, None);
+
+    // n0 is the root, n1 is Code, n2 is Rust, n3 is Assets, n4 is Images.
+    let body = format!("source={}&view:focus:default=1", encode(source));
+    let response = http_form_bytes(
+        addr,
+        "POST",
+        "/api/export?path=disk.sbrst&format=svg",
+        &body,
+    );
+    let svg = String::from_utf8_lossy(payload_of(&response)).into_owned();
+    assert!(svg.contains("<title>Code: 3</title>"), "{svg}");
+    assert!(svg.contains(">Rust</text>"), "{svg}");
+    assert!(!svg.contains(">Assets</text>"), "{svg}");
+
+    // A bundle keeps every node and opens at the focused one.
+    let body = format!("source={}&view:focus:default=1", encode(source));
+    let response = http_form_bytes(
+        addr,
+        "POST",
+        "/api/export?path=disk.sbrst&format=html",
+        &body,
+    );
+    let html = String::from_utf8_lossy(payload_of(&response)).into_owned();
+    assert!(html.contains("data-focus=\"n1\""), "{html}");
+    assert!(html.contains(">Assets</text>"), "{html}");
+    assert!(html.contains("sunburst-reset"), "{html}");
+}
+
+#[test]
 fn a_venn_file_is_rendered_and_exported() {
     let dir = temp_dir("venn-render");
     std::fs::write(dir.join("skills.venn"), "venn { A: 100%; }\n").unwrap();
@@ -738,6 +814,11 @@ fn the_view_the_page_sends_is_understood_by_the_server() {
         view("shownmanifest"),
         "&view:active=default&view:hidden:default="
     );
+    assert_eq!(
+        view("sunburst"),
+        "&view:active=default&view:focus:default=3"
+    );
+    assert_eq!(view("rootsunburst"), "&view:active=default");
     assert_eq!(view("error"), "");
 
     // End to end: the second tree is open and its first branch (C) is folded.

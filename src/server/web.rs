@@ -939,6 +939,17 @@ body.splitting iframe { pointer-events: none; }
         parts.push('view:hidden:' + encodeURIComponent(sections[t].getAttribute('data-diagram') || '') +
           '=' + (values.getAttribute('display') === 'none' ? 'values' : ''));
       }
+      // A sunburst drilled into a segment (see src/plugin/sunburst/runtime.js)
+      // downloads with that segment as the center.
+      for (var u = 0; u < sections.length; u++) {
+        var sunburst = sections[u].querySelector('.swimflow-sunburst');
+        if (!sunburst) continue;
+        var focus = sunburst.getAttribute('data-focus') || '';
+        if (focus && focus !== 'n0') {
+          parts.push('view:focus:' + encodeURIComponent(sections[u].getAttribute('data-diagram') || '') +
+            '=' + focus.slice(1));
+        }
+      }
     } catch (error) {
       return '';
     }
@@ -1420,6 +1431,7 @@ mod tests {
         assert!(html.contains("data-type=\"venn\""), "{html}");
         assert!(html.contains("data-type=\"euler\""), "{html}");
         assert!(html.contains("data-type=\"sankey\""), "{html}");
+        assert!(html.contains("data-type=\"sunburst\""), "{html}");
         assert!(html.contains("data-type=\"manifest\""), "{html}");
         assert!(html.contains("aria-selected=\"true\""), "{html}");
         assert!(html.contains("aria-controls=\"tree-activity\""), "{html}");
@@ -1430,6 +1442,7 @@ mod tests {
         assert!(html.contains(">Venn</button>"), "{html}");
         assert!(html.contains(">Euler</button>"), "{html}");
         assert!(html.contains(">Sankey</button>"), "{html}");
+        assert!(html.contains(">Sunburst</button>"), "{html}");
         assert!(html.contains(">Manifest</button>"), "{html}");
         // The tab bar is for navigation; the file extensions only add noise.
         assert!(!html.contains("type-ext"), "{html}");

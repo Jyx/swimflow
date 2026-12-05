@@ -1,0 +1,18 @@
+// disk-usage.sbrst -- what takes space in a checkout.
+sunburst "Disk usage" {
+  root "Checkout";
+
+  Code: 180 {
+    Rust: 90;
+    JavaScript: 50;
+    Python: 40;
+  }
+  Assets: 120 {
+    Images: 80 {
+      Anime: 10;
+    }
+    Fonts: 40;
+  }
+  Build: 60;
+  Docs: 25;
+}

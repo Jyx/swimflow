@@ -568,6 +568,11 @@ fn parse_payload(
                     .map(str::to_string)
                     .collect();
                 view.hidden.insert(section.to_string(), tokens);
+            } else if let Some(section) = key.strip_prefix("view:focus:") {
+                // A depth-first node id of a sunburst (`3` for `n3`).
+                if let Ok(index) = value.trim().parse::<usize>() {
+                    view.focus.insert(section.to_string(), index);
+                }
             } else if let Some(name) = key.strip_prefix("file:") {
                 let path = resolve_base(config, name)
                     .map_err(|err| PayloadError::BadRequest(err.to_string()))?;

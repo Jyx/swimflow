@@ -1,0 +1,133 @@
+'use strict';
+// DOM harness for the sunburst drill-down (src/plugin/sunburst/runtime.js).
+//
+// The section is parsed into the small fake DOM shared with the tree
+// harnesses and the real runtime is run against it. Clicking a segment makes
+// it the center, clicking the center goes up, and the Reset view button
+// returns to the root.
+//
+// Usage: node tests/sunburst_runtime.js <section.html>
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { parseMarkup } = require('./tree_fake_dom.js');
+
+const sectionPath = process.argv[2];
+if (!sectionPath) {
+  console.error('usage: node sunburst_runtime.js <section.html>');
+  process.exit(2);
+}
+
+const documentRoot = parseMarkup(fs.readFileSync(sectionPath, 'utf8'));
+const section = documentRoot.querySelectorAll('.swimflow-diagram')[0];
+if (!section) {
+  console.error('the fixture has no .swimflow-diagram section');
+  process.exit(2);
+}
+const group = section.querySelector('.swimflow-sunburst');
+if (!group) {
+  console.error('the fixture has no .swimflow-sunburst group');
+  process.exit(2);
+}
+
+const listeners = {};
+const document = {
+  readyState: 'complete',
+  addEventListener: (type, fn) => { listeners[type] = fn; },
+  querySelectorAll: (selector) => documentRoot.querySelectorAll(selector),
+  getElementById: (id) => documentRoot.querySelectorAll('.swimflow-diagram')
+    .find((element) => element.getAttribute('id') === id) || null,
+};
+const sandbox = { document, console };
+sandbox.globalThis = sandbox;
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(
+  fs.readFileSync(path.join(__dirname, '..', 'src', 'plugin', 'sunburst', 'runtime.js'), 'utf8'),
+  sandbox
+);
+
+let failures = 0;
+function same(what, actual, expected) {
+  if (String(actual) !== String(expected)) {
+    failures++;
+    console.error(`MISMATCH ${what}: ${actual} != ${expected}`);
+  }
+}
+function node(label) {
+  return section.querySelectorAll('.sunburst-node')
+    .find((element) => element.getAttribute('data-label') === label);
+}
+function click(target) {
+  let prevented = false;
+  listeners.click({ target, preventDefault() { prevented = true; } });
+  if (!prevented) {
+    failures++;
+    console.error('the click was not handled');
+  }
+}
+const hidden = (element) => element.getAttribute('display') === 'none';
+const reset = documentRoot.querySelector('.sunburst-reset');
+
+const code = node('Code');
+const assets = node('Assets');
+const rust = node('Rust');
+const images = node('Images');
+if (!code || !assets || !rust || !images) {
+  console.error('the fixture is missing one of the test nodes');
+  process.exit(2);
+}
+
+// The initial view is the whole diagram and the button is disabled.
+same('initial focus', group.getAttribute('data-focus'), null);
+same('initial reset disabled', reset.getAttribute('disabled'), '');
+same('initial Code visible', hidden(code), false);
+
+// Clicking Code makes it the center and shows its child; the other branch is
+// hidden.
+click(code);
+same('focused on Code', group.getAttribute('data-focus'), code.getAttribute('data-id'));
+same('Code stays visible', hidden(code), false);
+same('Rust stays visible', hidden(rust), false);
+same('Assets is hidden', hidden(assets), true);
+same('Images is hidden', hidden(images), true);
+same('reset is enabled', reset.getAttribute('disabled'), null);
+same('Code is a circle', code.querySelector('path').getAttribute('d').startsWith('M'), true);
+
+// Clicking the center goes back to the parent (the root).
+click(code);
+same('back at the root', group.getAttribute('data-focus'), null);
+same('Assets is visible again', hidden(assets), false);
+same('reset is disabled again', reset.getAttribute('disabled'), '');
+
+// The label is part of the chart: clicking its text drills in exactly like
+// clicking the segment, and clicking the centered label goes back up.
+const label = (element) => section.querySelectorAll('.sunburst-label')
+  .find((entry) => entry.getAttribute('data-for') === element.getAttribute('data-id'));
+const codeLabel = label(code);
+if (!codeLabel || !codeLabel.querySelector('text')) {
+  console.error('the fixture is missing the Code label');
+  process.exit(2);
+}
+same('label style', codeLabel.getAttribute('style'), 'cursor:pointer;outline-offset:4px');
+same('label tabindex', codeLabel.getAttribute('tabindex'), '0');
+click(codeLabel.querySelector('text'));
+same('label click focuses Code', group.getAttribute('data-focus'), code.getAttribute('data-id'));
+click(label(code).querySelector('text'));
+same('label click on the center goes up', group.getAttribute('data-focus'), null);
+
+// Drill into Images and use the toolbar button to return to the initial view.
+click(images);
+same('focused on Images', group.getAttribute('data-focus'), images.getAttribute('data-id'));
+same('Code is hidden', hidden(code), true);
+same('Assets is hidden', hidden(assets), true);
+let prevented = false;
+listeners.click({ target: reset, preventDefault() { prevented = true; } });
+same('reset click handled', prevented, true);
+same('reset returns to the root', group.getAttribute('data-focus'), null);
+same('Code is visible again', hidden(code), false);
+same('reset is disabled after reset', reset.getAttribute('disabled'), '');
+
+if (failures > 0) process.exit(1);
+console.log('sunburst runtime OK');

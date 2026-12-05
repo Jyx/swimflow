@@ -1,0 +1,344 @@
+// Drills into a sunburst in an HTML bundle.
+//
+// The SVG carries every node in depth-first order with its original angles and
+// radii in `data-*` attributes. Clicking a segment makes it the center and
+// lays its descendants out as rings around it; clicking the center goes one
+// level up. The **Reset view** button in the page bar returns to the root.
+//
+// The geometry helpers are the same arcs `render.rs` emits, so a segment keeps
+// its shape when the view changes. Exposed on `window` for the Node harness
+// (`tests/sunburst_runtime.js`).
+(function (global) {
+  'use strict';
+
+  var TAU = Math.PI * 2;
+
+  function number(element, name) {
+    return parseFloat(element.getAttribute('data-' + name)) || 0;
+  }
+
+  function fmt(value) {
+    if (Math.abs(value) < 0.005) return '0';
+    var text = value.toFixed(2);
+    while (text.endsWith('0')) text = text.slice(0, -1);
+    if (text.endsWith('.')) text = text.slice(0, -1);
+    return text === '-0' ? '0' : text;
+  }
+
+  function point(cx, cy, radius, angle) {
+    return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
+  }
+
+  function pair(value) {
+    return fmt(value[0]) + ',' + fmt(value[1]);
+  }
+
+  function arcPath(cx, cy, r0, r1, start, end) {
+    var full = end - start >= TAU - 1e-6;
+    var p0 = point(cx, cy, r1, start);
+    var p1 = point(cx, cy, r1, end);
+    var i1 = point(cx, cy, r0, end);
+    var i0 = point(cx, cy, r0, start);
+    if (full) {
+      var pm = point(cx, cy, r1, start + Math.PI);
+      var im = point(cx, cy, r0, start + Math.PI);
+      return 'M' + pair(p0) + ' A' + fmt(r1) + ',' + fmt(r1) + ' 0 1 1 ' + pair(pm) +
+        ' A' + fmt(r1) + ',' + fmt(r1) + ' 0 1 1 ' + pair(p0) + ' Z ' +
+        'M' + pair(i0) + ' A' + fmt(r0) + ',' + fmt(r0) + ' 0 1 0 ' + pair(im) +
+        ' A' + fmt(r0) + ',' + fmt(r0) + ' 0 1 0 ' + pair(i0) + ' Z';
+    }
+    var large = end - start > Math.PI ? 1 : 0;
+    return 'M' + pair(p0) + ' A' + fmt(r1) + ',' + fmt(r1) + ' 0 ' + large + ' 1 ' + pair(p1) +
+      ' L' + pair(i1) + ' A' + fmt(r0) + ',' + fmt(r0) + ' 0 ' + large + ' 0 ' + pair(i0) + ' Z';
+  }
+
+  function circlePath(cx, cy, radius) {
+    var right = [cx + radius, cy];
+    var left = [cx - radius, cy];
+    return 'M' + pair(right) + ' A' + fmt(radius) + ',' + fmt(radius) + ' 0 1 1 ' + pair(left) +
+      ' A' + fmt(radius) + ',' + fmt(radius) + ' 0 1 1 ' + pair(right) + ' Z';
+  }
+
+  function nodeData(element) {
+    var parent = element.getAttribute('data-parent') || '';
+    return {
+      el: element,
+      id: element.getAttribute('data-id') || '',
+      parent: parent || 'n0',
+      depth: number(element, 'depth'),
+      value: number(element, 'value'),
+      label: element.getAttribute('data-label') || '',
+      angleStart: number(element, 'angle-start'),
+      angleEnd: number(element, 'angle-end'),
+      r0: number(element, 'r0'),
+      r1: number(element, 'r1')
+    };
+  }
+
+  function shapeOf(element) {
+    return element.querySelector('path') || element.querySelector('circle');
+  }
+
+  function setDisplay(element, visible) {
+    if (!element) return;
+    if (visible) element.removeAttribute('display');
+    else element.setAttribute('display', 'none');
+  }
+
+  function labelOf(group, id) {
+    return group.querySelector('.sunburst-label[data-for="' + id + '"]');
+  }
+
+  function originalCenter(node, cx, cy) {
+    if (node.depth === 0) return [cx, cy];
+    var radius = (node.r0 + node.r1) / 2;
+    var angle = (node.angleStart + node.angleEnd) / 2;
+    return point(cx, cy, radius, angle);
+  }
+
+  function moveLabel(label, x, y, node, cx, cy) {
+    if (!label) return;
+    var origin = originalCenter(node, cx, cy);
+    var dx = x - origin[0];
+    var dy = y - origin[1];
+    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) {
+      label.removeAttribute('transform');
+    } else {
+      label.setAttribute('transform', 'translate(' + fmt(dx) + ',' + fmt(dy) + ')');
+    }
+  }
+
+  function applyPath(shape, d, full) {
+    shape.setAttribute('d', d);
+    if (full) shape.setAttribute('fill-rule', 'evenodd');
+    else shape.removeAttribute('fill-rule');
+  }
+
+  function sectionOf(element) {
+    if (!element || !element.closest) return null;
+    var section = element.closest('.swimflow-diagram');
+    if (section) return section;
+    var slot = element.closest('.swimflow-toolbar-slot');
+    if (!slot) return null;
+    var key = slot.getAttribute('data-diagram');
+    return key && typeof document !== 'undefined' && document.getElementById
+      ? document.getElementById(key)
+      : null;
+  }
+
+  function buttonOf(group) {
+    var section = group.closest ? group.closest('.swimflow-diagram') : null;
+    if (!section) return null;
+    var button = section.querySelector('.sunburst-reset');
+    if (button) return button;
+    if (typeof document === 'undefined' || !document.querySelectorAll) return null;
+    var key = section.getAttribute('data-diagram') || section.getAttribute('id');
+    var slots = document.querySelectorAll('.swimflow-toolbar-slot');
+    for (var i = 0; i < slots.length; i++) {
+      if (slots[i].getAttribute('data-diagram') === key) {
+        return slots[i].querySelector('.sunburst-reset');
+      }
+    }
+    return null;
+  }
+
+  function updateButton(group, active) {
+    var button = buttonOf(group);
+    if (!button) return;
+    if (active) button.removeAttribute('disabled');
+    else button.setAttribute('disabled', '');
+  }
+
+  function restore(group, nodes, cx, cy) {
+    nodes.forEach(function (node) {
+      setDisplay(node.el, true);
+      var label = labelOf(group, node.id);
+      setDisplay(label, true);
+      var shape = shapeOf(node.el);
+      if (shape) {
+        if (shape.tagName.toLowerCase() === 'circle') {
+          shape.setAttribute('cx', cx);
+          shape.setAttribute('cy', cy);
+          shape.setAttribute('r', node.r1);
+        } else {
+          var full = node.angleEnd - node.angleStart >= TAU - 1e-6;
+          applyPath(shape, arcPath(cx, cy, node.r0, node.r1, node.angleStart, node.angleEnd), full);
+        }
+      }
+      var center = originalCenter(node, cx, cy);
+      moveLabel(label, center[0], center[1], node, cx, cy);
+    });
+    group.removeAttribute('data-focus');
+    updateButton(group, false);
+  }
+
+  function setFocus(group, id) {
+    if (!group) return;
+    var elements = Array.prototype.slice.call(group.querySelectorAll('.sunburst-node'));
+    var nodes = elements.map(nodeData);
+    var byId = {};
+    nodes.forEach(function (node) { byId[node.id] = node; });
+    var focus = byId[id] || byId.n0;
+    if (!focus) return;
+
+    var cx = number(group, 'cx');
+    var cy = number(group, 'cy');
+    if (focus.id === 'n0') {
+      restore(group, nodes, cx, cy);
+      return;
+    }
+
+    var children = {};
+    nodes.forEach(function (node) {
+      if (!children[node.parent]) children[node.parent] = [];
+      children[node.parent].push(node);
+    });
+    var included = {};
+    var maxRelative = 0;
+    function include(node) {
+      included[node.id] = true;
+      maxRelative = Math.max(maxRelative, node.depth - focus.depth);
+      (children[node.id] || []).forEach(include);
+    }
+    include(focus);
+
+    var inner = number(group, 'inner-radius');
+    var radius = number(group, 'radius');
+    var ring = maxRelative > 0 ? (radius - inner) / maxRelative : 0;
+    var span = focus.angleEnd - focus.angleStart;
+    if (span <= 0) return;
+
+    nodes.forEach(function (node) {
+      var label = labelOf(group, node.id);
+      if (!included[node.id]) {
+        setDisplay(node.el, false);
+        setDisplay(label, false);
+        return;
+      }
+      setDisplay(node.el, true);
+      setDisplay(label, true);
+
+      var shape = shapeOf(node.el);
+      if (!shape) return;
+      if (node.id === focus.id) {
+        if (shape.tagName.toLowerCase() === 'circle') {
+          shape.setAttribute('cx', cx);
+          shape.setAttribute('cy', cy);
+          shape.setAttribute('r', inner);
+        } else {
+          applyPath(shape, circlePath(cx, cy, inner), false);
+        }
+        moveLabel(label, cx, cy, node, cx, cy);
+        return;
+      }
+
+      var relative = node.depth - focus.depth;
+      var start = (node.angleStart - focus.angleStart) / span * TAU;
+      var end = (node.angleEnd - focus.angleStart) / span * TAU;
+      var r0 = inner + (relative - 1) * ring;
+      var r1 = inner + relative * ring;
+      var full = end - start >= TAU - 1e-6;
+      applyPath(shape, arcPath(cx, cy, r0, r1, start, end), full);
+      var middle = (start + end) / 2;
+      var center = point(cx, cy, (r0 + r1) / 2, middle);
+      moveLabel(label, center[0], center[1], node, cx, cy);
+    });
+
+    group.setAttribute('data-focus', focus.id);
+    updateButton(group, true);
+  }
+
+  global.swimflowSunburst = {
+    setFocus: setFocus,
+    arcPath: arcPath,
+    circlePath: circlePath
+  };
+  if (typeof document === 'undefined') return;
+
+  function groupOf(element) {
+    return element && element.closest ? element.closest('.swimflow-sunburst') : null;
+  }
+
+  function init(group) {
+    var nodes = Array.prototype.slice.call(group.querySelectorAll('.sunburst-node'));
+    nodes.forEach(function (node) {
+      if (node.getAttribute('data-depth') === '0') return;
+      node.setAttribute('style', 'cursor:pointer');
+      node.setAttribute('tabindex', '0');
+      node.setAttribute('role', 'button');
+      var label = labelOf(group, node.getAttribute('data-id'));
+      if (!label) return;
+      // The focus ring is drawn tight around the text; the offset keeps a
+      // little air between the label and the box.
+      label.setAttribute('style', 'cursor:pointer;outline-offset:4px');
+      label.setAttribute('tabindex', '0');
+      label.setAttribute('role', 'button');
+    });
+    var focus = group.getAttribute('data-focus');
+    setFocus(group, focus && focus !== 'n0' ? focus : 'n0');
+  }
+
+  function initAll() {
+    if (!document.querySelectorAll) return;
+    var groups = document.querySelectorAll('.swimflow-sunburst');
+    for (var i = 0; i < groups.length; i++) init(groups[i]);
+  }
+
+  // Labels are drawn on top of the segments in their own groups, so a click
+  // on the text has no `.sunburst-node` ancestor. Resolve it through the
+  // `data-for` the renderer puts on every label group.
+  function nodeOf(element) {
+    if (!element || !element.closest) return null;
+    var node = element.closest('.sunburst-node');
+    if (node) return node;
+    var label = element.closest('.sunburst-label');
+    if (!label) return null;
+    var group = groupOf(label);
+    var id = label.getAttribute('data-for');
+    if (!group || !id) return null;
+    return group.querySelector('.sunburst-node[data-id="' + id + '"]');
+  }
+
+  function activate(element) {
+    var node = nodeOf(element);
+    if (!node) return false;
+    var group = groupOf(node);
+    if (!group) return false;
+    var id = node.getAttribute('data-id') || '';
+    var current = group.getAttribute('data-focus') || 'n0';
+    if (id === current) setFocus(group, node.getAttribute('data-parent') || 'n0');
+    else setFocus(group, id);
+    return true;
+  }
+
+  if (document.addEventListener) {
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var reset = target.closest('.sunburst-reset');
+      if (reset) {
+        event.preventDefault();
+        var section = sectionOf(reset);
+        var group = section ? section.querySelector('.swimflow-sunburst') : null;
+        if (group) setFocus(group, 'n0');
+        return;
+      }
+      if (target.closest('a')) return;
+      if (activate(target) && event.preventDefault) event.preventDefault();
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      var target = event.target;
+      if (!target || !target.closest) return;
+      if (target.closest('.sunburst-reset') || target.closest('a')) return;
+      if (activate(target) && event.preventDefault) event.preventDefault();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAll);
+  } else {
+    initAll();
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

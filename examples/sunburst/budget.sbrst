@@ -1,0 +1,23 @@
+// budget.sbrst -- a monthly budget as rings.
+sunburst "Monthly budget" {
+  class housing [color = "#cfe8ff"];
+  class living [color = "#d9f2d9"];
+  class future [color = "#fff3bf"];
+
+  root "Monthly budget";
+
+  Housing: 1500 [class = housing] {
+    Rent: 1000 [class = housing];
+    Utilities: 320 [class = housing];
+    Insurance: 180 [class = housing];
+  }
+  Food: 620 [class = living] {
+    Groceries: 420 [class = living];
+    "Dining out": 200 [class = living];
+  }
+  Transport: 280 [class = living] {
+    Fuel: 150 [class = living];
+    Transit: 130 [class = living];
+  }
+  Savings: 500 [class = future];
+}

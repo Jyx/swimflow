@@ -326,6 +326,8 @@ fn list_types_prints_the_known_diagram_types() {
     assert!(stdout.contains(".elr"), "{stdout}");
     assert!(stdout.contains("sankey"), "{stdout}");
     assert!(stdout.contains(".skey"), "{stdout}");
+    assert!(stdout.contains("sunburst"), "{stdout}");
+    assert!(stdout.contains(".sbrst"), "{stdout}");
 }
 
 #[test]
@@ -600,6 +602,63 @@ fn a_broken_sankey_file_reports_its_position() {
 }
 
 #[test]
+fn a_sbrst_file_is_rendered_as_a_sunburst_diagram() {
+    let dir = temp_dir("sunburst");
+    let input = dir.join("budget.sbrst");
+    std::fs::write(
+        &input,
+        "sunburst \"Budget\" {\n  root \"Monthly\";\n  Housing: 3 { Rent: 2; Utilities: 1; }\n  Food: 1;\n}\n",
+    )
+    .unwrap();
+
+    let output = dir.join("budget.svg");
+    let status = Command::new(bin())
+        .arg(&input)
+        .arg("-o")
+        .arg(output.to_str().unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let svg = std::fs::read_to_string(&output).expect("budget.svg should be written");
+    assert!(svg.contains("swimflow-sunburst"), "{svg}");
+    for label in ["Housing", "Rent", "Utilities", "Food"] {
+        assert!(svg.contains(label), "{label}: {svg}");
+    }
+
+    // The same source on standard input is detected by its content.
+    let piped = Command::new(bin())
+        .args(["-o", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"sunburst T {\n  Leaf: 1;\n}\n")
+                .unwrap();
+            child.wait_with_output().unwrap()
+        })
+        .unwrap();
+    assert!(piped.status.success());
+    assert!(String::from_utf8_lossy(&piped.stdout).contains("swimflow-sunburst"));
+}
+
+#[test]
+fn a_broken_sunburst_file_reports_its_position() {
+    let dir = temp_dir("sunburst-broken");
+    let input = dir.join("bad.sbrst");
+    std::fs::write(&input, "sunburst {\n  A: nope;\n}\n").unwrap();
+    let output = Command::new(bin()).arg(&input).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("line 2"), "{stderr}");
+}
+
+#[test]
 fn a_broken_euler_file_reports_its_position() {
     let dir = temp_dir("euler-broken");
     let input = dir.join("bad.elr");
@@ -697,6 +756,10 @@ fn root_selects_the_entry_diagram_for_every_bundle_type() {
         (
             "multi.skey",
             "sankey \"main\" { A -> B: 1; }\nsankey \"detail\" { C -> D: 2; }\n",
+        ),
+        (
+            "multi.sbrst",
+            "sunburst \"main\" { A: 1; }\nsunburst \"detail\" { B: 2; }\n",
         ),
         (
             "multi.mfst",

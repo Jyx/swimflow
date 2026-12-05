@@ -79,6 +79,22 @@ const scenarios = {
     );
     return { sections: [only], active: only };
   },
+  // A sunburst drilled into a segment.
+  sunburst: () => {
+    const only = element(
+      { 'data-diagram': 'default' },
+      { '.swimflow-sunburst': [element({ 'data-focus': 'n3' })] }
+    );
+    return { sections: [only], active: only };
+  },
+  // A sunburst at its root does not send a focus field.
+  rootsunburst: () => {
+    const only = element(
+      { 'data-diagram': 'default' },
+      { '.swimflow-sunburst': [element({})] }
+    );
+    return { sections: [only], active: only };
+  },
   // An error page has no diagram at all.
   error: () => ({ sections: [], active: null }),
 };

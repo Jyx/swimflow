@@ -1,0 +1,516 @@
+//! Rendering: the sunburst layout -> SVG.
+//!
+//! The drawing uses the shared core primitives (`crate::core::svg`) and the
+//! palette of the activity/tree diagrams: the center is the lane-header
+//! yellow, the rings cycle through the soft lane colours. Outlines and text
+//! are black. Labels are drawn horizontally in the middle of their segment
+//! and shortened with `...` when they do not fit.
+
+use std::f64::consts::{PI, TAU};
+
+use crate::core::geom::PixelBox;
+use crate::core::svg::{self, TextAlign, TextStyle};
+use crate::render::RenderOptions;
+use crate::text::TextMeasurer;
+
+use super::ast::Attr;
+use super::layout::{Layout, NodeLayout};
+use super::model::Diagram;
+
+/// Fill of the root circle.
+const ROOT_FILL: &str = "#ffff99";
+/// Default fills of the ring segments; the list repeats.
+const RING_FILLS: &[&str] = &[
+    "#cfe8ff", "#d9f2d9", "#fde0d0", "#fff3bf", "#e8f3ff", "#f3e8ff",
+];
+/// Default outline.
+const NODE_LINE: &str = "#000000";
+/// Default text color.
+const TEXT_COLOR: &str = "#000000";
+/// The outline width of a segment.
+const NODE_STROKE_WIDTH: i32 = 1;
+
+/// Render a sunburst as an SVG document.
+pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
+    render_inner(diagram, options, None, false, false)
+}
+
+/// Render the diagram with `focus` as the center. Used for a standalone
+/// export of a drilled-down live preview.
+pub fn render_focused(diagram: &Diagram, options: &RenderOptions, focus: usize) -> String {
+    render_inner(diagram, options, Some(focus), true, false)
+}
+
+/// Render the full diagram for an HTML bundle, marking `focus` as the state
+/// the runtime should open in.
+pub fn render_bundle(diagram: &Diagram, options: &RenderOptions, focus: Option<usize>) -> String {
+    render_inner(diagram, options, focus, false, true)
+}
+
+fn render_inner(
+    diagram: &Diagram,
+    options: &RenderOptions,
+    focus: Option<usize>,
+    re_root: bool,
+    mark_focus: bool,
+) -> String {
+    let mut text = TextMeasurer::from_spec(&options.font);
+    let layout = if re_root {
+        super::layout::layout_focused(diagram, focus.unwrap_or(0))
+    } else {
+        super::layout::layout(diagram)
+    };
+
+    let mut out = String::new();
+    svg::open_document(
+        &mut out,
+        &svg::DocumentOptions {
+            width: layout.width,
+            height: layout.height,
+            font: &options.font,
+            embed_font: options.embed_font,
+            text_as_paths: options.text_as_paths,
+            nodoctype: options.nodoctype,
+            noviewbox: options.noviewbox,
+            transparent: options.transparent,
+        },
+    );
+
+    // The attribute is only there when a bundle should open at a
+    // drilled-down node.
+    let focus_attr = if mark_focus {
+        focus
+            .filter(|focus| *focus > 0)
+            .map(|focus| format!(" data-focus=\"n{focus}\""))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    out.push_str(&format!(
+        "<g class=\"swimflow-sunburst\" data-cx=\"{}\" data-cy=\"{}\" \
+         data-inner-radius=\"{}\" data-radius=\"{}\"{focus_attr}>\n",
+        layout.cx, layout.cy, layout.inner_radius, layout.radius,
+    ));
+    for (index, node) in layout.nodes.iter().enumerate() {
+        draw_node(&mut out, &layout, node, index, options);
+    }
+    for (index, node) in layout.nodes.iter().enumerate() {
+        draw_label(&mut out, &mut text, &layout, node, index, options);
+    }
+    out.push_str("</g>\n");
+
+    svg::close_document(&mut out);
+    out
+}
+
+fn node_id(index: usize) -> String {
+    format!("n{index}")
+}
+
+fn default_fill(index: usize) -> &'static str {
+    if index == 0 {
+        ROOT_FILL
+    } else {
+        RING_FILLS[(index - 1) % RING_FILLS.len()]
+    }
+}
+
+fn draw_node(
+    out: &mut String,
+    layout: &Layout,
+    node: &NodeLayout,
+    index: usize,
+    options: &RenderOptions,
+) {
+    let parent = node.parent.map(node_id).unwrap_or_default();
+    out.push_str(&format!(
+        "<g class=\"sunburst-node sunburst-depth-{}\" data-id=\"{}\" data-parent=\"{parent}\" \
+         data-depth=\"{}\" data-value=\"{}\" data-label=\"{}\" data-children=\"{}\" \
+         data-angle-start=\"{}\" data-angle-end=\"{}\" data-r0=\"{}\" data-r1=\"{}\">\n",
+        node.depth,
+        node_id(index),
+        node.depth,
+        svg::fmt(node.value as f32),
+        svg::escape_xml(&node.label),
+        u8::from(node.has_children),
+        svg::fmt(node.angle_start as f32),
+        svg::fmt(node.angle_end as f32),
+        node.r0,
+        node.r1,
+    ));
+
+    let href = link_of(node, options);
+    if let Some(href) = href {
+        out.push_str(&format!(
+            "<a href=\"{}\"{}>\n",
+            svg::escape_xml(href),
+            link_target(node)
+        ));
+    }
+
+    let fill = paint(node.attr("color"), default_fill(index));
+    let stroke = paint(node.attr("linecolor"), NODE_LINE);
+    let opacity = fill_opacity(node);
+    let mut extra = format!(
+        " stroke-width=\"{NODE_STROKE_WIDTH}\" fill-opacity=\"{}\"",
+        svg::fmt(opacity as f32)
+    );
+    extra.push_str(&svg::dash_style(node.attr("style")));
+
+    if node.depth == 0 {
+        svg::circle(out, layout.cx, layout.cy, node.r1, &fill, &stroke, &extra);
+    } else {
+        let full = node.span() >= TAU - 1e-6;
+        let d = arc_path(
+            layout.cx,
+            layout.cy,
+            node.r0,
+            node.r1,
+            node.angle_start,
+            node.angle_end,
+        );
+        out.push_str(&format!(
+            "<path d=\"{d}\" fill=\"{fill}\" stroke=\"{stroke}\"{extra}{}/>\n",
+            if full { " fill-rule=\"evenodd\"" } else { "" }
+        ));
+    }
+
+    if href.is_some() {
+        out.push_str("</a>\n");
+    }
+
+    out.push_str(&format!(
+        "<title>{}</title>\n</g>\n",
+        svg::escape_xml(&format!("{}: {}", node.label, svg::fmt(node.value as f32)))
+    ));
+}
+
+fn draw_label(
+    out: &mut String,
+    text: &mut TextMeasurer,
+    layout: &Layout,
+    node: &NodeLayout,
+    index: usize,
+    options: &RenderOptions,
+) {
+    let line_height = text.line_height();
+    let (box_, max_width) = if node.depth == 0 {
+        let max_width = (node.r1 as f32 * 1.6).max(1.0);
+        let half = max_width / 2.0;
+        (
+            PixelBox {
+                x1: (layout.cx as f32 - half) as i32,
+                y1: (layout.cy as f32 - line_height / 2.0) as i32,
+                x2: (layout.cx as f32 + half) as i32,
+                y2: (layout.cy as f32 + line_height / 2.0) as i32,
+            },
+            max_width,
+        )
+    } else {
+        if node.r1 - node.r0 < (line_height * 0.9) as i32 {
+            return;
+        }
+        let radius = (node.r0 + node.r1) as f32 / 2.0;
+        let angle = node.middle_angle();
+        let x = layout.cx as f32 + radius * angle.cos() as f32;
+        let y = layout.cy as f32 + radius * angle.sin() as f32;
+        let span = node.span();
+        let arc = (span * radius as f64) as f32;
+        let max_width = if span >= TAU - 1e-6 {
+            arc
+        } else {
+            let chord = (2.0 * radius as f64 * (span / 2.0).sin()) as f32;
+            arc.min(chord).abs()
+        } * 0.9;
+        if max_width < 6.0 {
+            return;
+        }
+        (
+            PixelBox {
+                x1: (x - max_width / 2.0) as i32,
+                y1: (y - line_height / 2.0) as i32,
+                x2: (x + max_width / 2.0) as i32,
+                y2: (y + line_height / 2.0) as i32,
+            },
+            max_width,
+        )
+    };
+    if box_.width() < 4 || box_.height() < 4 {
+        return;
+    }
+
+    let Some(label) = fit(text, &node.label, max_width) else {
+        return;
+    };
+    let color = paint(node.attr("textcolor"), TEXT_COLOR);
+    let href = link_of(node, options);
+    let style = TextStyle {
+        color: &color,
+        text_as_paths: options.text_as_paths,
+        align: TextAlign::Center,
+        underline: href.is_some(),
+        bold: is_bold(&node.attrs, "bold"),
+    };
+    out.push_str(&format!(
+        "<g class=\"sunburst-label sunburst-depth-{}-label\" data-for=\"{}\">\n",
+        node.depth,
+        node_id(index)
+    ));
+    if let Some(href) = href {
+        out.push_str(&format!(
+            "<a href=\"{}\"{}>\n",
+            svg::escape_xml(href),
+            link_target(node)
+        ));
+    }
+    svg::draw_text(out, text, &box_, &label, &style);
+    if href.is_some() {
+        out.push_str("</a>\n");
+    }
+    out.push_str("</g>\n");
+}
+
+/// The path of one annular sector. Angles are radians, clockwise from the top.
+fn arc_path(cx: i32, cy: i32, r0: i32, r1: i32, start: f64, end: f64) -> String {
+    let full = end - start >= TAU - 1e-6;
+    let (x0, y0) = point(cx, cy, r1, start);
+    let (x1, y1) = point(cx, cy, r1, end);
+    let (ix1, iy1) = point(cx, cy, r0, end);
+    let (ix0, iy0) = point(cx, cy, r0, start);
+    if full {
+        let (xm, ym) = point(cx, cy, r1, start + PI);
+        let (ixm, iym) = point(cx, cy, r0, start + PI);
+        return format!(
+            "M{},{} A{},{} 0 1 1 {},{} A{},{} 0 1 1 {},{} Z \
+             M{},{} A{},{} 0 1 0 {},{} A{},{} 0 1 0 {},{} Z",
+            svg::fmt(x0),
+            svg::fmt(y0),
+            r1,
+            r1,
+            svg::fmt(xm),
+            svg::fmt(ym),
+            r1,
+            r1,
+            svg::fmt(x0),
+            svg::fmt(y0),
+            svg::fmt(ix0),
+            svg::fmt(iy0),
+            r0,
+            r0,
+            svg::fmt(ixm),
+            svg::fmt(iym),
+            r0,
+            r0,
+            svg::fmt(ix0),
+            svg::fmt(iy0),
+        );
+    }
+    let large = if end - start > PI { 1 } else { 0 };
+    format!(
+        "M{},{} A{},{} 0 {large} 1 {},{} L{},{} A{},{} 0 {large} 0 {},{} Z",
+        svg::fmt(x0),
+        svg::fmt(y0),
+        r1,
+        r1,
+        svg::fmt(x1),
+        svg::fmt(y1),
+        svg::fmt(ix1),
+        svg::fmt(iy1),
+        r0,
+        r0,
+        svg::fmt(ix0),
+        svg::fmt(iy0),
+    )
+}
+
+fn point(cx: i32, cy: i32, radius: i32, angle: f64) -> (f32, f32) {
+    (
+        cx as f32 + radius as f32 * angle.cos() as f32,
+        cy as f32 + radius as f32 * angle.sin() as f32,
+    )
+}
+
+/// Truncate `value` with three ASCII dots so it fits `max_width`.
+fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
+    if max_width < 1.0 || value.is_empty() {
+        return None;
+    }
+    if text.measure(value, None).width <= max_width {
+        return Some(value.to_string());
+    }
+    let dots = "...";
+    if text.measure(dots, None).width > max_width {
+        return None;
+    }
+    let chars: Vec<char> = value.chars().collect();
+    let mut low = 0usize;
+    let mut high = chars.len();
+    while low < high {
+        let middle = (low + high).div_ceil(2);
+        let mut candidate: String = chars[..middle].iter().collect();
+        candidate.push_str(dots);
+        if text.measure(&candidate, None).width <= max_width {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    let mut fitted: String = chars[..low].iter().collect();
+    fitted.truncate(fitted.trim_end().len());
+    fitted.push_str(dots);
+    Some(fitted)
+}
+
+/// A color attribute, with `none`/`transparent` meaning no paint.
+fn paint(value: Option<&str>, default: &str) -> String {
+    match value {
+        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
+            "none".to_string()
+        }
+        Some(v) if !v.is_empty() => v.to_string(),
+        _ => default.to_string(),
+    }
+}
+
+fn fill_opacity(node: &NodeLayout) -> f64 {
+    node.attr("fillopacity")
+        .or_else(|| node.attr("opacity"))
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+        .map(|value| value.clamp(0.0, 1.0))
+        .unwrap_or(1.0)
+}
+
+fn is_bold(attrs: &[Attr], key: &str) -> bool {
+    attrs
+        .iter()
+        .rev()
+        .find(|attr| attr.key == key)
+        .is_some_and(|attr| crate::core::flag(attr.value.as_deref()))
+}
+
+fn link_of<'a>(node: &'a NodeLayout, options: &RenderOptions) -> Option<&'a str> {
+    node.attr("href")
+        .filter(|href| !href.is_empty() && !options.no_external)
+}
+
+fn link_target(node: &NodeLayout) -> String {
+    match node.attr("target") {
+        Some(target) if !target.is_empty() => {
+            let rel = if target.eq_ignore_ascii_case("_self") {
+                ""
+            } else {
+                " rel=\"noopener noreferrer\""
+            };
+            format!(" target=\"{}\"{rel}", svg::escape_xml(target))
+        }
+        _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::model;
+    use super::super::parser::parse;
+    use super::*;
+
+    fn svg_of(source: &str) -> String {
+        let ast = parse(source).unwrap();
+        let document = model::build(&ast).unwrap();
+        render(&document.diagrams[0], &RenderOptions::default())
+    }
+
+    #[test]
+    fn the_root_is_yellow_and_the_rings_cycle_the_palette() {
+        let svg = svg_of("sunburst { root \"All\"; A: 1; B: 1; C: 1; }");
+        assert!(svg.contains(ROOT_FILL), "{svg}");
+        for fill in &RING_FILLS[..3] {
+            assert!(svg.contains(fill), "{fill} missing from {svg}");
+        }
+        assert!(svg.contains("swimflow-sunburst"), "{svg}");
+    }
+
+    #[test]
+    fn every_node_has_a_label_and_a_title() {
+        let svg =
+            svg_of("sunburst { root \"All\"; Housing: 2 { Rent: 1; Utilities: 1; } Food: 1; }");
+        for label in ["All", "Housing", "Rent", "Utilities", "Food"] {
+            assert!(svg.contains(&format!(">{label}</text>")), "{label}: {svg}");
+        }
+        assert!(svg.contains("<title>Housing: 2</title>"), "{svg}");
+    }
+
+    #[test]
+    fn colors_labels_links_and_targets_are_applied() {
+        let svg = svg_of(
+            "sunburst { A: 1 [label = Alpha, color = \"#cfe8ff\", textcolor = red, \
+             linecolor = blue, fillopacity = 0.3, href = \"https://example.com\", \
+             target = _blank, bold]; }",
+        );
+        assert!(svg.contains("fill=\"#cfe8ff\""), "{svg}");
+        assert!(svg.contains("fill=\"red\""), "{svg}");
+        assert!(svg.contains("stroke=\"blue\""), "{svg}");
+        assert!(svg.contains("fill-opacity=\"0.3\""), "{svg}");
+        assert!(svg.contains(">Alpha</text>"), "{svg}");
+        assert!(
+            svg.contains(
+                "<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">"
+            ),
+            "{svg}"
+        );
+        assert!(svg.contains("stroke-width=\"0.6\""), "{svg}");
+    }
+
+    #[test]
+    fn no_external_drops_the_link() {
+        let ast = parse("sunburst { A: 1 [href = \"https://example.com\"]; }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let options = RenderOptions {
+            no_external: true,
+            ..RenderOptions::default()
+        };
+        assert!(!render(&document.diagrams[0], &options).contains("<a "));
+    }
+
+    #[test]
+    fn a_long_label_is_truncated_with_three_dots() {
+        let mut text = TextMeasurer::default_size();
+        assert_eq!(
+            fit(&mut text, "abcdefghij", 1_000.0).as_deref(),
+            Some("abcdefghij")
+        );
+        let short = fit(&mut text, "a very long label", 35.0).unwrap();
+        assert!(short.ends_with("..."), "{short:?}");
+        assert!(!short.contains('…'), "{short:?}");
+    }
+
+    #[test]
+    fn every_label_group_points_at_its_node() {
+        let svg = svg_of("sunburst { A: 1 { A1: 1; } B: 1; }");
+        for (id, depth) in [("n0", 0), ("n1", 1), ("n2", 2), ("n3", 1)] {
+            assert!(
+                svg.contains(&format!(
+                    "class=\"sunburst-label sunburst-depth-{depth}-label\" data-for=\"{id}\""
+                )),
+                "{id}: {svg}"
+            );
+        }
+    }
+
+    #[test]
+    fn nodes_carry_the_hierarchy_and_geometry() {
+        let svg = svg_of("sunburst { A: 1 { A1: 1; } B: 1; }");
+        assert!(svg.contains("data-id=\"n0\""), "{svg}");
+        assert!(svg.contains("data-id=\"n1\""), "{svg}");
+        assert!(svg.contains("data-parent=\"n0\""), "{svg}");
+        assert!(svg.contains("data-parent=\"n1\""), "{svg}");
+        assert!(svg.contains("data-depth=\"2\""), "{svg}");
+        assert!(svg.contains("data-r1=\""), "{svg}");
+    }
+
+    #[test]
+    fn a_single_child_fills_the_whole_ring() {
+        let svg = svg_of("sunburst { A: 1; }");
+        assert!(svg.contains("fill-rule=\"evenodd\""), "{svg}");
+    }
+}
