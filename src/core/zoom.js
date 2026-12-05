@@ -1,7 +1,8 @@
 // Zoom for the diagram of an interactive page: the buttons of the bar, the
-// keys + - 0 1 and Ctrl/Cmd + mouse wheel (a trackpad pinch arrives as one).
-// A diagram opens fitted to the window. The size comes from the `viewBox` of
-// the SVG, so a tree that is laid out again after a fold is scaled again too.
+// keys + - 0 1, the mouse wheel over the diagram and Ctrl/Cmd + mouse wheel
+// anywhere (a trackpad pinch arrives as one). A diagram opens fitted to the
+// window. The size comes from the `viewBox` of the SVG, so a tree that is laid
+// out again after a fold is scaled again too.
 // The zoom is a view setting of the page: nothing here reaches an export.
 (function () {
   'use strict';
@@ -129,9 +130,15 @@
   });
 
   document.addEventListener('wheel', function (event) {
-    if (!event.ctrlKey && !event.metaKey) return;
     var section = activeSection();
     if (!section) return;
+    // Without a modifier the wheel zooms only over the diagram; elsewhere it
+    // keeps scrolling the page. Ctrl/Cmd works wherever the pointer is.
+    if (!event.ctrlKey && !event.metaKey) {
+      var target = event.target;
+      var diagram = target && target.closest ? target.closest('.swimflow-diagram') : null;
+      if (diagram !== section) return;
+    }
     event.preventDefault();
     var delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
     delta = Math.max(-60, Math.min(60, delta));

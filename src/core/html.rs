@@ -235,7 +235,8 @@ html:not(.js) .swimflow:not(:has(.swimflow-diagram:target)) .swimflow-diagram[da
 .swimflow-diagram a { cursor: pointer; }
 "#;
 
-/// Zoom: the bar buttons, the keys and Ctrl/Cmd + wheel (`zoom.js`).
+/// Zoom: the bar buttons, the keys, the wheel over a diagram and Ctrl/Cmd +
+/// wheel (`zoom.js`).
 const ZOOM_JS: &str = include_str!("zoom.js");
 
 const JS: &str = r#"(function () {

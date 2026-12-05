@@ -1,8 +1,8 @@
 'use strict';
 // Harness for the zoom of an interactive page (src/core/zoom.js): the buttons,
-// the keys, Ctrl/Cmd + wheel, the fit to the window and the size that follows a
-// changed viewBox. The script is taken from a real bundle and run against a
-// small mock DOM.
+// the keys, the wheel over the diagram, Ctrl/Cmd + wheel, the fit to the window
+// and the size that follows a changed viewBox. The script is taken from a real
+// bundle and run against a small mock DOM.
 //
 // Usage: node tests/zoom_runtime.js <bundle.html>
 
@@ -86,7 +86,8 @@ function click(action) {
 }
 function wheel(deltaY, extra) {
   let prevented = false;
-  listeners.wheel(Object.assign({ deltaY, deltaMode: 0, clientX: 110, clientY: 70, preventDefault() { prevented = true; } }, extra));
+  const target = { closest: (selector) => (selector === '.swimflow-diagram' ? active : null) };
+  listeners.wheel(Object.assign({ deltaY, deltaMode: 0, clientX: 110, clientY: 70, target, preventDefault() { prevented = true; } }, extra));
   return prevented;
 }
 
@@ -132,10 +133,12 @@ assert(!press('+', { target: { tagName: 'TEXTAREA' } }));
 assert(!press('x'));
 assert.strictEqual(label.textContent, '50%');
 
-// Ctrl/Cmd + wheel zooms around the pointer; a plain wheel is left to scroll.
-assert(!wheel(-40), 'a plain wheel scrolls');
+// The wheel zooms around the pointer over the diagram, with or without a
+// modifier; a plain wheel elsewhere is left to scroll the page.
+assert(!wheel(-40, { target: { closest: () => null } }), 'a plain wheel off the diagram scrolls');
+assert(!wheel(-40, { target: { closest: () => small } }), 'a plain wheel over another diagram scrolls');
 assert.strictEqual(label.textContent, '50%');
-assert(wheel(-40, { ctrlKey: true }));
+assert(wheel(-40), 'a plain wheel over the diagram zooms in');
 assert(parseInt(label.textContent, 10) > 50, 'wheel up zooms in');
 assert(scrolled.length > 0, 'the pointer position is kept');
 const zoomedIn = parseInt(label.textContent, 10);
@@ -163,4 +166,4 @@ wide.svg.setAttribute('viewBox', '0 0 1000 800');
 mutate();
 assert.deepStrictEqual(size(wide), ['1000px', '800px']);
 
-console.log('ok: zoom buttons, keys, Ctrl/Cmd+wheel, fit and viewBox changes');
+console.log('ok: zoom buttons, keys, wheel over the diagram, Ctrl/Cmd+wheel, fit and viewBox changes');
