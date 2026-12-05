@@ -1,6 +1,10 @@
 // website-funnel.skey -- where visitors leave a shop.
+// align = justify moves "Left cart" next to "Purchase" in the last column.
 sankey "Website funnel" {
-  "Visits" -> "Product page": 1000;
+  align = justify;
+  class fixed [color = "#fde0d0"];
+
+  "Visits" -> "Product page": 1000 [class = fixed];
   "Visits" -> "Search": 600;
 
   "Search" -> "Product page": 320;

@@ -575,11 +575,20 @@ Flow attributes are
 .B href
 and
 .BR target .
+Each link is drawn translucently in the source node's colour, with a hairline
+outline in the same colour so ribbons that touch or cross stay readable.
 The diagram attributes
 .B width
 and
 .B height
-set the canvas (default 900 by 520 pixels). Labels that do not fit are
+set the canvas (default 900 by 520 pixels), and
+.B align
+picks the column alignment:
+.B left
+(the default) places nodes by the longest path, and
+.B justify
+moves every node without outgoing flows to the rightmost layer, so all
+sinks share one final column. Labels that do not fit are
 truncated with three dots. A sankey diagram is static: it has no runtime, no
 toolbar and no folding, but the core zoom works on it like on every other
 diagram type.
@@ -778,6 +787,7 @@ Render a sankey diagram:
 .PP
 .nf
     swimflow examples/sankey/energy-flow.skey -o energy-flow.svg
+    swimflow examples/sankey/budget.skey -o budget.svg
     swimflow examples/sankey/website-funnel.skey --bundle funnel.html
 .fi
 .PP

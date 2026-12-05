@@ -1,0 +1,28 @@
+// budget.skey -- a monthly budget where every flow picks its own colour.
+// A link inherits the source node's colour unless it sets [color = ...];
+// on the shared "Budget" bar that inheritance would paint every outgoing
+// link the same, so each one names its own colour instead.
+sankey "Household budget" {
+  class income [color = "#d9f2d9"];
+  class fixed [color = "#fde0d0"];
+  class flexible [color = "#fff3bf"];
+  class save [color = "#cfe8ff"];
+
+  Salary [class = income];
+  Freelance [class = income];
+
+  Rent [class = fixed];
+  Utilities [class = fixed];
+  Groceries [class = flexible];
+  Leisure [class = flexible];
+  Savings [class = save];
+
+  Salary -> Budget: 2400;
+  Freelance -> Budget: 600;
+
+  Budget -> Rent: 1100 [class = fixed];
+  Budget -> Utilities: 300 [class = fixed];
+  Budget -> Groceries: 650 [class = flexible];
+  Budget -> Leisure: 450 [class = flexible];
+  Budget -> Savings: 500 [class = save];
+}

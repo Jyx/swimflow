@@ -151,6 +151,10 @@ The activity diagrams, in ``activity/``:
    * - ``sankey/website-funnel.skey``
      - where visitors leave a shop
      - a four-step funnel, a labelled loss flow
+   * - ``sankey/budget.skey``
+     - a monthly budget through one shared pool
+     - per-flow ``[color = ...]``, ``class`` colors, flow colors that
+       override the source colour
    * - ``sunburst/budget.sbrst``
      - a monthly budget as rings
      - nested rings, values, reusable ``class`` colors
@@ -396,6 +400,7 @@ and output formats as the other types:
 .. code-block:: console
 
    swimflow examples/sankey/energy-flow.skey            # writes examples/sankey/energy-flow.svg
+   swimflow examples/sankey/budget.skey                 # writes examples/sankey/budget.svg
    swimflow examples/sankey/website-funnel.skey --bundle funnel.html --embed-font
 
 .. include:: sankey/energy-flow.skey
@@ -405,8 +410,10 @@ A flow is ``source -> target: value``; the value is optional and counts 1 when
 it is left out. A node may be declared on its own to give it attributes, or it
 can appear only in flows and is created implicitly. Nodes are placed in layers
 by the longest path through the flows; within a layer the order keeps most
-links from crossing. A node's height follows the larger of its incoming and
-outgoing totals, and every link in one diagram shares one thickness scale. The
+links from crossing. ``align = justify;`` moves every node without outgoing
+flows to the rightmost layer, so all sinks share one final column. A node's
+height follows the larger of its incoming and outgoing totals, and every link
+in one diagram shares one thickness scale. The
 graph must be acyclic: a cycle, including a flow to the same node, is reported
 as an error.
 

@@ -62,6 +62,63 @@ fn sources_sit_left_of_targets_and_values_set_the_thickness() {
 }
 
 #[test]
+fn justify_moves_sinks_into_the_last_column() {
+    let layout = layout_of("sankey { align = justify; A -> B: 2; A -> C: 1; C -> D: 1; }");
+    let b = layout.nodes.iter().find(|node| node.label == "B").unwrap();
+    let d = layout.nodes.iter().find(|node| node.label == "D").unwrap();
+    assert_eq!(b.layer, d.layer);
+    assert_eq!(b.layer, layout.layer_x.len() - 1);
+    assert!((b.x - d.x).abs() < 0.01);
+}
+
+#[test]
+fn justify_renders_and_keeps_the_svg_deterministic() {
+    let source = "sankey { align = justify; A -> B: 2; A -> C: 1; C -> D: 1; }";
+    assert_eq!(svg(source), svg(source));
+    usvg::Tree::from_str(&svg(source), &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
+fn an_unknown_align_is_reported() {
+    let options = RenderOptions::default();
+    let load = LoadOptions::default();
+    let overlay = Overlay::new();
+    let context = RenderContext::new(
+        "sankey { align = middle; A -> B: 1; }",
+        &options,
+        &load,
+        &overlay,
+    );
+    let err = SankeyPlugin.render(&context).unwrap_err();
+    assert!(err.to_string().contains("align"), "{err}");
+}
+
+#[test]
+fn a_flow_label_dodges_a_node_label() {
+    // With justify, the B -> D link spans two columns and its middle sits in
+    // E's column, right where E's label is drawn.
+    let source = "sankey { align = justify; A -> B: 2; A -> C: 1; C -> B: 1; \
+                  B -> D: 1 [label = \"gone\"]; B -> E: 1; E -> F: 1; }";
+    let svg = svg(source);
+    let gone = text_position(&svg, ">gone</text>").expect("flow label drawn");
+    let node = text_position(&svg, ">E</text>").expect("node label drawn");
+    assert!(
+        (gone.1 - node.1).abs() >= 11.0 || (gone.0 - node.0).abs() >= 60.0,
+        "flow label at {gone:?} covers the node label at {node:?}"
+    );
+}
+
+/// The x/y of a `<text x=… y=…>needle</text>` element.
+fn text_position(svg: &str, needle: &str) -> Option<(f32, f32)> {
+    let start = svg.find(needle)?;
+    let prefix = &svg[..start];
+    let tag = &prefix[prefix.rfind("<text ")?..];
+    let x = tag.split("x=\"").nth(1)?.split('"').next()?.parse().ok()?;
+    let y = tag.split("y=\"").nth(1)?.split('"').next()?.parse().ok()?;
+    Some((x, y))
+}
+
+#[test]
 fn a_cycle_is_reported() {
     let options = RenderOptions::default();
     let load = LoadOptions::default();

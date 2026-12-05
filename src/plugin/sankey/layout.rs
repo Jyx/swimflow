@@ -28,6 +28,29 @@ pub const BOTTOM: i32 = 32;
 const MIN_LABEL_SPACE: f32 = 36.0;
 const MAX_LABEL_SPACE: f32 = 110.0;
 
+/// How the node columns line up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Align {
+    /// The longest path from a source decides the column (the default).
+    Left,
+    /// Like [`Align::Left`], but every node without outgoing flows moves to
+    /// the rightmost column, so all sinks share one final column.
+    Justify,
+}
+
+impl Align {
+    fn of(diagram: &Diagram) -> Result<Self, String> {
+        match diagram.attr("align") {
+            None => Ok(Self::Left),
+            Some(value) if value.eq_ignore_ascii_case("left") => Ok(Self::Left),
+            Some(value) if value.eq_ignore_ascii_case("justify") => Ok(Self::Justify),
+            Some(value) => Err(format!(
+                "unknown align value {value:?}; use \"left\" or \"justify\""
+            )),
+        }
+    }
+}
+
 /// The complete geometry of a sankey diagram.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
@@ -180,6 +203,22 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
     for (index, &is_active) in active.iter().enumerate() {
         if is_active {
             layers[layer_of[index]].push(index);
+        }
+    }
+
+    // Justified alignment: a node without outgoing flows moves to the
+    // rightmost layer, so the sinks share one final column. No layer is
+    // emptied by this: a node in layer i + 1 always has a predecessor in
+    // layer i, and that predecessor has an outgoing flow.
+    if Align::of(diagram)? == Align::Justify {
+        let last = layer_count - 1;
+        let sinks: Vec<usize> = (0..diagram.nodes.len())
+            .filter(|&node| active[node] && outgoing[node].is_empty() && layer_of[node] != last)
+            .collect();
+        for node in sinks {
+            layers[layer_of[node]].retain(|&kept| kept != node);
+            layers[last].push(node);
+            layer_of[node] = last;
         }
     }
 
@@ -474,5 +513,71 @@ mod tests {
     fn the_layout_is_deterministic() {
         let source = "sankey { A -> C: 1; B -> C: 2; C -> D: 3; B -> D: 1; }";
         assert_eq!(laid_out(source), laid_out(source));
+    }
+
+    #[test]
+    fn justify_moves_sinks_to_the_rightmost_layer() {
+        let layout = laid_out("sankey { align = justify; A -> B: 1; A -> C: 1; C -> D: 1; }");
+        let layer = |label: &str| {
+            layout
+                .nodes
+                .iter()
+                .find(|node| node.label == label)
+                .map(|node| node.layer)
+                .unwrap()
+        };
+        // Without justify B would stay in layer 1, next to C.
+        assert_eq!((layer("A"), layer("C")), (0, 1));
+        assert_eq!(layer("B"), layer("D"), "B and D share the last column");
+        let last = layout.layer_x.len() - 1;
+        let x = |label: &str| {
+            layout
+                .nodes
+                .iter()
+                .find(|node| node.label == label)
+                .map(|node| node.x)
+                .unwrap()
+        };
+        assert_eq!(layer("B"), last);
+        let xb = x("B");
+        let xd = x("D");
+        assert!((xb - xd).abs() < 0.01, "{xb} {xd}");
+    }
+
+    #[test]
+    fn left_keeps_the_longest_path_layers() {
+        let layout = laid_out("sankey { align = left; A -> B: 1; A -> C: 1; C -> D: 1; }");
+        let layer = |label: &str| {
+            layout
+                .nodes
+                .iter()
+                .find(|node| node.label == label)
+                .map(|node| node.layer)
+                .unwrap()
+        };
+        assert_eq!(
+            (layer("A"), layer("B"), layer("C"), layer("D")),
+            (0, 1, 1, 2)
+        );
+    }
+
+    #[test]
+    fn an_unknown_align_is_an_error() {
+        let ast = parse("sankey { align = middle; A -> B: 1; }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let err = layout(&document.diagrams[0]).unwrap_err();
+        assert!(err.contains("align"), "{err}");
+    }
+
+    #[test]
+    fn justify_keeps_links_inside_their_nodes() {
+        let layout =
+            laid_out("sankey { align = justify; A -> B: 2; B -> C: 1; A -> C: 1; C -> D: 2; }");
+        for flow in &layout.flows {
+            let source = &layout.nodes[flow.source];
+            let target = &layout.nodes[flow.target];
+            assert!(flow.y1 >= source.y - 0.01 && flow.y1 <= source.y + source.height + 0.01);
+            assert!(flow.y2 >= target.y - 0.01 && flow.y2 <= target.y + target.height + 0.01);
+        }
     }
 }

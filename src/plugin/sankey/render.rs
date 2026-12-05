@@ -50,7 +50,8 @@ pub fn render(diagram: &Diagram, options: &RenderOptions) -> Result<String, Stri
     out.push_str("<g class=\"swimflow-sankey\">\n");
     draw_flows(&mut out, &layout, options);
     draw_nodes(&mut out, &layout, options);
-    draw_flow_labels(&mut out, &mut text, &layout, options);
+    let obstacles = label_obstacles(&text, &layout);
+    draw_flow_labels(&mut out, &mut text, &layout, &obstacles, options);
     draw_node_labels(&mut out, &mut text, &layout, options);
     out.push_str("</g>\n");
 
@@ -75,6 +76,12 @@ fn draw_flows(out: &mut String, layout: &Layout, options: &RenderOptions) {
             node_fill(flow.source),
         );
         let opacity = fill_opacity(flow);
+        // A hairline outline in the ribbon's own colour. Translucent ribbons
+        // that cross or sit next to each other otherwise melt into one band:
+        // the 45% fills of two links from the same node are the same colour,
+        // and where they cross they darken into a wedge that reads as a flow
+        // of its own. The outline keeps every ribbon's true extent visible.
+        let outline = (opacity * 2.0).min(1.0);
         out.push_str(&format!(
             "<g class=\"sankey-flow\" data-id=\"f{index}\" data-source=\"{}\" \
              data-target=\"{}\" data-value=\"{}\" data-label=\"{}\">\n",
@@ -93,9 +100,11 @@ fn draw_flows(out: &mut String, layout: &Layout, options: &RenderOptions) {
             ));
         }
         out.push_str(&format!(
-            "<path d=\"{}\" fill=\"{fill}\" fill-opacity=\"{}\" stroke=\"none\"/>\n",
+            "<path d=\"{}\" fill=\"{fill}\" fill-opacity=\"{}\" stroke=\"{fill}\" \
+             stroke-opacity=\"{}\" stroke-width=\"1\"/>\n",
             flow_path(flow),
             svg::fmt(opacity as f32),
+            svg::fmt(outline as f32),
         ));
         if href.is_some() {
             out.push_str("</a>\n");
@@ -119,16 +128,25 @@ fn draw_flows(out: &mut String, layout: &Layout, options: &RenderOptions) {
 
 fn flow_path(flow: &FlowLayout) -> String {
     let control = flow.x1 + (flow.x2 - flow.x1) / 2.0;
+    let half = flow.thickness / 2.0;
     format!(
-        "M{},{} C{},{} {},{} {},{}",
+        "M{},{} C{},{} {},{} {},{} L{},{} C{},{} {},{} {},{} Z",
         svg::fmt(flow.x1),
-        svg::fmt(flow.y1),
+        svg::fmt(flow.y1 - half),
         svg::fmt(control),
-        svg::fmt(flow.y1),
+        svg::fmt(flow.y1 - half),
         svg::fmt(control),
-        svg::fmt(flow.y2),
+        svg::fmt(flow.y2 - half),
         svg::fmt(flow.x2),
-        svg::fmt(flow.y2),
+        svg::fmt(flow.y2 - half),
+        svg::fmt(flow.x2),
+        svg::fmt(flow.y2 + half),
+        svg::fmt(control),
+        svg::fmt(flow.y2 + half),
+        svg::fmt(control),
+        svg::fmt(flow.y1 + half),
+        svg::fmt(flow.x1),
+        svg::fmt(flow.y1 + half),
     )
 }
 
@@ -189,6 +207,7 @@ fn draw_flow_labels(
     out: &mut String,
     text: &mut TextMeasurer,
     layout: &Layout,
+    obstacles: &[PixelBox],
     options: &RenderOptions,
 ) {
     for flow in &layout.flows {
@@ -202,12 +221,21 @@ fn draw_flow_labels(
         let line_height = text.line_height();
         let center_x = (flow.x1 + flow.x2) / 2.0;
         let center_y = (flow.y1 + flow.y2) / 2.0;
-        let box_ = PixelBox {
-            x1: (center_x - max_width / 2.0) as i32,
-            y1: (center_y - line_height / 2.0) as i32,
-            x2: (center_x + max_width / 2.0) as i32,
-            y2: (center_y + line_height / 2.0) as i32,
-        };
+        // The label sits on the middle of the link. When that spot collides
+        // with a node bar or a node label (a link that spans several layers,
+        // as justify alignment makes them, can pass a column), the label
+        // moves up or down a line at a time until it is clear. The first
+        // free offset wins, so diagrams without a collision keep their old
+        // position.
+        let offset = [0.0f32, -1.0, 1.0, -2.0, 2.0]
+            .iter()
+            .map(|steps| steps * (line_height + 2.0))
+            .find(|offset| {
+                let box_ = label_box(center_x, center_y + offset, max_width, line_height);
+                inside(layout, &box_) && obstacles.iter().all(|other| !overlap(other, &box_))
+            })
+            .unwrap_or(0.0);
+        let box_ = label_box(center_x, center_y + offset, max_width, line_height);
         let color = paint(flow.attr("textcolor"), TEXT_COLOR);
         let style = TextStyle {
             color: &color,
@@ -222,62 +250,113 @@ fn draw_flow_labels(
     }
 }
 
+/// The box a flow label is drawn in, centered on a point.
+fn label_box(center_x: f32, center_y: f32, width: f32, line_height: f32) -> PixelBox {
+    PixelBox {
+        x1: (center_x - width / 2.0) as i32,
+        y1: (center_y - line_height / 2.0) as i32,
+        x2: (center_x + width / 2.0) as i32,
+        y2: (center_y + line_height / 2.0) as i32,
+    }
+}
+
+/// Whether two boxes cover any pixel together.
+fn overlap(a: &PixelBox, b: &PixelBox) -> bool {
+    a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2
+}
+
+/// Whether a box lies fully inside the canvas.
+fn inside(layout: &Layout, box_: &PixelBox) -> bool {
+    box_.x1 >= 0 && box_.y1 >= 0 && box_.x2 <= layout.width && box_.y2 <= layout.height
+}
+
+/// The boxes a flow label must keep clear of: every node bar and every node
+/// label box.
+fn label_obstacles(text: &TextMeasurer, layout: &Layout) -> Vec<PixelBox> {
+    let mut obstacles = Vec::new();
+    for node in &layout.nodes {
+        obstacles.push(PixelBox {
+            x1: node.x as i32,
+            y1: node.y as i32,
+            x2: (node.x + node.width) as i32,
+            y2: (node.y + node.height) as i32,
+        });
+        if let Some((box_, _)) = node_label_box(text, layout, node) {
+            obstacles.push(box_);
+        }
+    }
+    obstacles
+}
+
+/// The box a node's label is drawn in, and the alignment that goes with it.
+/// `None` when the box is too small to draw in.
+fn node_label_box(
+    text: &TextMeasurer,
+    layout: &Layout,
+    node: &NodeLayout,
+) -> Option<(PixelBox, TextAlign)> {
+    let line_height = text.line_height();
+    let last_layer = layout.layer_x.len().saturating_sub(1);
+    let (box_, align) = if node.layer == 0 {
+        let x2 = node.x - 6.0;
+        let x1 = (node.x - layout.label_space + 4.0).max(2.0);
+        (
+            PixelBox {
+                x1: x1 as i32,
+                y1: (node.y + node.height / 2.0 - line_height / 2.0) as i32,
+                x2: x2 as i32,
+                y2: (node.y + node.height / 2.0 + line_height / 2.0) as i32,
+            },
+            TextAlign::Right,
+        )
+    } else if node.layer == last_layer {
+        let x1 = node.x + node.width + 6.0;
+        let x2 = (node.x + node.width + layout.label_space - 4.0).min(layout.width as f32 - 2.0);
+        (
+            PixelBox {
+                x1: x1 as i32,
+                y1: (node.y + node.height / 2.0 - line_height / 2.0) as i32,
+                x2: x2 as i32,
+                y2: (node.y + node.height / 2.0 + line_height / 2.0) as i32,
+            },
+            TextAlign::Left,
+        )
+    } else {
+        let width = (layout.layer_step - 6.0).max(1.0);
+        let x1 = node.x + node.width / 2.0 - width / 2.0;
+        let above = node.y - line_height - 3.0 >= 2.0;
+        let y = if above {
+            node.y - line_height - 3.0
+        } else {
+            node.y + node.height + 3.0
+        };
+        (
+            PixelBox {
+                x1: x1 as i32,
+                y1: y as i32,
+                x2: (x1 + width) as i32,
+                y2: (y + line_height) as i32,
+            },
+            TextAlign::Center,
+        )
+    };
+    if box_.width() < 4 || box_.height() < 4 {
+        None
+    } else {
+        Some((box_, align))
+    }
+}
+
 fn draw_node_labels(
     out: &mut String,
     text: &mut TextMeasurer,
     layout: &Layout,
     options: &RenderOptions,
 ) {
-    let last_layer = layout.layer_x.len().saturating_sub(1);
     for (index, node) in layout.nodes.iter().enumerate() {
-        let line_height = text.line_height();
-        let (box_, align) = if node.layer == 0 {
-            let x2 = node.x - 6.0;
-            let x1 = (node.x - layout.label_space + 4.0).max(2.0);
-            (
-                PixelBox {
-                    x1: x1 as i32,
-                    y1: (node.y + node.height / 2.0 - line_height / 2.0) as i32,
-                    x2: x2 as i32,
-                    y2: (node.y + node.height / 2.0 + line_height / 2.0) as i32,
-                },
-                TextAlign::Right,
-            )
-        } else if node.layer == last_layer {
-            let x1 = node.x + node.width + 6.0;
-            let x2 =
-                (node.x + node.width + layout.label_space - 4.0).min(layout.width as f32 - 2.0);
-            (
-                PixelBox {
-                    x1: x1 as i32,
-                    y1: (node.y + node.height / 2.0 - line_height / 2.0) as i32,
-                    x2: x2 as i32,
-                    y2: (node.y + node.height / 2.0 + line_height / 2.0) as i32,
-                },
-                TextAlign::Left,
-            )
-        } else {
-            let width = (layout.layer_step - 6.0).max(1.0);
-            let x1 = node.x + node.width / 2.0 - width / 2.0;
-            let above = node.y - line_height - 3.0 >= 2.0;
-            let y = if above {
-                node.y - line_height - 3.0
-            } else {
-                node.y + node.height + 3.0
-            };
-            (
-                PixelBox {
-                    x1: x1 as i32,
-                    y1: y as i32,
-                    x2: (x1 + width) as i32,
-                    y2: (y + line_height) as i32,
-                },
-                TextAlign::Center,
-            )
-        };
-        if box_.width() < 4 || box_.height() < 4 {
+        let Some((box_, align)) = node_label_box(text, layout, node) else {
             continue;
-        }
+        };
 
         let Some(label) = fit(text, &node.label, box_.width() as f32) else {
             continue;
@@ -437,6 +516,26 @@ mod tests {
     }
 
     #[test]
+    fn a_flow_is_a_ribbon_with_its_full_thickness_at_both_ends() {
+        let flow = FlowLayout {
+            source: 0,
+            target: 1,
+            value: 2.0,
+            attrs: Vec::new(),
+            thickness: 20.0,
+            x1: 100.0,
+            y1: 50.0,
+            x2: 300.0,
+            y2: 70.0,
+            line: 0,
+        };
+        assert_eq!(
+            flow_path(&flow),
+            "M100,40 C200,40 200,60 300,60 L300,80 C200,80 200,60 100,60 Z"
+        );
+    }
+
+    #[test]
     fn colors_labels_links_and_targets_are_applied() {
         let svg = svg_of(
             "sankey { A [color = \"#cfe8ff\", textcolor = red, linecolor = blue, \
@@ -454,6 +553,22 @@ mod tests {
             ),
             "{svg}"
         );
+    }
+
+    #[test]
+    fn each_ribbon_has_a_hairline_outline_in_its_own_colour() {
+        let svg = svg_of("sankey { A -> B: 2; }");
+        // The default fill opacity is 0.45, so the outline is 0.9.
+        assert!(
+            svg.contains(
+                "fill=\"#ffff99\" fill-opacity=\"0.45\" stroke=\"#ffff99\" \
+             stroke-opacity=\"0.9\" stroke-width=\"1\""
+            ),
+            "{svg}"
+        );
+        // A custom fill opacity carries over, doubled and capped at 1.
+        let svg = svg_of("sankey { A -> B: 2 [fillopacity = 0.7]; }");
+        assert!(svg.contains("stroke-opacity=\"1\""), "{svg}");
     }
 
     #[test]

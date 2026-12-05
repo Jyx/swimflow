@@ -83,12 +83,16 @@ both computed:
   Every source starts in the leftmost layer. Within a layer, nodes are ordered
   by the average position of their neighbours, which keeps most links from
   crossing.
+* ``align = left;`` (the default, spelled out) keeps those longest-path
+  layers. ``align = justify;`` pushes every node without outgoing flows to
+  the rightmost layer, so all sinks share one final column.
 * A node that has no positive flow takes no room. A flow with value 0 is not
   drawn.
 
 The default canvas is **900 × 520** pixels. ``width = …;`` and
-``height = …;`` in the block change it. The drawing always fits the canvas;
-there is no scrolling or clipping.
+``height = …;`` in the block change it. ``align`` picks the column
+alignment (``left`` or ``justify``); anything else is an error. The drawing
+always fits the canvas; there is no scrolling or clipping.
 
 3. Attributes
 -------------
@@ -166,7 +170,9 @@ The palette matches the activity, tree and treemap diagrams:
        ``#f3e8ff``, repeating in source order
    * - links
      - the source node's fill at 45% opacity, unless ``color`` or
-       ``fillopacity`` says otherwise
+       ``fillopacity`` says otherwise, plus a hairline outline in the same
+       colour (twice the fill opacity, at most 1) so ribbons that touch or
+       cross stay readable
    * - outline
      - ``#000000``
    * - text
@@ -182,7 +188,8 @@ through the core:
 
     <g class="swimflow-sankey">
       <g class="sankey-flow" data-id="f0" data-source="n0" data-target="n1" …>
-        <path d="M… C…" fill="…" fill-opacity="0.45" stroke="none"/>
+        <path d="M… C…" fill="…" fill-opacity="0.45" stroke="…"
+              stroke-opacity="0.9" stroke-width="1"/>
         <title>Coal -&gt; Power: 30</title>
       </g>
       …
@@ -210,10 +217,15 @@ sankey diagram like on every other type.
 -----------
 
 ``examples/sankey/energy-flow.skey`` shows two carriers and three uses with
-reusable ``class`` colors. ``examples/sankey/website-funnel.skey`` is a
-four-step funnel with a labelled loss flow:
+reusable ``class`` colors. ``examples/sankey/budget.skey`` runs a monthly
+budget through one shared pool: a link inherits the source node's colour
+unless it sets ``[color = ...]``, so the pool's outgoing flows name their own
+colours to stay traceable. ``examples/sankey/website-funnel.skey`` is a
+four-step funnel with a labelled loss flow and ``align = justify;``, so the
+two ways to leave the funnel share the last column:
 
 .. code-block:: console
 
    swimflow examples/sankey/energy-flow.skey -o energy-flow.svg
+   swimflow examples/sankey/budget.skey -o budget.svg
    swimflow examples/sankey/website-funnel.skey --bundle funnel.html --embed-font
