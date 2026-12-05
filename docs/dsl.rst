@@ -7,7 +7,9 @@ DSL specification
    diagram types have their own languages, documented in
    `sequence-dsl.rst <sequence-dsl.rst>`_, `tree-dsl.rst <tree-dsl.rst>`_,
    `treemap-dsl.rst <treemap-dsl.rst>`_, `venn-dsl.rst <venn-dsl.rst>`_,
-   `euler-dsl.rst <euler-dsl.rst>`_ and `manifest-dsl.rst <manifest-dsl.rst>`_.
+   `euler-dsl.rst <euler-dsl.rst>`_, `sankey-dsl.rst <sankey-dsl.rst>`_,
+   `sunburst-dsl.rst <sunburst-dsl.rst>`_ and
+   `manifest-dsl.rst <manifest-dsl.rst>`_.
 
 Two layers:
 

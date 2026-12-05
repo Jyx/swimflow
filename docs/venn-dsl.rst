@@ -7,7 +7,9 @@ The venn diagram DSL
    `sequence-dsl.rst <sequence-dsl.rst>`_ (sequence),
    `tree-dsl.rst <tree-dsl.rst>`_ (tree),
    `treemap-dsl.rst <treemap-dsl.rst>`_ (treemap),
-   `euler-dsl.rst <euler-dsl.rst>`_ (euler) and
+   `euler-dsl.rst <euler-dsl.rst>`_ (euler),
+   `sankey-dsl.rst <sankey-dsl.rst>`_ (sankey),
+   `sunburst-dsl.rst <sunburst-dsl.rst>`_ (sunburst) and
    `manifest-dsl.rst <manifest-dsl.rst>`_ (manifest).
 
 A venn diagram draws **overlapping circles around an inner circle**. It is a

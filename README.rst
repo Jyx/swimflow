@@ -1,7 +1,7 @@
 swimflow
 ========
 
-Activity, sequence, tree, treemap, venn, euler and manifest diagrams from a small text DSL.
+Activity, sequence, tree, treemap, venn, euler, sankey, sunburst and manifest diagrams from a small text DSL.
 
 ``swimflow`` is a single static binary. It reads a diagram source, lays it out
 deterministically and writes standalone files: self-contained SVG by default,
@@ -9,7 +9,7 @@ PNG or PDF derived from the same SVG, and an interactive HTML bundle with
 drill-down navigation. The live-preview server edits sources in the browser;
 a download reproduces exactly what is on screen.
 
-Seven diagram types are built in:
+Nine diagram types are built in:
 
 * activity/swimlane (``.diag``)
 * sequence (``.seq``)
@@ -17,6 +17,8 @@ Seven diagram types are built in:
 * treemap (``.tmap``)
 * venn (``.venn``)
 * euler (``.elr``)
+* sankey (``.skey``)
+* sunburst (``.sbrst``)
 * manifest (``.mfst``)
 
 Each type is a plugin that owns its parser and drawing code. Fonts, PNG/PDF
@@ -184,6 +186,34 @@ separate. The body names the set in the lens, so the intersection is not an
 empty relation. An euler diagram never draws an intersection the source did
 not ask for. The complete grammar is in `docs/euler-dsl.rst
 <docs/euler-dsl.rst>`_.
+
+Sankey
+~~~~~~
+
+A sankey diagram shows how a quantity splits and merges. Every flow is written
+as ``source -> target: value``; the thickness of the link follows the value,
+and the height of a node follows the larger of what enters and what leaves it.
+From ``examples/sankey/energy-flow.skey``:
+
+.. include:: examples/sankey/energy-flow.skey
+   :literal:
+
+The graph must be acyclic; a cycle is reported as an error. The complete
+grammar is in `docs/sankey-dsl.rst <docs/sankey-dsl.rst>`_.
+
+Sunburst
+~~~~~~~~
+
+A sunburst draws a hierarchy as rings: the root is the center circle and every
+deeper level is an annular ring. A node's angular span is its share of its
+parent, so the picture follows the same numbers as a treemap but keeps the
+depth as radius. In an HTML bundle, clicking a segment makes it the center;
+**Reset view** returns to the root. From ``examples/sunburst/budget.sbrst``:
+
+.. include:: examples/sunburst/budget.sbrst
+   :literal:
+
+The complete grammar is in `docs/sunburst-dsl.rst <docs/sunburst-dsl.rst>`_.
 
 Manifest
 ~~~~~~~~

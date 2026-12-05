@@ -124,6 +124,24 @@ check(eulerOut.includes('<span class="tok-keyword">euler</span>'), 'the euler ke
 check(eulerOut.includes('<span class="tok-keyword">class</span>'), 'the euler class keyword is highlighted');
 check(!eulerOut.includes('<span class="tok-keyword">center</span>'), 'the euler grammar does not know the venn center');
 check(!eulerOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for euler diagrams');
+// The sankey grammar knows its block and the flow arrow.
+const sankeyOut = highlight(
+  'sankey "Energy" {\n  class source [color = "red"];\n  Coal -> Power: 30;\n}',
+  'sankey'
+);
+check(sankeyOut.includes('<span class="tok-keyword">sankey</span>'), 'the sankey keyword is highlighted');
+check(sankeyOut.includes('<span class="tok-keyword">class</span>'), 'the sankey class keyword is highlighted');
+check(sankeyOut.includes('<span class="tok-edge">-></span>'), 'the sankey flow arrow is highlighted');
+check(!sankeyOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for sankey diagrams');
+// The sunburst grammar knows its block, root and class keywords.
+const sunburstOut = highlight(
+  'sunburst "Budget" {\n  root "Monthly";\n  class warm [color = "red"];\n  Housing: 10 { Rent: 5; }\n}',
+  'sunburst'
+);
+check(sunburstOut.includes('<span class="tok-keyword">sunburst</span>'), 'the sunburst keyword is highlighted');
+check(sunburstOut.includes('<span class="tok-keyword">root</span>'), 'the sunburst root is highlighted');
+check(sunburstOut.includes('<span class="tok-keyword">class</span>'), 'the sunburst class keyword is highlighted');
+check(!sunburstOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for sunburst diagrams');
 // The manifest grammar knows its block keywords and the inheritance edits.
 const manifestOut = highlight(
   'manifest "M" {\n  group g {\n    column a { x; }\n    column b [extends = a] { remove x; override y; }\n  }\n  rowgroup t { row z: a; }\n}',

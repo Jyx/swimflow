@@ -42,7 +42,8 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-/// A token of the treemap DSL.
+/// A token of the treemap DSL. The euler, venn, sankey, sunburst and manifest
+/// parsers share it too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Token {
     /// A bare word.
@@ -58,6 +59,8 @@ pub(crate) enum Token {
     Eq,
     Colon,
     Percent,
+    /// The flow arrow of the sankey DSL (`A -> B`).
+    Arrow,
     Eof,
 }
 
@@ -75,6 +78,7 @@ impl Token {
             Token::Eq => "'='".to_string(),
             Token::Colon => "':'".to_string(),
             Token::Percent => "'%'".to_string(),
+            Token::Arrow => "'->'".to_string(),
             Token::Eof => "the end of the file".to_string(),
         }
     }
@@ -106,8 +110,8 @@ fn is_word_byte(byte: u8) -> bool {
 
 /// Scan the whole source into tokens.
 ///
-/// The manifest diagram (`crate::plugin::manifest`) shares this scanner: both
-/// languages have the same words, strings, punctuation and comments.
+/// The euler, venn, sankey, sunburst and manifest diagrams share this scanner:
+/// those languages have the same words, strings, punctuation and comments.
 pub(crate) fn scan(source: &str) -> Result<Vec<Spanned>, ParseError> {
     let src = source.as_bytes();
     let mut tokens = Vec::new();
@@ -230,9 +234,19 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Spanned>, ParseError> {
                 }
                 push(Token::Str(String::from_utf8_lossy(&bytes).into_owned()));
             }
+            b'-' if src.get(pos + 1) == Some(&b'>') => {
+                bump!();
+                bump!();
+                push(Token::Arrow);
+            }
             _ if is_word_byte(byte) => {
                 let start = pos;
                 while pos < src.len() && is_word_byte(src[pos]) {
+                    // A name may contain '-', but `A->B` is a word, an arrow
+                    // and a word, not a word called `A-`.
+                    if src[pos] == b'-' && src.get(pos + 1) == Some(&b'>') {
+                        break;
+                    }
                     bump!();
                 }
                 push(Token::Word(

@@ -3,8 +3,8 @@ The diagram-type plugin architecture
 
 .. note::
 
-   Built-in types: activity, sequence, tree, treemap, venn, euler and
-   manifest.
+   Built-in types: activity, sequence, tree, treemap, venn, euler, sankey,
+   sunburst and manifest.
 
 1. The problem
 --------------
@@ -258,10 +258,65 @@ by the set in the body. The outermost sets sit next to each other.
 It is static: there is no runtime, no toolbar and no folding. The language is
 documented in `euler-dsl.rst <euler-dsl.rst>`_.
 
-4.7 ``manifest`` — ``src/plugin/manifest/``
+4.7 ``sankey`` — ``src/plugin/sankey/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The seventh plugin: flows whose thickness follows a value (``.skey`` files).
+Nodes are placed in layers by the longest path through the flows; the graph
+must be acyclic.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``ast.rs``, ``parser.rs``
+     - the syntax tree and a recursive-descent parser over the treemap
+       scanner (``source -> target: value``)
+   * - ``model.rs``
+     - flows resolved to node indices, implicit nodes created, in/out totals
+   * - ``layout.rs``
+     - layer assignment, barycenter ordering, one shared scale for node
+       heights and link thicknesses
+   * - ``render.rs``
+     - the geometry → SVG with ``core::svg``; translucent link curves, bars,
+       labels and links
+
+It is static: there is no runtime, no toolbar and no folding. The language is
+documented in `sankey-dsl.rst <sankey-dsl.rst>`_.
+
+4.8 ``sunburst`` — ``src/plugin/sunburst/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The seventh plugin: which rows belong to which columns (``.mfst`` files), with
+The eighth plugin: a hierarchy drawn as rings (``.sbrst`` files). The root is
+the center circle; every deeper level is an annular ring.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``ast.rs``, ``parser.rs``
+     - the syntax tree and a recursive-descent parser over the treemap
+       scanner (``Housing: 1500 { Rent: 1000; }``)
+   * - ``model.rs``
+     - values resolved: a leaf defaults to 1, a container to the sum of its
+       children
+   * - ``layout.rs``
+     - rings from the center out, angular spans proportional to the weights
+   * - ``render.rs``
+     - the geometry → SVG with ``core::svg``; circles, annular sectors,
+       labels and links
+   * - ``runtime.js``
+     - clicks a segment to make it the center, goes up on a center click and
+       returns to the root with **Reset view**
+
+The language is documented in `sunburst-dsl.rst <sunburst-dsl.rst>`_.
+
+4.9 ``manifest`` — ``src/plugin/manifest/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The ninth plugin: which rows belong to which columns (``.mfst`` files), with
 column groups and column inheritance (``extends``, ``remove``, ``override``).
 
 .. list-table::
@@ -293,12 +348,14 @@ The language is documented in `manifest-dsl.rst <manifest-dsl.rst>`_.
 2. the file extension (``.diag`` and its legacy alias → activity; ``.seq``,
    ``.seqdiag``, ``.sdiag`` → sequence; ``.tree``, ``.treediag`` → tree;
    ``.tmap``, ``.treemap`` → treemap; ``.venn`` → venn; ``.elr`` → euler;
+   ``.skey``, ``.sankey`` → sankey; ``.sbrst``, ``.sunburst`` → sunburst;
    ``.mfst``, ``.manifest`` → manifest);
 3. the content of the file (``sequence {`` or a ``participant`` declaration
    → sequence; a ``tree … {`` block header → tree; a ``treemap … {`` block
    header → treemap; a ``venn … {`` block header → venn; an ``euler … {``
-   block header → euler; a ``manifest … {`` block header → manifest;
-   otherwise activity).
+   block header → euler; a ``sankey … {`` block header → sankey; a
+   ``sunburst … {`` block header → sunburst; a ``manifest … {`` block header
+   → manifest; otherwise activity).
 
 ``--list-types`` prints the known types and their descriptions.
 
@@ -322,13 +379,15 @@ The rendered preview can be expanded to fill the window below the toolbar
 remembered in the browser.
 
 A **download** reproduces the preview. The page reads the state of the
-preview frame — the diagram that is open and the folded nodes of every tree —
-and sends it with the export request (``view:active``,
-``view:collapsed:<key>``). The server turns it into a ``ViewState``
-(``core/view.rs``) in the render options; a plugin reads the parts it
-understands (the tree plugin applies the folds, the server puts the open
-diagram first). The treemap value toggle is not part of ``ViewState``, so an
-export follows ``showvalue``. The source is never changed.
+preview frame — the diagram that is open, the folded nodes of every tree, the
+hidden rows of a manifest and the focused segment of a sunburst — and sends it
+with the export request (``view:active``, ``view:collapsed:<key>``,
+``view:hidden:<key>``, ``view:focus:<key>``). The server turns it into a
+``ViewState`` (``core/view.rs``) in the render options; a plugin reads the
+parts it understands (the tree plugin applies the folds, the sunburst plugin
+re-roots the drawing, the server puts the open diagram first). The treemap
+value toggle is not part of ``ViewState``, so an export follows
+``showvalue``. The source is never changed.
 
 The server resolves the same HTML bundle as the command line, through the
 shared ``plugin::render_output_with_font_url``, so the preview and the
@@ -348,8 +407,8 @@ Two things made this possible:
 -----------------------------
 
 * **The Neovim syntax file** highlights the activity DSL. Sequence, tree,
-  treemap, venn, euler and manifest syntax files would be separate ``ft``
-  groups
+  treemap, venn, euler, sankey, sunburst and manifest syntax files would be
+  separate ``ft`` groups
   (the live preview's editor does highlight all of them).
 * **Cross-file ``ref`` values** are an activity feature. A plugin that wants
   them needs a way to load other files; the interface passes the source, the

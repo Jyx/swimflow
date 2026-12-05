@@ -8,7 +8,7 @@
 //! Every diagram type is supported: the server asks the plugin registry which
 //! plugin owns the requested file and renders it with that plugin, so the
 //! live preview offers the same features for a `.diag`, `.seq`, `.tree`,
-//! `.tmap`, `.venn`, `.elr` or `.mfst` file.
+//! `.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst` or `.mfst` file.
 //!
 //! It is meant for a trusted network. By default it binds all interfaces and
 //! has no authentication; set `SWIMFLOW_TOKEN` to require a shared secret.

@@ -1,8 +1,8 @@
 .\" Man page for swimflow. -*- nroff -*-
 .TH SWIMFLOW 1 "2025" "swimflow" "User Commands"
 .SH NAME
-swimflow \- generate activity/swimlane, sequence, tree, treemap, venn, euler and \
-manifest diagrams from a text DSL
+swimflow \- generate activity/swimlane, sequence, tree, treemap, venn, euler, \
+sankey, sunburst and manifest diagrams from a text DSL
 .SH SYNOPSIS
 .B swimflow
 .RI [ options ]
@@ -19,10 +19,10 @@ The
 language is a small DOT-like language, compatible with the reference
 implementation.
 .PP
-Seven diagram types are supported. Each one is a plugin: it owns the reading of
+Nine diagram types are supported. Each one is a plugin: it owns the reading of
 the source and the drawing, while fonts, PNG/PDF conversion and the HTML
 bundle are shared. The type is detected from the file extension
-.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .venn ", " .elr ", " .mfst )
+.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .mfst )
 or from the content of the file, and can be selected explicitly with
 .BR \-\-type .
 Run
@@ -64,6 +64,10 @@ Select the diagram type of the input:
 (overlapping circles sized by a percentage) or
 .B euler
 (nested sets with disjoint branches) or
+.B sankey
+(flows whose thickness follows a value) or
+.B sunburst
+(a hierarchy drawn as rings) or
 .B manifest
 (which rows belong to which columns). The type is normally detected
 automatically, so this option is only needed for files with an unusual
@@ -524,6 +528,114 @@ Labels that do not fit are truncated with three dots. An euler diagram is
 static: it has no runtime, no toolbar and no folding, but the core zoom works
 on it like on every other diagram type.
 .PP
+The sankey language looks like this:
+.PP
+.nf
+sankey "Energy" {
+  class source [color = "#fff3bf"];
+
+  Coal [class = source];
+  Gas [class = source];
+
+  Coal -> Power: 30;
+  Gas -> Power: 20;
+  Power -> Homes: 35;
+  Power -> Industry: 15;
+}
+.fi
+.PP
+A sankey diagram shows how a quantity splits and merges. A flow is written as
+.BR "source -> target: value" ;
+the value is optional and counts 1 when it is left out. The thickness of the
+link follows the value and the height of a node follows the larger of what
+enters and what leaves it. Nodes are placed in layers by the longest path
+through the flows; within a layer the order keeps most links from crossing. A
+node may be declared on its own to give it attributes, or it may appear only in
+flows and is created implicitly. The graph must be acyclic: a cycle, including
+a flow to the same node, is an error. Node attributes are
+.BR label ,
+.BR class ,
+.BR color ,
+.BR textcolor ,
+.BR bold ,
+.BR linecolor ,
+.BR style ,
+.B href
+and
+.BR target .
+Flow attributes are
+.BR label ,
+.BR class ,
+.BR color ,
+.BR fillopacity
+(or
+.BR opacity ),
+.BR textcolor ,
+.BR bold ,
+.B href
+and
+.BR target .
+The diagram attributes
+.B width
+and
+.B height
+set the canvas (default 900 by 520 pixels). Labels that do not fit are
+truncated with three dots. A sankey diagram is static: it has no runtime, no
+toolbar and no folding, but the core zoom works on it like on every other
+diagram type.
+.PP
+The sunburst language looks like this:
+.PP
+.nf
+sunburst "Budget" {
+  class housing [color = "#cfe8ff"];
+
+  root "Monthly budget";
+
+  Housing: 1500 [class = housing] {
+    Rent: 1000 [class = housing];
+    Utilities: 500 [class = housing];
+  }
+  Food: 620;
+  Savings: 400;
+}
+.fi
+.PP
+A sunburst draws a hierarchy as rings: the root is the center circle and every
+deeper level is an annular ring. A node's angular width is its weight divided
+by the sum of its siblings' weights. A leaf without a number counts 1 and a
+container without one uses the sum of its children. An explicit container
+value decides its own share among its siblings and is the total its children
+divide up: if they add up to less, the rest of its wedge stays empty; if they
+add up to more, they are scaled down to fill it. The
+.B root
+statement sets the label and look of the center circle. Node attributes are
+.BR label ,
+.BR class ,
+.BR color ,
+.BR fillopacity
+(or
+.BR opacity ),
+.BR textcolor ,
+.BR bold ,
+.BR linecolor ,
+.BR style ,
+.B href
+and
+.BR target .
+The diagram attributes
+.B width
+and
+.B height
+set the canvas (default 720 by 720 pixels). Labels that do not fit are
+truncated with three dots. In an HTML bundle, clicking a segment outside the
+center makes it the center and lays its children out around it; clicking the
+center goes one level up and the
+.B Reset view
+button returns to the root. A standalone SVG, PNG or PDF has no runtime and no
+toolbar, but the core zoom works on a sunburst like on every other diagram
+type.
+.PP
 The manifest language looks like this:
 .PP
 .nf
@@ -662,6 +774,20 @@ Render an euler diagram:
     swimflow examples/euler/pet-owners.elr -o pet-owners.svg
 .fi
 .PP
+Render a sankey diagram:
+.PP
+.nf
+    swimflow examples/sankey/energy-flow.skey -o energy-flow.svg
+    swimflow examples/sankey/website-funnel.skey --bundle funnel.html
+.fi
+.PP
+Render a sunburst:
+.PP
+.nf
+    swimflow examples/sunburst/budget.sbrst -o budget.svg
+    swimflow examples/sunburst/disk-usage.sbrst --bundle disk.html
+.fi
+.PP
 Render a manifest:
 .PP
 .nf
@@ -710,7 +836,11 @@ directory). Only files of a known diagram type below it are served:
 .I .venn
 (venn),
 .I .elr
-(euler) and
+(euler),
+.I .skey
+(sankey),
+.I .sbrst
+(sunburst) and
 .I .mfst
 (manifest).
 .TP

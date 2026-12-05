@@ -194,8 +194,8 @@ body.splitting iframe { pointer-events: none; }
 // Dependency-free syntax highlighter for the DSL. Deliberately approximate:
 // it is a highlighter, not a parser, and must never throw on partial input.
 // The grammar depends on the diagram type, so the editor can highlight an
-// activity, a sequence, a tree, a treemap, a venn, an euler or a manifest
-// diagram alike. Exposed on `window` so the Node regression harness can
+// activity, a sequence, a tree, a treemap, a venn, an euler, a sankey, a
+// sunburst or a manifest diagram alike. Exposed on `window` so the Node regression harness can
 // exercise it without a DOM.
 // See `tests/highlight_runtime.js`.
 (function (global) {
@@ -230,6 +230,14 @@ body.splitting iframe { pointer-events: none; }
     },
     euler: {
       keywords: { euler: true, class: true },
+      relations: []
+    },
+    sankey: {
+      keywords: { sankey: true, class: true },
+      relations: ['->']
+    },
+    sunburst: {
+      keywords: { sunburst: true, root: true, class: true },
       relations: []
     },
     manifest: {
@@ -871,8 +879,9 @@ body.splitting iframe { pointer-events: none; }
     return stem + '.' + format;
   }
 
-  // What the preview shows right now: the open diagram and, for a tree, the
-  // branches that are folded. The export reproduces it, so the downloaded
+  // What the preview shows right now: the open diagram and the state of the
+  // interactive types (folded tree branches, hidden manifest rows, treemap
+  // values, a sunburst focus). The export reproduces it, so the downloaded
   // file looks like the screen. The preview is a same-origin `srcdoc` frame;
   // when it cannot be read (or shows an error page) the export is the plain
   // render of the source.
@@ -1427,6 +1436,8 @@ mod tests {
         assert!(!html.contains(".tmap"), "{html}");
         assert!(!html.contains(".venn"), "{html}");
         assert!(!html.contains(".elr"), "{html}");
+        assert!(!html.contains(".skey"), "{html}");
+        assert!(!html.contains(".sbrst"), "{html}");
         assert!(!html.contains(".mfst"), "{html}");
     }
 }

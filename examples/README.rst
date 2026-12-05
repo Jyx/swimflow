@@ -6,7 +6,9 @@ one directory per diagram type (plugin): ``activity/`` holds ``.diag``
 activity/swimlane diagrams, ``sequence/`` holds ``.seq`` sequence diagrams,
 ``tree/`` holds ``.tree`` tree diagrams, ``treemap/`` holds ``.tmap`` treemaps,
 ``venn/`` holds ``.venn`` venn diagrams, ``euler/`` holds ``.elr`` euler
-diagrams and ``manifest/`` holds ``.mfst`` manifest diagrams. Every file here is covered by
+diagrams, ``sankey/`` holds ``.skey`` sankey diagrams, ``sunburst/`` holds
+``.sbrst`` sunburst diagrams and ``manifest/`` holds ``.mfst`` manifest
+diagrams. Every file here is covered by
 ``tests/examples.rs``, which builds and renders it (SVG and HTML) to catch
 syntax or layout regressions.
 
@@ -143,6 +145,18 @@ The activity diagrams, in ``activity/``:
    * - ``euler/pet-owners.elr``
      - cat and dog owners share a region, bird owners do not
      - ``overlap A, B { Both; }``, a named lens, a separate sibling
+   * - ``sankey/energy-flow.skey``
+     - primary energy converted into carriers and uses
+     - flows with values, ``class`` colors, several layers
+   * - ``sankey/website-funnel.skey``
+     - where visitors leave a shop
+     - a four-step funnel, a labelled loss flow
+   * - ``sunburst/budget.sbrst``
+     - a monthly budget as rings
+     - nested rings, values, reusable ``class`` colors
+   * - ``sunburst/disk-usage.sbrst``
+     - what takes space in a checkout
+     - a root, nested folders and a flat branch
    * - ``manifest/editions.mfst``
      - features per product edition
      - column ``group`` values, ``extends`` chains,
@@ -371,6 +385,75 @@ on the set. Diagram attributes ``size`` (default) and ``width``/``height``
 (minimum canvas) are also supported. Labels that do not fit are shortened with
 ``...``. The complete grammar is in `../docs/euler-dsl.rst
 <../docs/euler-dsl.rst>`_.
+
+Sankey diagrams
+---------------
+
+The ``sankey/`` directory holds sankey diagrams: flows whose link thickness
+follows a value. They use the ``.skey`` extension and the same fonts, palette
+and output formats as the other types:
+
+.. code-block:: console
+
+   swimflow examples/sankey/energy-flow.skey            # writes examples/sankey/energy-flow.svg
+   swimflow examples/sankey/website-funnel.skey --bundle funnel.html --embed-font
+
+.. include:: sankey/energy-flow.skey
+   :literal:
+
+A flow is ``source -> target: value``; the value is optional and counts 1 when
+it is left out. A node may be declared on its own to give it attributes, or it
+can appear only in flows and is created implicitly. Nodes are placed in layers
+by the longest path through the flows; within a layer the order keeps most
+links from crossing. A node's height follows the larger of its incoming and
+outgoing totals, and every link in one diagram shares one thickness scale. The
+graph must be acyclic: a cycle, including a flow to the same node, is reported
+as an error.
+
+Node attributes: ``label``, ``class``, ``color``, ``textcolor``, ``bold``,
+``linecolor``, ``style``, ``href`` and ``target = _blank``. Flow attributes:
+``label`` (drawn in the middle of the link), ``class``, ``color``,
+``fillopacity`` (``opacity`` is an alias), ``textcolor``, ``bold``, ``href``
+and ``target = _blank``. ``class NAME [attrs];`` defines reusable attributes;
+apply them with ``[class = NAME]`` and override individual values. The diagram
+attributes ``width`` and ``height`` set the canvas (default ``900 × 520``).
+Labels that do not fit are shortened with ``...``. The complete grammar is in
+`../docs/sankey-dsl.rst <../docs/sankey-dsl.rst>`_.
+
+Sunburst diagrams
+-----------------
+
+The ``sunburst/`` directory holds sunbursts: a hierarchy drawn as a center
+circle and one ring per depth. They use the ``.sbrst`` extension and the same
+fonts, palette and output formats as the other types:
+
+.. code-block:: console
+
+   swimflow examples/sunburst/budget.sbrst              # writes examples/sunburst/budget.svg
+   swimflow examples/sunburst/disk-usage.sbrst --bundle disk.html --embed-font
+
+.. include:: sunburst/budget.sbrst
+   :literal:
+
+A leaf without a number counts 1 and a container without one uses the sum of
+its children. An explicit container value is the total its children divide up:
+if they add up to less, the rest of its wedge stays empty; if they add up to
+more, they are scaled down to fill it. So ``Images: 80 { Anime: 10; }`` gives
+``Anime`` one eighth of ``Images``, not the whole ring. A node's angular width
+is its weight divided by the sum of its siblings' weights. ``width = 720;`` and
+``height = 720;`` set the canvas (default ``720 × 720``).
+
+In an HTML bundle, clicking a segment makes it the center and shows its
+children around it; clicking the center goes one level up, and **Reset view**
+returns to the root. The live-preview download reproduces the focused view.
+
+Node attributes: ``label``, ``class``, ``color``, ``fillopacity`` (``opacity``
+is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``, ``href`` and
+``target = _blank``. ``class NAME [attrs];`` defines reusable attributes; apply
+them with ``[class = NAME]`` and override individual values on the node. The
+``root "…";`` statement sets the label and look of the center circle. Labels
+that do not fit are shortened with ``...``. The complete grammar is in
+`../docs/sunburst-dsl.rst <../docs/sunburst-dsl.rst>`_.
 
 Manifest diagrams
 -----------------

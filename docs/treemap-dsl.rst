@@ -6,7 +6,9 @@ The treemap diagram DSL
    Other languages: `dsl.rst <dsl.rst>`_ (activity),
    `sequence-dsl.rst <sequence-dsl.rst>`_ (sequence),
    `tree-dsl.rst <tree-dsl.rst>`_ (tree), `venn-dsl.rst <venn-dsl.rst>`_
-   (venn), `euler-dsl.rst <euler-dsl.rst>`_ (euler) and
+   (venn), `euler-dsl.rst <euler-dsl.rst>`_ (euler),
+   `sankey-dsl.rst <sankey-dsl.rst>`_ (sankey),
+   `sunburst-dsl.rst <sunburst-dsl.rst>`_ (sunburst) and
    `manifest-dsl.rst <manifest-dsl.rst>`_ (manifest).
 
 A treemap draws a hierarchy as nested rectangles whose **areas are

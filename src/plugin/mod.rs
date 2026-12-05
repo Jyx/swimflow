@@ -7,10 +7,11 @@
 //!
 //! The activity/swimlane diagram is implemented by [`activity`], the sequence
 //! diagram by [`sequence`], the tree by [`tree`], the treemap by [`treemap`], the venn by
-//! [`venn`], the euler by [`euler`] and the manifest by [`manifest`].
-//! All are built-in, but the trait is deliberately small so that another type
-//! (a state machine, a class diagram, …) is a self-contained module plus one
-//! line in [`Registry::builtin`].
+//! [`venn`], the euler by [`euler`], the sankey by [`sankey`], the sunburst by
+//! [`sunburst`] and the manifest by [`manifest`]. All are built-in, but the
+//! trait is deliberately small so that another type (a state machine, a class
+//! diagram, …) is a self-contained module plus one line in
+//! [`Registry::builtin`].
 //!
 //! ```text
 //!   source text ──▶ plugin (parse + lay out + draw) ──▶ Section (SVG)

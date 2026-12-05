@@ -11,9 +11,9 @@ deterministically, and emits **standalone files**: self-contained SVG by
 default, PNG/PDF derived from the same SVG, and an interactive HTML bundle for
 drill-down navigation.
 
-Seven built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
-venn, euler and manifest (`.diag`, `.seq`, `.tree`, `.tmap`, `.venn`, `.elr`,
-`.mfst`) — each a plugin that
+Nine built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
+venn, euler, sankey, sunburst and manifest (`.diag`, `.seq`, `.tree`, `.tmap`,
+`.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`) — each a plugin that
 owns parsing and drawing; fonts, PNG/PDF conversion and the HTML bundle are
 shared (see [`docs/plugin-architecture.rst`](docs/plugin-architecture.rst)). The
 live-preview server (`swimflow --serve`) edits sources in the browser, with
@@ -61,6 +61,18 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   named by the set in the body. The outermost sets sit next to each other. A parent grows until its children fit. `class
   NAME [attrs];` and `[class = NAME]` work like the venn diagram's classes.
   Static: no runtime or toolbar.
+* **Sankey** (`.skey`, `src/plugin/sankey/`): flows `source -> target: value`
+  drawn left to right. Link thickness and node height share one scale; nodes
+  are layered by the longest path and the graph must be acyclic. Nodes may be
+  declared for styling or created implicitly by a flow. `class NAME [attrs];`
+  and `[class = NAME]` work like the other types. Static: no runtime or
+  toolbar.
+* **Sunburst** (`.sbrst`, `src/plugin/sunburst/`): a hierarchy drawn as a
+  center circle and one annular ring per depth. A node's angular span is its
+  share of its parent; leaves default to 1 and containers to the sum of their
+  children. `class NAME [attrs];` and `[class = NAME]` work like the treemap's
+  classes. In an HTML bundle, clicking a segment makes it the center and
+  **Reset view** returns to the root.
 * **Manifest** (`.mfst`, `src/plugin/manifest/`): rows × columns with a mark
   per member cell; columns can be grouped and can `extends` another column
   (`remove` / `override` edit the inherited rows). A bundle highlights the
@@ -87,8 +99,8 @@ src/
   core/               diagram-agnostic services: geometry, SVG primitives,
                       SVG->PNG/PDF, HTML shell, zoom.js, ViewState
   plugin/             the diagram types (activity.rs, sequence/, tree/,
-                      treemap/, venn/, euler/, manifest/); each owns ast/parser,
-                      and most add
+                      treemap/, venn/, euler/, sankey/, sunburst/, manifest/);
+                      each owns ast/parser, and most add
                       model/layout/render plus a runtime.js for the bundle
   plugins/            activity *feature* plugins, e.g. autolane.rs
   build/              activity AST -> arena IR, link resolution, lane/grid layout
@@ -203,6 +215,10 @@ which files we accept:
   `layout.rs`) are ported in `runtime.js` too; `tests/tree_runtime.js`
   compares the stem and both bus paths, and the fixture in `tests/tree.rs`
   carries `edgestyle` attributes for that.
+* `src/plugin/sunburst/layout.rs` and `src/plugin/sunburst/runtime.js` both
+  draw the re-rooted rings. Change one and the other, then run
+  `cargo test --test sunburst`: `tests/sunburst_runtime.js` clicks through a
+  fake DOM and checks the drill-down and the reset.
 * The node ids of a tree (`n0`, `n1`, …) follow the breadth-first source
   order; the live preview sends them back with a download (`viewBody()` in
   `src/server/web.rs`, read by `parse_payload` in `src/server/mod.rs`).
@@ -252,6 +268,7 @@ which files we accept:
 - The commit message should answer the what and why
 - Don't repeat code that the is in the git diff
 - Always use a Signed-off-by tag
+- Make git commits when a feature is complete
 
 ## 12. Do not
 

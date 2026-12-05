@@ -4,7 +4,13 @@ The tree diagram DSL
 .. note::
 
    Other languages: `dsl.rst <dsl.rst>`_ (activity),
-   `sequence-dsl.rst <sequence-dsl.rst>`_ (sequence).
+   `sequence-dsl.rst <sequence-dsl.rst>`_ (sequence),
+   `treemap-dsl.rst <treemap-dsl.rst>`_ (treemap),
+   `venn-dsl.rst <venn-dsl.rst>`_ (venn),
+   `euler-dsl.rst <euler-dsl.rst>`_ (euler),
+   `sankey-dsl.rst <sankey-dsl.rst>`_ (sankey),
+   `sunburst-dsl.rst <sunburst-dsl.rst>`_ (sunburst) and
+   `manifest-dsl.rst <manifest-dsl.rst>`_ (manifest).
 
 A tree diagram draws a hierarchy: a root, its children, their children and so
 on. It is a *diagram type* of its own (see

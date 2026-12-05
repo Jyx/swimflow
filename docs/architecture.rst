@@ -31,8 +31,8 @@ preserves the reference grammar, integer-grid layout and pixel metrics.
 
 The diagram type is a plugin: the pipeline above is the *activity* plugin,
 and the SVG at the end of the chain is the contract between a plugin and the
-core. The sequence, tree, treemap, venn, euler and manifest plugins follow the same
-pipeline with their own parsers and layouts. A plugin only has to produce
+core. The sequence, tree, treemap, venn, euler, sankey, sunburst and manifest
+plugins follow the same pipeline with their own parsers and layouts. A plugin only has to produce
 SVG; the PNG/PDF conversion and the HTML bundle are core services (see
 `plugin-architecture.rst <plugin-architecture.rst>`_).
 

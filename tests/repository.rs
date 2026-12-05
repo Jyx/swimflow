@@ -48,7 +48,7 @@ fn man_page_is_a_structured_manual() {
         assert!(man.contains(section), "man page is missing {section}");
     }
     assert!(man.contains(".TH SWIMFLOW 1"));
-    assert!(man.contains("activity/swimlane, sequence, tree, treemap, venn, euler and"));
+    assert!(man.contains("activity/swimlane, sequence, tree, treemap, venn, euler,"));
     assert!(man.contains("diagrams from a text DSL"));
 }
 

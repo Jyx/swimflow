@@ -17,12 +17,12 @@ use clap::Parser;
 #[command(
     name = "swimflow",
     version,
-    about = "Generate activity/swimlane, sequence, tree, treemap, venn, euler and manifest diagrams from a text DSL",
+    about = "Generate activity/swimlane, sequence, tree, treemap, venn, euler, sankey, sunburst and manifest diagrams from a text DSL",
     long_about = "swimflow reads a diagram specification and writes a standalone \
 diagram. Several diagram types are supported, each one a plugin that owns the \
 reading of the source and the drawing: the activity/swimlane diagram (a small \
 DOT-like language compatible with the reference grammar, read from .diag files) and the \
-sequence diagram (read from .seq files), the tree diagram (read from .tree files), the treemap (read from .tmap files), the venn diagram (read from .venn files), the euler diagram (read from .elr files) and the manifest (read from .mfst files). The type is detected from the file \
+sequence diagram (read from .seq files), the tree diagram (read from .tree files), the treemap (read from .tmap files), the venn diagram (read from .venn files), the euler diagram (read from .elr files), the sankey (read from .skey files), the sunburst (read from .sbrst files) and the manifest (read from .mfst files). The type is detected from the file \
 extension or the content, and can be selected with --type.\n\nSVG is the canonical \
 output; PNG and PDF are derived from it, and --bundle produces a single \
 self-contained HTML file with drill-down navigation.",
@@ -36,6 +36,8 @@ EXAMPLES:
   swimflow budget.tmap --bundle budget.html --embed-font
   swimflow skills.venn -o skills.svg
   swimflow animals.elr -o animals.svg
+  swimflow energy.skey -o energy.svg
+  swimflow budget.sbrst -o budget.svg
   swimflow editions.mfst -o editions.svg
   swimflow simple.diag --dump-geometry
   swimflow --list-types",
@@ -46,14 +48,15 @@ pub struct Cli {
     #[arg(help_heading = "Input", value_name = "FILE")]
     pub input: Option<String>,
 
-    /// Diagram type: activity, sequence, tree, treemap, venn, euler or manifest.
+    /// Diagram type: activity, sequence, tree, treemap, venn, euler, sankey,
+    /// sunburst or manifest.
     #[arg(
         short = 't',
         long = "type",
         value_name = "TYPE",
         help_heading = "Input",
         long_help = "Select the diagram type of the input. The type is normally detected from \
-the file extension (.diag, .seq, .tree, .tmap, .venn, .elr, .mfst) or from the content of the file, so this \
+the file extension (.diag, .seq, .tree, .tmap, .venn, .elr, .skey, .sbrst, .mfst) or from the content of the file, so this \
 flag is only needed for files with an unusual extension or for standard input."
     )]
     pub diagram_type: Option<String>,
