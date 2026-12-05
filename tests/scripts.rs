@@ -525,3 +525,202 @@ fn a_git_name_with_a_path_is_its_last_part_unless_full_names() {
     assert!(source.contains("\"ws/sdk\";"), "{source}");
     assert!(source.contains("remove \"ws/sdk\";"), "{source}");
 }
+
+// ---------------------------------------------------------------------------
+// scripts/disk_to_sunburst.py
+// ---------------------------------------------------------------------------
+
+fn disk_script() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts/disk_to_sunburst.py")
+}
+
+/// A Python 3 for the script, which needs no third-party modules.
+fn any_python() -> Option<PathBuf> {
+    let venv = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts/.venv/bin/python");
+    [venv, PathBuf::from("python3")].into_iter().find(|python| {
+        Command::new(python)
+            .args(["-c", "pass"])
+            .output()
+            .is_ok_and(|output| output.status.success())
+    })
+}
+
+fn write_bytes(dir: &Path, path: &str, text: &str) {
+    let path = dir.join(path);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// A small tree with known sizes and file counts, plus folders to exclude.
+fn disk_tree(root: &Path) {
+    write_bytes(root, "top.txt", "abc");
+    write_bytes(root, "alpha/a.txt", "abc");
+    write_bytes(root, "alpha/sub/s.txt", "xy");
+    write_bytes(root, "beta/b.txt", "12345");
+    write_bytes(root, "skip/big", "0123456789");
+    write_bytes(root, ".hidden/h", "h");
+}
+
+fn run_disk(python: &Path, root: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(python)
+        .arg(disk_script())
+        .arg(root)
+        .args(args)
+        .output()
+        .expect("run python3")
+}
+
+#[test]
+fn the_disk_script_turns_folders_into_nested_segments() {
+    let Some(python) = any_python() else {
+        eprintln!("no python3; skipping");
+        return;
+    };
+    let dir = common::TempDir::new("swimflow-script-disk-");
+    let root = dir.join("disk");
+    disk_tree(&root);
+
+    let output = run_disk(&python, &root, &["--max-depth", "2", "-x", ".hidden,skip"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let source = String::from_utf8(output.stdout).unwrap();
+    // The newline is escaped in the source and becomes a second label line.
+    assert!(source.contains("[label = \"alpha\\n5 B\"]"), "{source}");
+    use swimflow::plugin::sunburst::{model as sunburst_model, parser as sunburst_parser};
+    let document =
+        sunburst_model::build(&sunburst_parser::parse(&source).expect("parse")).expect("model");
+    let d = &document.diagrams[0];
+    assert_eq!(d.label, "disk\n13 B", "{source}");
+    let names: Vec<&str> = d.children.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["alpha", "beta"], "{source}");
+    // Sizes are recursive: alpha holds a.txt and sub/s.txt.
+    let alpha = &d.children[0];
+    assert_eq!(alpha.weight, 5.0, "{source}");
+    assert_eq!(alpha.label, "alpha\n5 B", "{source}");
+    assert_eq!(alpha.children[0].name, "sub", "{source}");
+    assert_eq!(alpha.children[0].weight, 2.0, "{source}");
+    assert_eq!(alpha.children[0].label, "sub\n2 B", "{source}");
+    assert_eq!(d.children[1].weight, 5.0, "{source}");
+    assert_eq!(d.children[1].label, "beta\n5 B", "{source}");
+    assert_eq!(d.weight, 10.0, "{source}");
+    assert!(!source.contains("skip"), "{source}");
+    assert!(!source.contains(".hidden"), "{source}");
+}
+
+#[test]
+fn the_disk_script_counts_files_and_honours_depth_and_options() {
+    let Some(python) = any_python() else {
+        eprintln!("no python3; skipping");
+        return;
+    };
+    let dir = common::TempDir::new("swimflow-script-disk-files-");
+    let root = dir.join("disk");
+    disk_tree(&root);
+    let out = dir.join("disk");
+
+    let output = Command::new(&python)
+        .arg(disk_script())
+        .arg(&root)
+        .args(["--files", "--max-depth", "1", "-x", ".hidden,skip", "-o"])
+        .arg(&out)
+        .output()
+        .expect("run python3");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // `.sbrst` is added to an output without an extension.
+    let source = std::fs::read_to_string(dir.join("disk.sbrst")).expect("disk.sbrst");
+    use swimflow::plugin::sunburst::{model as sunburst_model, parser as sunburst_parser};
+    let document =
+        sunburst_model::build(&sunburst_parser::parse(&source).expect("parse")).expect("model");
+    let d = &document.diagrams[0];
+    assert_eq!(d.label, "disk\n4 files", "{source}");
+    let names: Vec<&str> = d.children.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["alpha", "beta"], "{source}");
+    // Depth 1 keeps alpha, but not alpha/sub; alpha's count is still complete.
+    assert_eq!(d.children[0].weight, 2.0, "{source}");
+    assert_eq!(d.children[0].label, "alpha\n2 files", "{source}");
+    assert_eq!(d.children[1].weight, 1.0, "{source}");
+    assert_eq!(d.children[1].label, "beta\n1 file", "{source}");
+    assert!(!source.contains("sub"), "{source}");
+
+    // The two metrics cannot be combined, and a missing folder is an error.
+    let output = run_disk(&python, &root, &["--size", "--files"]);
+    assert!(!output.status.success());
+    let output = run_disk(&python, &dir.join("missing"), &[]);
+    assert!(!output.status.success());
+}
+
+#[test]
+fn the_disk_script_scales_size_labels_to_readable_units() {
+    let Some(python) = any_python() else {
+        eprintln!("no python3; skipping");
+        return;
+    };
+    let dir = common::TempDir::new("swimflow-script-disk-units-");
+    let root = dir.join("disk");
+    let folder = root.join("mb");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = std::fs::File::create(folder.join("blob")).unwrap();
+    file.set_len(1536 * 1024).unwrap();
+
+    let output = run_disk(&python, &root, &["--max-depth", "1"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let source = String::from_utf8(output.stdout).unwrap();
+    use swimflow::plugin::sunburst::{model as sunburst_model, parser as sunburst_parser};
+    let document =
+        sunburst_model::build(&sunburst_parser::parse(&source).expect("parse")).expect("model");
+    let d = &document.diagrams[0];
+    assert_eq!(d.label, "disk\n1.5 MB", "{source}");
+    assert_eq!(d.children[0].label, "mb\n1.5 MB", "{source}");
+    // The numeric value stays in bytes for the layout.
+    assert_eq!(d.children[0].weight, (1536 * 1024) as f64, "{source}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_disk_script_replaces_bytes_of_names_that_are_not_utf8() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let Some(python) = any_python() else {
+        eprintln!("no python3; skipping");
+        return;
+    };
+    let dir = common::TempDir::new("swimflow-script-disk-utf8-");
+    let root = dir.join("disk");
+    // A folder name that is not valid UTF-8, next to a valid non-ASCII one.
+    let bad = root.join(OsStr::from_bytes(b"caf\xe9"));
+    std::fs::create_dir_all(&bad).unwrap();
+    std::fs::write(bad.join("a.txt"), "abc").unwrap();
+    write_bytes(&root, "gr\u{fc}n/g.txt", "xy");
+
+    let output = run_disk(&python, &root, &["--max-depth", "1"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let source = String::from_utf8(output.stdout).expect("valid UTF-8 output");
+    // The undecodable byte becomes U+FFFD; the valid name is left alone.
+    assert!(source.contains("caf\u{fffd}"), "{source}");
+    assert!(source.contains("gr\u{fc}n"), "{source}");
+    use swimflow::plugin::sunburst::{model as sunburst_model, parser as sunburst_parser};
+    let document =
+        sunburst_model::build(&sunburst_parser::parse(&source).expect("parse")).expect("model");
+    let names: Vec<&str> = document.diagrams[0]
+        .children
+        .iter()
+        .map(|n| n.name.as_str())
+        .collect();
+    assert_eq!(names, ["caf\u{fffd}", "gr\u{fc}n"], "{source}");
+}
