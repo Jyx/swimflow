@@ -22,6 +22,11 @@ path = "src/lib.rs"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive", "wrap_help"] }
+# Shell completion. The binary answers a `COMPLETE=bash` request itself, so a
+# single `source <(COMPLETE=bash swimflow)` line in `.bashrc` is enough and
+# there is no generated completion file to keep in sync. The snippet it emits
+# calls `swimflow` from `PATH`, never a build path.
+clap_complete = { version = "4", features = ["unstable-dynamic"] }
 # Font shaping/measurement for the renderer. `fontconfig` is disabled so the
 # binary stays self-contained (the default font is embedded in `src/assets`).
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
@@ -41,10 +46,6 @@ tiny_http = { version = "0.12", default-features = false }
 usvg = "0.45.1"
 
 [dev-dependencies]
-# Used only by tests/completions.rs to render (and drift-check) the committed
-# bash completion file from the clap command tree. Not needed to build or run
-# the binary.
-clap_complete = "4"
 # Test scratch directories. `TempDir` deletes its directory on drop, so a test
 # run (even a failing one) leaves nothing behind in /tmp.
 tempfile = "3"

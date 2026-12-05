@@ -25,6 +25,9 @@ pub enum Format {
 }
 
 impl Format {
+    /// Every format, in the order the documentation lists them.
+    pub const ALL: [Format; 4] = [Format::Svg, Format::Png, Format::Pdf, Format::Html];
+
     /// Infer a format from a file extension (case-insensitive).
     pub fn from_extension(extension: &str) -> Option<Format> {
         match extension
@@ -42,13 +45,10 @@ impl Format {
 
     /// Parse a format name (the CLI `--format` value).
     pub fn from_name(name: &str) -> Option<Format> {
-        match name.to_ascii_lowercase().as_str() {
-            "svg" => Some(Format::Svg),
-            "png" => Some(Format::Png),
-            "pdf" => Some(Format::Pdf),
-            "html" => Some(Format::Html),
-            _ => None,
-        }
+        let name = name.to_ascii_lowercase();
+        Format::ALL
+            .into_iter()
+            .find(|format| format.as_str() == name)
     }
 
     pub fn as_str(self) -> &'static str {

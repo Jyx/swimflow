@@ -56,7 +56,7 @@ fn man_page_is_a_structured_manual() {
 fn man_page_documents_shell_completion() {
     let man = std::fs::read_to_string(root().join("man/swimflow.1")).unwrap();
     assert!(man.contains(".SH SHELL COMPLETION"));
-    assert!(man.contains("completions/swimflow.bash"));
+    assert!(man.contains("COMPLETE=bash swimflow"));
 }
 
 #[test]
@@ -81,11 +81,6 @@ fn example_corpus_is_present() {
     assert!(examples.join("README.rst").is_file());
     assert!(examples.join("activity/zoom-demo.diag").is_file());
     assert!(examples.join("activity/cross-file/overview.diag").is_file());
-}
-
-#[test]
-fn bash_completion_is_present() {
-    assert!(root().join("completions/swimflow.bash").is_file());
 }
 
 #[test]

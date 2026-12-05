@@ -120,7 +120,6 @@ docs/                 language references (dsl.rst, *-dsl.rst) + architecture
 examples/             one directory per diagram type (activity/, sequence/, …)
                       + Makefile + README
 man/                  swimflow.1 (checked against the CLI)
-completions/          bash completion (checked for drift)
 editors/nvim/         ftdetect/syntax/ftplugin
 scripts/              cim .mfst/.tree converters + requirements.txt
 .github/workflows/    ci.yml (gate + MSRV + static musl build), release.yml (tagged releases)

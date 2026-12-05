@@ -253,6 +253,42 @@ raster scale of downloaded PNGs (default ``1.0``, the live-preview equivalent
 of ``--scale``). Configuration is read from ``.env``; process environment
 variables override it.
 
+Shell completion
+----------------
+
+The binary answers completion requests itself, so there is no completion file
+to install. Add one line to the shell startup file:
+
+.. code-block:: bash
+
+   # bash, ~/.bashrc
+   source <(COMPLETE=bash swimflow)
+
+.. code-block:: zsh
+
+   # zsh, ~/.zshrc
+   source <(COMPLETE=zsh swimflow)
+
+.. code-block:: fish
+
+   # fish, ~/.config/fish/config.fish
+   COMPLETE=fish swimflow | source
+
+.. code-block:: elvish
+
+   # elvish, ~/.config/elvish/rc.elv
+   eval (COMPLETE=elvish swimflow | slurp)
+
+.. code-block:: powershell
+
+   # PowerShell, $PROFILE
+   COMPLETE=powershell swimflow | Invoke-Expression
+
+Options, diagram types, output formats and file paths are completed. The
+emitted snippet calls plain ``swimflow``, so the shell resolves it through
+``PATH``: completion keeps working wherever the binary is installed and needs
+no regeneration after an upgrade.
+
 Compatibility
 -------------
 
@@ -281,7 +317,6 @@ Further documentation
 * `examples/README.rst <examples/README.rst>`_ — a runnable tour of every type
 * `AGENTS.md <AGENTS.md>`_ — working guide for contributors
 * `man/swimflow.1 <man/swimflow.1>`_ — manual page
-* `completions/swimflow.bash <completions/swimflow.bash>`_ — bash completion
 * `editors/nvim/README.rst <editors/nvim/README.rst>`_ — Neovim support
 
 Acknowledgements

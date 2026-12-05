@@ -903,15 +903,23 @@ diagrams from scratch. Those buffers live in the browser tab only; they are
 never written to the served directory and they are gone when the tab is
 closed.
 .SH SHELL COMPLETION
-A bash completion file ships in the source distribution at
-.IR completions/swimflow.bash .
-Source it for the current shell, or install it where bash-completion looks for
-it:
+The binary answers completion requests itself, so there is no completion file
+to install. Add one line to the shell startup file:
 .PP
 .nf
-    source completions/swimflow.bash
-    cp completions/swimflow.bash \e
-        ~/.local/share/bash-completion/completions/swimflow
+    bash        source <(COMPLETE=bash swimflow)
+    zsh         source <(COMPLETE=zsh swimflow)
+    fish        COMPLETE=fish swimflow | source
+    elvish      eval (COMPLETE=elvish swimflow | slurp)
+    powershell  COMPLETE=powershell swimflow | Invoke-Expression
 .fi
+.PP
+Options, diagram types, output formats and file paths are completed. The
+emitted snippet calls plain
+.I swimflow
+from
+.BR PATH ,
+so completion keeps working wherever the binary is installed and needs no
+regeneration after an upgrade.
 .SH LICENSE
 Apache License 2.0.

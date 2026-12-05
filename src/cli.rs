@@ -10,7 +10,25 @@
 //! feature makes both respect the terminal width on every invocation, so the
 //! output re-flows after a resize.
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
+use clap_complete::{ArgValueCandidates, CompletionCandidate};
+
+/// The diagram types, for `--type` completion.
+fn diagram_types() -> Vec<CompletionCandidate> {
+    crate::plugin::Registry::builtin()
+        .names()
+        .into_iter()
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+/// The output formats, for `--format` completion.
+fn output_formats() -> Vec<CompletionCandidate> {
+    crate::render::Format::ALL
+        .into_iter()
+        .map(|format| CompletionCandidate::new(format.as_str()))
+        .collect()
+}
 
 /// `swimflow` command-line arguments.
 #[derive(Parser, Debug)]
@@ -45,7 +63,11 @@ EXAMPLES:
 )]
 pub struct Cli {
     /// Input .diag file (default: stdin).
-    #[arg(help_heading = "Input", value_name = "FILE")]
+    #[arg(
+        help_heading = "Input",
+        value_name = "FILE",
+        value_hint = clap::ValueHint::FilePath
+    )]
     pub input: Option<String>,
 
     /// Diagram type: activity, sequence, tree, treemap, venn, euler, sankey,
@@ -55,6 +77,7 @@ pub struct Cli {
         long = "type",
         value_name = "TYPE",
         help_heading = "Input",
+        add = ArgValueCandidates::new(diagram_types),
         long_help = "Select the diagram type of the input. The type is normally detected from \
 the file extension (.diag, .seq, .tree, .tmap, .venn, .elr, .skey, .sbrst, .mfst) or from the content of the file, so this \
 flag is only needed for files with an unusual extension or for standard input."
@@ -74,6 +97,7 @@ flag is only needed for files with an unusual extension or for standard input."
         short = 'o',
         long,
         help_heading = "Output",
+        value_hint = clap::ValueHint::AnyPath,
         long_help = "Write output to PATH. The special value '-' writes to standard output. \
 When omitted and INPUT is a file, the output is written next to it using the extension of \
 the chosen format."
@@ -85,6 +109,7 @@ the chosen format."
         short = 'f',
         long,
         help_heading = "Output",
+        add = ArgValueCandidates::new(output_formats),
         long_help = "Select the output format. Defaults to svg, or to html when --bundle is given."
     )]
     pub format: Option<String>,
@@ -95,6 +120,7 @@ the chosen format."
         long,
         value_name = "PATH",
         help_heading = "Drill-down",
+        value_hint = clap::ValueHint::AnyPath,
         long_help = "Emit one self-contained interactive HTML file containing every diagram in \
 the loaded document set. Nodes with a ref attribute navigate to the referenced diagram; a \
 breadcrumb, back button, URL hash routing and the Escape key are provided by an inline, \
@@ -107,6 +133,7 @@ dependency-free runtime."
         long,
         value_name = "PATH",
         help_heading = "Rendering",
+        value_hint = clap::ValueHint::FilePath,
         long_help = "Measure, embed and rasterize text with the TrueType/OpenType font at PATH \
 instead of the built-in VL Gothic. The font's declared family name is used for the SVG \
 `@font-face`/`font-family` and for the `usvg` database behind PNG/PDF. Layout is \
@@ -237,6 +264,7 @@ affect a one-shot render only; the server uses its own defaults for them."
         long,
         value_name = "PATH",
         help_heading = "Server",
+        value_hint = clap::ValueHint::FilePath,
         long_help = "Read server configuration from PATH instead of ./.env. A missing file is \
 an error. The SWIMFLOW_ENV environment variable is an alternative way to select the file."
     )]
@@ -249,5 +277,22 @@ impl Cli {
     /// A wrapper so `main.rs` does not need to import `clap` itself.
     pub fn parse_args() -> Cli {
         <Cli as Parser>::parse()
+    }
+
+    /// Answer a shell completion request and exit when `COMPLETE` names a
+    /// shell.
+    ///
+    /// `source <(COMPLETE=bash swimflow)` in `.bashrc` installs the completion;
+    /// zsh, fish, elvish and PowerShell work the same way with their name.
+    ///
+    /// The emitted snippet calls `swimflow` by name rather than the path it
+    /// was started from, so the shell resolves it through `PATH`. Completion
+    /// therefore follows wherever the binary is installed and needs no
+    /// regeneration after an upgrade.
+    pub fn complete() {
+        clap_complete::CompleteEnv::with_factory(<Cli as CommandFactory>::command)
+            .bin("swimflow")
+            .completer("swimflow")
+            .complete();
     }
 }

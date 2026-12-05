@@ -79,8 +79,6 @@ implementation's ``builder.py`` (grid) versus ``metrics.py`` (pixels).
         swimflow.1         manual page (checked against the CLI in tests)
       tests/
         golden/            .diag inputs + expected geometry (JSON) + SVG snapshots
-      completions/
-        swimflow.bash      generated bash completion
       .github/workflows/
         ci.yml             fmt / clippy / test + static musl build
         release.yml        tag `v*` -> gate, cross-platform binaries, GitHub release

@@ -10,6 +10,9 @@ use swimflow::plugin::{self, DumpKind, RenderContext, RenderMode};
 use swimflow::render::{Format, RenderOptions};
 
 fn main() {
+    // A shell completion request writes its answer and exits before any other
+    // output reaches stdout.
+    Cli::complete();
     if let Err(err) = run() {
         eprintln!("swimflow: {err:#}");
         std::process::exit(1);
