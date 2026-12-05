@@ -95,7 +95,9 @@ fn render_inner(
         draw_node(&mut out, &layout, node, index, options);
     }
     for (index, node) in layout.nodes.iter().enumerate() {
-        draw_label(&mut out, &mut text, &layout, node, index, options);
+        draw_label(
+            &mut out, &mut text, &layout, node, index, options, mark_focus,
+        );
     }
     out.push_str("</g>\n");
 
@@ -192,9 +194,10 @@ fn draw_label(
     node: &NodeLayout,
     index: usize,
     options: &RenderOptions,
+    include_hidden: bool,
 ) {
     let line_height = text.line_height();
-    let (box_, max_width) = if node.depth == 0 {
+    let (box_, max_width, visible) = if node.depth == 0 {
         let max_width = (node.r1 as f32 * 1.6).max(1.0);
         let half = max_width / 2.0;
         (
@@ -205,26 +208,39 @@ fn draw_label(
                 y2: (layout.cy as f32 + line_height / 2.0) as i32,
             },
             max_width,
+            true,
         )
     } else {
-        if node.r1 - node.r0 < (line_height * 0.9) as i32 {
-            return;
-        }
         let radius = (node.r0 + node.r1) as f32 / 2.0;
         let angle = node.middle_angle();
         let x = layout.cx as f32 + radius * angle.cos() as f32;
         let y = layout.cy as f32 + radius * angle.sin() as f32;
         let span = node.span();
         let arc = (span * radius as f64) as f32;
-        let max_width = if span >= TAU - 1e-6 {
+        // The straight chord between the endpoints shrinks again once a
+        // segment is larger than half a circle, although the segment still
+        // has plenty of room. Cap it at one diameter then.
+        let chord = if span > PI {
+            2.0 * radius as f64
+        } else {
+            2.0 * radius as f64 * (span / 2.0).sin()
+        } as f32;
+        let fit_width = if span >= TAU - 1e-6 {
             arc
         } else {
-            let chord = (2.0 * radius as f64 * (span / 2.0).sin()) as f32;
             arc.min(chord).abs()
         } * 0.9;
-        if max_width < 6.0 {
+        let visible = node.r1 - node.r0 >= (line_height * 0.9) as i32 && fit_width >= 6.0;
+        if !visible && !include_hidden {
             return;
         }
+        // A hidden label keeps the whole text, so the runtime can show it
+        // when the node becomes the center of a drilled-down view.
+        let max_width = if visible {
+            fit_width
+        } else {
+            text.measure(&node.label, None).width.max(6.0)
+        };
         (
             PixelBox {
                 x1: (x - max_width / 2.0) as i32,
@@ -233,14 +249,33 @@ fn draw_label(
                 y2: (y + line_height / 2.0) as i32,
             },
             max_width,
+            visible,
         )
     };
     if box_.width() < 4 || box_.height() < 4 {
         return;
     }
 
-    let Some(label) = fit(text, &node.label, max_width) else {
-        return;
+    let fitted = if visible {
+        fit(text, &node.label, max_width)
+    } else {
+        Some(node.label.clone())
+    };
+    let (label, box_, visible) = match fitted {
+        Some(label) => (label, box_, visible),
+        None if include_hidden => {
+            let width = text.measure(&node.label, None).width.max(6.0);
+            let x = (box_.x1 as f32 + box_.x2 as f32) / 2.0;
+            let y = (box_.y1 as f32 + box_.y2 as f32) / 2.0;
+            let box_ = PixelBox {
+                x1: (x - width / 2.0) as i32,
+                y1: (y - line_height / 2.0) as i32,
+                x2: (x + width / 2.0) as i32,
+                y2: (y + line_height / 2.0) as i32,
+            };
+            (node.label.clone(), box_, false)
+        }
+        None => return,
     };
     let color = paint(node.attr("textcolor"), TEXT_COLOR);
     let href = link_of(node, options);
@@ -252,9 +287,11 @@ fn draw_label(
         bold: is_bold(&node.attrs, "bold"),
     };
     out.push_str(&format!(
-        "<g class=\"sunburst-label sunburst-depth-{}-label\" data-for=\"{}\">\n",
+        "<g class=\"sunburst-label sunburst-depth-{}-label\" data-for=\"{}\"{}{}>\n",
         node.depth,
-        node_id(index)
+        node_id(index),
+        if visible { "" } else { " data-hidden=\"true\"" },
+        if visible { "" } else { " display=\"none\"" },
     ));
     if let Some(href) = href {
         out.push_str(&format!(
@@ -438,6 +475,28 @@ mod tests {
             assert!(svg.contains(&format!(">{label}</text>")), "{label}: {svg}");
         }
         assert!(svg.contains("<title>Housing: 2</title>"), "{svg}");
+    }
+
+    #[test]
+    fn a_nearly_full_ring_still_gets_its_label() {
+        let svg = svg_of("sunburst { root \"All\"; Almost: 1000; Tiny: 1; }");
+        assert!(svg.contains(">Almost</text>"), "{svg}");
+    }
+
+    #[test]
+    fn a_tiny_segment_keeps_a_hidden_label_for_drill_down() {
+        let ast = parse("sunburst { root \"All\"; Big: 1000; Tiny: 1; }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let bundle = render_bundle(&document.diagrams[0], &RenderOptions::default(), None);
+        assert!(
+            bundle.contains("data-for=\"n2\" data-hidden=\"true\" display=\"none\""),
+            "{bundle}"
+        );
+        assert!(bundle.contains(">Tiny</text>"), "{bundle}");
+        // A standalone file has no runtime to reveal it, so it keeps the
+        // hidden label out of the SVG.
+        let file = render(&document.diagrams[0], &RenderOptions::default());
+        assert!(!file.contains("data-for=\"n2\""), "{file}");
     }
 
     #[test]

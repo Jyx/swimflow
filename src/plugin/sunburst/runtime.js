@@ -153,7 +153,9 @@
     nodes.forEach(function (node) {
       setDisplay(node.el, true);
       var label = labelOf(group, node.id);
-      setDisplay(label, true);
+      // A label the renderer hid as too small stays hidden until its node is
+      // the center of a drilled-down view.
+      if (label) setDisplay(label, label.getAttribute('data-hidden') !== 'true');
       var shape = shapeOf(node.el);
       if (shape) {
         if (shape.tagName.toLowerCase() === 'circle') {

@@ -68,13 +68,16 @@ function click(target) {
   }
 }
 const hidden = (element) => element.getAttribute('display') === 'none';
+const label = (element) => section.querySelectorAll('.sunburst-label')
+  .find((entry) => entry.getAttribute('data-for') === element.getAttribute('data-id'));
 const reset = documentRoot.querySelector('.sunburst-reset');
 
 const code = node('Code');
 const assets = node('Assets');
 const rust = node('Rust');
 const images = node('Images');
-if (!code || !assets || !rust || !images) {
+const tiny = node('Tiny');
+if (!code || !assets || !rust || !images || !tiny) {
   console.error('the fixture is missing one of the test nodes');
   process.exit(2);
 }
@@ -83,6 +86,16 @@ if (!code || !assets || !rust || !images) {
 same('initial focus', group.getAttribute('data-focus'), null);
 same('initial reset disabled', reset.getAttribute('disabled'), '');
 same('initial Code visible', hidden(code), false);
+// A segment too small for a label keeps a hidden label. Focusing it makes
+// that label visible, and leaving the focus hides it again.
+same('Tiny label is hidden', hidden(label(tiny)), true);
+click(tiny);
+same('focused on Tiny', group.getAttribute('data-focus'), tiny.getAttribute('data-id'));
+same('Tiny label is visible when focused', hidden(label(tiny)), false);
+same('Tiny label says what it is', label(tiny).getAttribute('data-for'), tiny.getAttribute('data-id'));
+click(label(tiny).querySelector('text'));
+same('back at the root from Tiny', group.getAttribute('data-focus'), null);
+same('Tiny label is hidden again', hidden(label(tiny)), true);
 
 // Clicking Code makes it the center and shows its child; the other branch is
 // hidden.
@@ -103,8 +116,6 @@ same('reset is disabled again', reset.getAttribute('disabled'), '');
 
 // The label is part of the chart: clicking its text drills in exactly like
 // clicking the segment, and clicking the centered label goes back up.
-const label = (element) => section.querySelectorAll('.sunburst-label')
-  .find((entry) => entry.getAttribute('data-for') === element.getAttribute('data-id'));
 const codeLabel = label(code);
 if (!codeLabel || !codeLabel.querySelector('text')) {
   console.error('the fixture is missing the Code label');
