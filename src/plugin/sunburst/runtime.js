@@ -302,11 +302,11 @@
       node.setAttribute('role', 'button');
       var label = labelOf(group, node.getAttribute('data-id'));
       if (!label) return;
-      // The focus ring is drawn tight around the text; the offset keeps a
-      // little air between the label and the box.
-      label.setAttribute('style', 'cursor:pointer;outline-offset:4px');
-      label.setAttribute('tabindex', '0');
-      label.setAttribute('role', 'button');
+      // A click on the text drills in like a click on the segment, but the
+      // label is not a second tab stop: the segment's <title> already names
+      // it for a screen reader.
+      label.setAttribute('style', 'cursor:pointer');
+      label.setAttribute('aria-hidden', 'true');
     });
     var focus = group.getAttribute('data-focus');
     setFocus(group, focus && focus !== 'n0' ? focus : 'n0');
@@ -362,9 +362,19 @@
     });
 
     document.addEventListener('keydown', function (event) {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
       var target = event.target;
       if (!target || !target.closest) return;
+      // Escape goes one level up from a drilled-down view.
+      if (event.key === 'Escape') {
+        var group = groupOf(target);
+        var current = group ? group.getAttribute('data-focus') : null;
+        if (!current || current === 'n0') return;
+        var focused = group.querySelector('.sunburst-node[data-id="' + current + '"]');
+        setFocus(group, (focused && focused.getAttribute('data-parent')) || 'n0');
+        if (event.preventDefault) event.preventDefault();
+        return;
+      }
+      if (event.key !== 'Enter' && event.key !== ' ') return;
       if (target.closest('.sunburst-reset') || target.closest('a')) return;
       if (activate(target) && event.preventDefault) event.preventDefault();
     });

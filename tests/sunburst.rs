@@ -152,7 +152,7 @@ fn a_bundle_gets_the_drilldown_runtime_and_a_file_does_not() {
         section.svg
     );
     assert!(
-        section.svg.contains(".sunburst-label:focus"),
+        !section.svg.contains(".sunburst-label:focus"),
         "{}",
         section.svg
     );

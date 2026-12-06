@@ -152,12 +152,29 @@ if (!codeLabel || !codeLabel.querySelector('text')) {
   console.error('the fixture is missing the Code label');
   process.exit(2);
 }
-same('label style', codeLabel.getAttribute('style'), 'cursor:pointer;outline-offset:4px');
-same('label tabindex', codeLabel.getAttribute('tabindex'), '0');
+same('label style', codeLabel.getAttribute('style'), 'cursor:pointer');
+same('label is not a tab stop', codeLabel.getAttribute('tabindex'), null);
+same('label is hidden from screen readers', codeLabel.getAttribute('aria-hidden'), 'true');
+same('segment is a tab stop', code.getAttribute('tabindex'), '0');
+same('segment is a button', code.getAttribute('role'), 'button');
 click(codeLabel.querySelector('text'));
 same('label click focuses Code', group.getAttribute('data-focus'), code.getAttribute('data-id'));
 click(label(code).querySelector('text'));
 same('label click on the center goes up', group.getAttribute('data-focus'), null);
+
+// The keyboard: Enter drills in, Escape goes one level up per press.
+function key(name, target) {
+  let prevented = false;
+  listeners.keydown({ key: name, target, preventDefault() { prevented = true; } });
+  return prevented;
+}
+same('Enter is handled', key('Enter', images), true);
+same('Enter focuses Images', group.getAttribute('data-focus'), images.getAttribute('data-id'));
+same('Escape is handled', key('Escape', images), true);
+same('Escape goes up to Assets', group.getAttribute('data-focus'), assets.getAttribute('data-id'));
+key('Escape', assets);
+same('Escape goes up to the root', group.getAttribute('data-focus'), null);
+same('Escape at the root is ignored', key('Escape', assets), false);
 
 // Drill into Images and use the toolbar button to return to the initial view.
 click(images);

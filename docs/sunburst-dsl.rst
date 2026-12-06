@@ -205,9 +205,10 @@ behaviour instead of drilling in. The runtime keeps the current focus in the
 group's ``data-focus`` attribute, so a download from the live preview shows the
 same segment as the center. An SVG, PNG or PDF export of a focused view is
 drawn with that segment as its center; an HTML export keeps every node and
-opens at the focused one. Segments and labels can also be reached with the
-keyboard; a focused segment is marked along its arc instead of with a
-rectangular box around the chart.
+opens at the focused one. Every segment is one stop of the **Tab** key (its
+label is not a second one); **Enter** or **Space** acts like a click and
+**Escape** goes one level up. A focused segment is marked along its arc
+instead of with a rectangular box around the chart.
 
 A standalone SVG, PNG or PDF has **no runtime script and no toolbar**, and the
 core zoom works on a sunburst diagram like on every other type.
