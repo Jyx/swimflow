@@ -144,10 +144,27 @@ fn a_bundle_gets_the_drilldown_runtime_and_a_file_does_not() {
         "{}",
         section.toolbar
     );
+    // A focused segment follows its own outline instead of the rectangular
+    // bounding box of the focusable group.
+    assert!(
+        section.svg.contains(".sunburst-node:focus"),
+        "{}",
+        section.svg
+    );
+    assert!(
+        section.svg.contains(".sunburst-label:focus"),
+        "{}",
+        section.svg
+    );
 
     let file = render(source, RenderMode::Standalone);
     assert!(file.sections[0].scripts.is_empty());
     assert!(file.sections[0].toolbar.is_empty());
+    assert!(
+        !file.sections[0].svg.contains("<style>"),
+        "{}",
+        file.sections[0].svg
+    );
 }
 
 #[test]

@@ -30,6 +30,21 @@ const TEXT_COLOR: &str = "#000000";
 /// The outline width of a segment.
 const NODE_STROKE_WIDTH: i32 = 1;
 
+/// Focus styles for the interactive bundle.
+///
+/// The runtime makes the segment and label groups focusable so a keyboard can
+/// drill into them. The browser's default focus box is the bounding rectangle
+/// of the group, which cuts across the circular rings; suppress it and mark a
+/// keyboard-focused segment with a stroke along its own arc instead. A mouse
+/// click still moves the focus, but no box is drawn around the pie.
+const FOCUS_CSS: &str = "<style>\
+.swimflow-sunburst .sunburst-node:focus,\
+.swimflow-sunburst .sunburst-label:focus { outline: none; }\
+.swimflow-sunburst .sunburst-node:focus-visible path,\
+.swimflow-sunburst .sunburst-node:focus-visible circle { stroke: #2563eb; stroke-width: 3px; }\
+.swimflow-sunburst .sunburst-label:focus-visible { outline: 2px solid #2563eb; outline-offset: 4px; }\
+</style>\n";
+
 /// Render a sunburst as an SVG document.
 pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
     render_inner(diagram, options, None, false, false)
@@ -86,6 +101,9 @@ fn render_inner(
     } else {
         String::new()
     };
+    if mark_focus {
+        out.push_str(FOCUS_CSS);
+    }
     out.push_str(&format!(
         "<g class=\"swimflow-sunburst\" data-cx=\"{}\" data-cy=\"{}\" \
          data-inner-radius=\"{}\" data-radius=\"{}\"{focus_attr}>\n",
