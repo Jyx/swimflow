@@ -700,7 +700,11 @@ fn the_disk_script_replaces_bytes_of_names_that_are_not_utf8() {
     let root = dir.join("disk");
     // A folder name that is not valid UTF-8, next to a valid non-ASCII one.
     let bad = root.join(OsStr::from_bytes(b"caf\xe9"));
-    std::fs::create_dir_all(&bad).unwrap();
+    // Some filesystems (APFS on macOS) refuse names that are not UTF-8.
+    if let Err(err) = std::fs::create_dir_all(&bad) {
+        eprintln!("cannot create a non-UTF-8 name here ({err}); skipping");
+        return;
+    }
     std::fs::write(bad.join("a.txt"), "abc").unwrap();
     write_bytes(&root, "gr\u{fc}n/g.txt", "xy");
 
