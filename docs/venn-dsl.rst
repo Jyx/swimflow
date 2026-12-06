@@ -223,6 +223,10 @@ through the core:
       …
     </g>
 
+The ``<svg>`` element starts with a ``<title>`` (the block name, else the
+center label, else ``Venn diagram``) and a ``<desc>`` that lists the inner
+circle and every outer circle with its size, for screen readers.
+
 The center is ``n0``; outer circles are ``n1``, ``n2``, … in source order.
 The ``data-*`` attributes carry the geometry, so a future runtime can change
 the view without a re-render. The venn diagram is static: it has **no

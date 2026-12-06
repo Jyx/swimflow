@@ -47,6 +47,7 @@ pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
         },
     );
 
+    insert_description(&mut out, diagram, &layout);
     out.push_str("<g class=\"swimflow-venn\">\n");
     draw_shapes(&mut out, &layout, options);
     draw_labels(&mut out, &mut text, &layout, options);
@@ -54,6 +55,40 @@ pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
 
     svg::close_document(&mut out);
     out
+}
+
+/// Put a `<title>` and a `<desc>` right after the `<svg>` start tag, so a
+/// screen reader (and a viewer's tooltip) can name the diagram and list its
+/// sets without reading the drawing.
+fn insert_description(out: &mut String, diagram: &Diagram, layout: &Layout) {
+    let name = diagram
+        .id
+        .clone()
+        .filter(|id| !id.is_empty())
+        .or_else(|| Some(layout.center.label.clone()).filter(|label| !label.is_empty()))
+        .unwrap_or_else(|| "Venn diagram".to_string());
+    let sets: Vec<String> = layout
+        .circles
+        .iter()
+        .map(|circle| title(circle, false))
+        .collect();
+    let count = sets.len();
+    let noun = if count == 1 { "circle" } else { "circles" };
+    let desc = format!(
+        "Venn diagram: inner circle {}, overlapped by {count} {noun}: {}.",
+        title(&layout.center, true),
+        sets.join(", ")
+    );
+    let block = format!(
+        "<title>{}</title>\n<desc>{}</desc>\n",
+        svg::escape_xml(&name),
+        svg::escape_xml(&desc)
+    );
+    let at = out
+        .find("<svg ")
+        .and_then(|start| out[start..].find('\n').map(|end| start + end + 1))
+        .unwrap_or(out.len());
+    out.insert_str(at, &block);
 }
 
 /// The id of a circle in the SVG (the center is `n0`).
@@ -169,7 +204,10 @@ fn draw_label(
         )
     };
 
-    let Some(label) = fit(text, &circle.label, max_width) else {
+    // Bold glyphs are outlined, which makes them a little wider than measured.
+    let bold = is_bold(circle);
+    let fit_width = if bold { max_width - 1.0 } else { max_width };
+    let Some(label) = fit(text, &circle.label, fit_width) else {
         return;
     };
     let half_height = (line_height / 2.0).ceil() as i32;
@@ -188,7 +226,7 @@ fn draw_label(
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline: href.is_some(),
-        bold: is_bold(circle),
+        bold,
     };
     out.push_str(&format!(
         "<g class=\"venn-label venn-{}-label\" data-for=\"{}\">\n",
@@ -382,6 +420,27 @@ mod tests {
         let short = fitted("a very long label", 35.0).unwrap();
         assert!(short.ends_with("..."), "{short:?}");
         assert!(!short.contains('…'), "{short:?}");
+    }
+
+    #[test]
+    fn the_document_has_a_title_and_a_description() {
+        let svg = svg_of("venn Team { center \"All <3\"; A: 80%; B; }");
+        let start = svg.find("<svg ").unwrap();
+        let after_tag = &svg[start + svg[start..].find('\n').unwrap() + 1..];
+        assert!(
+            after_tag.starts_with("<title>Team</title>\n<desc>"),
+            "{svg}"
+        );
+        assert!(
+            svg.contains(
+                "<desc>Venn diagram: inner circle All &lt;3 (100%), overlapped by 2 circles: \
+                 A (80%), B (100%).</desc>"
+            ),
+            "{svg}"
+        );
+        let unnamed = svg_of("venn { X; }");
+        assert!(unnamed.contains("<title>Venn diagram</title>"), "{unnamed}");
+        assert!(unnamed.contains("inner circle center (100%)"), "{unnamed}");
     }
 
     #[test]

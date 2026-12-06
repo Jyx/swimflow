@@ -107,3 +107,59 @@ fn the_layout_and_the_svg_are_deterministic() {
     assert_eq!(layout_of(source), layout_of(source));
     assert_eq!(svg(source), svg(source));
 }
+
+#[test]
+fn the_svg_converts_to_png_and_pdf() {
+    let source = "venn Team { center \"All\" [bold]; A: 80% [style = dashed]; B; C: 40%; }";
+    let svg = svg(source);
+    let font = RenderOptions::default().font;
+    let png = swimflow::core::formats::svg_to_png(&svg, &font, 1.0).expect("png");
+    assert!(png.starts_with(b"\x89PNG"));
+    let pdf = swimflow::core::formats::svg_to_pdf(&svg, &font).expect("pdf");
+    assert!(pdf.starts_with(b"%PDF"));
+}
+
+#[test]
+fn text_as_paths_leaves_no_text_elements() {
+    let ast = parser::parse("venn Team { center \"All\"; A: 80%; B; }").expect("parse");
+    let document = model::build(&ast).expect("model");
+    let options = RenderOptions {
+        text_as_paths: true,
+        ..RenderOptions::default()
+    };
+    let svg = swimflow::plugin::venn::render::render(&document.diagrams[0], &options);
+    assert!(!svg.contains("<text"), "{svg}");
+    usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
+fn many_circles_all_reach_the_center_and_stay_on_the_canvas() {
+    let names: String = (0..12)
+        .map(|i| format!("S{i}: {}%; ", 20 + i * 15))
+        .collect();
+    let source = format!("venn {{ {names} }}");
+    let layout = layout_of(&source);
+    assert_eq!(layout.circles.len(), 12);
+    for circle in &layout.circles {
+        assert!(overlaps(&layout.center, circle), "{circle:?}");
+        assert!(circle.cx - circle.radius >= 0 && circle.cy - circle.radius >= 0);
+        assert!(circle.cx + circle.radius <= layout.width);
+        assert!(circle.cy + circle.radius <= layout.height);
+    }
+    usvg::Tree::from_str(&svg(&source), &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
+fn model_errors_name_the_line() {
+    let options = RenderOptions::default();
+    let load = LoadOptions::default();
+    let overlay = Overlay::new();
+    let context = RenderContext::new(
+        "venn {\n  A;\n  B [class = missing];\n}\n",
+        &options,
+        &load,
+        &overlay,
+    );
+    let err = VennPlugin.render(&context).unwrap_err().to_string();
+    assert!(err.contains("line 3: unknown class: missing"), "{err}");
+}
