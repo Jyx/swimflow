@@ -230,6 +230,20 @@ fn the_gutter_is_capped_and_short_labels_keep_a_small_one() {
 }
 
 #[test]
+fn middle_labels_get_a_halo_and_end_labels_do_not() {
+    let svg = svg(LONG_LABELS);
+    // Only the middle node "Regional transmission grid" has a halo.
+    assert_eq!(svg.matches("class=\"sankey-halo\"").count(), 1, "{svg}");
+    let halo = svg.find("class=\"sankey-halo\"").unwrap();
+    let label = svg[..halo].rfind("class=\"sankey-label\"").unwrap();
+    assert!(svg[label..halo].contains("data-for=\"n1\""), "{svg}");
+    // A flow label sits on its ribbon and gets one too.
+    let labelled = self::svg("sankey { A -> B: 2 [label = \"two\"]; }");
+    assert_eq!(labelled.matches("class=\"sankey-halo\"").count(), 1);
+    usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
 fn the_new_labels_render_as_png_and_pdf_and_as_paths() {
     let font = swimflow::text::FontSpec::default();
     let svg = svg(LONG_LABELS);
@@ -249,6 +263,7 @@ fn the_new_labels_render_as_png_and_pdf_and_as_paths() {
         .svg
         .clone();
     assert!(!paths.contains("<text"), "{paths}");
+    assert!(paths.contains("class=\"sankey-halo\""), "{paths}");
     usvg::Tree::from_str(&paths, &usvg::Options::default()).expect("valid SVG");
 }
 

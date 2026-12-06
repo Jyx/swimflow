@@ -226,8 +226,11 @@ Nodes are numbered ``n0``, ``n1``, … in source order; flows are ``f0``,
 layer's to the right, and a middle layer's above (or below) its bar. The
 left and right label gutters are sized from the widest measured label in
 the first and last layer, so those labels are shown in full; a gutter is at
-least 36 pixels and at most 30% of the canvas width. Labels that still do
-not fit are shortened with **``...``** (three ASCII dots, not the Unicode ellipsis); the full
+least 36 pixels and at most 30% of the canvas width. A middle layer's label
+and a flow label sit over the ribbons, so they are drawn over a white
+outline (a ``<g class="sankey-halo">`` copy of the text) that keeps them
+readable on any link colour. Labels that still do not fit are shortened
+with **``...``** (three ASCII dots, not the Unicode ellipsis); the full
 label and value are always available in an SVG ``<title>``.
 
 Values in ``data-value``, ``data-value-in``, ``data-value-out``, the

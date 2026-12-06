@@ -26,6 +26,10 @@ const TEXT_COLOR: &str = "#000000";
 const NODE_STROKE_WIDTH: i32 = 1;
 /// The default fill opacity of a link.
 const LINK_OPACITY: f64 = 0.45;
+/// The outline drawn under labels that sit over the ribbons.
+const HALO_COLOR: &str = "#ffffff";
+const HALO_WIDTH: i32 = 3;
+const HALO_OPACITY: &str = "0.85";
 
 /// Render a sankey diagram as an SVG document.
 pub fn render(diagram: &Diagram, options: &RenderOptions) -> Result<String, String> {
@@ -257,9 +261,36 @@ fn draw_flow_labels(
             bold: is_bold(&flow.attrs, "bold"),
         };
         out.push_str("<g class=\"sankey-flow-label\">\n");
+        draw_halo(out, text, &box_, &label, &style);
         svg::draw_text(out, text, &box_, &label, &style);
         out.push_str("</g>\n");
     }
+}
+
+/// Draw a white outline under a label that sits on top of the ribbons, so it
+/// stays readable over any link colour. The outline is a copy of the text
+/// stroked wide in a group; the real text is drawn over it. It works for
+/// `<text>` and for glyph paths alike.
+fn draw_halo(
+    out: &mut String,
+    text: &mut TextMeasurer,
+    box_: &PixelBox,
+    label: &str,
+    style: &TextStyle<'_>,
+) {
+    let halo = TextStyle {
+        color: HALO_COLOR,
+        text_as_paths: style.text_as_paths,
+        align: style.align,
+        underline: false,
+        bold: false,
+    };
+    out.push_str(&format!(
+        "<g class=\"sankey-halo\" stroke=\"{HALO_COLOR}\" stroke-width=\"{HALO_WIDTH}\" \
+         stroke-linejoin=\"round\" stroke-opacity=\"{HALO_OPACITY}\" aria-hidden=\"true\">\n"
+    ));
+    svg::draw_text(out, text, box_, label, &halo);
+    out.push_str("</g>\n");
 }
 
 /// The box a flow label is drawn in, centered on a point.
@@ -365,6 +396,7 @@ fn draw_node_labels(
     layout: &Layout,
     options: &RenderOptions,
 ) {
+    let last_layer = layout.layer_x.len().saturating_sub(1);
     for (index, node) in layout.nodes.iter().enumerate() {
         let Some((box_, align)) = node_label_box(text, layout, node) else {
             continue;
@@ -392,6 +424,11 @@ fn draw_node_labels(
                 svg::escape_xml(href),
                 link_target(node)
             ));
+        }
+        // A middle column's label sits above or below its bar, where the
+        // ribbons of the neighbouring nodes pass: it gets a halo.
+        if node.layer != 0 && node.layer != last_layer {
+            draw_halo(out, text, &box_, &label, &style);
         }
         svg::draw_text(out, text, &box_, &label, &style);
         if href.is_some() {
