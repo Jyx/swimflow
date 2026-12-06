@@ -112,13 +112,25 @@ fn build_node(node: &ast::Node, classes: &BTreeMap<&str, &[Attr]>) -> Result<Nod
         .iter()
         .map(|child| build_node(child, classes))
         .collect::<Result<_, _>>()?;
-    let weight = node.value.unwrap_or_else(|| {
-        if children.is_empty() {
-            1.0
-        } else {
-            children.iter().map(|child| child.weight).sum()
+    let weight = match node.value {
+        Some(value) => value,
+        None if children.is_empty() => 1.0,
+        None => {
+            let sum: f64 = children.iter().map(|child| child.weight).sum();
+            // A container without a value takes its children's sum. When they
+            // all weigh 0 it would take no room and vanish with its whole
+            // branch, which is never what the file meant: say so.
+            if sum <= 0.0 {
+                return Err(format!(
+                    "line {}: container `{}` has no value and all of its children \
+                     weigh 0, so it would not be drawn; give it a value or a child \
+                     with a weight",
+                    node.line, node.name
+                ));
+            }
+            sum
         }
-    });
+    };
     let label = attr_value(&attrs, "label")
         .map(str::to_string)
         .unwrap_or_else(|| node.name.clone());
@@ -220,6 +232,16 @@ mod tests {
         let ast = parse("sunburst {\n\n  root \"R\" [class = nope];\n}\n").unwrap();
         let err = build(&ast).unwrap_err();
         assert!(err.starts_with("line 3: "), "{err}");
+    }
+
+    #[test]
+    fn a_container_whose_children_all_weigh_zero_is_an_error() {
+        let ast = parse("sunburst {\n  A: 1;\n  B {\n    B1: 0;\n    B2: 0;\n  }\n}").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.contains("line 3"), "{err}");
+        assert!(err.contains("`B`"), "{err}");
+        // An explicit value, even 0, is what the file asked for.
+        model("sunburst { A: 1; B: 0 { B1: 0; } C: 2 { C1: 0; } }");
     }
 
     #[test]

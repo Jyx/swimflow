@@ -94,6 +94,9 @@ to fill the parent instead of overflowing into their siblings.
 * A container without a value uses the sum of its children, so its children
   fill its wedge.
 * A node with weight 0 takes no room. Zero-weight children are left out.
+* A container without a value whose children all weigh 0 is an **error**
+  that names the container and its line (it would otherwise vanish with its
+  whole branch). Give it a value, even ``0``, to keep it out on purpose.
 * The root is the center circle. Its radius is 18% of the available radius
   (at least 24 pixels), and the remaining radius is divided evenly among the
   deeper levels.
