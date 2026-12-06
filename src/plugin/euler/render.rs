@@ -54,7 +54,7 @@ pub fn render(diagram: &Diagram, options: &RenderOptions) -> Result<String, Stri
         draw_shape(&mut out, set, index, options);
     }
     for (index, set) in layout.sets.iter().enumerate() {
-        draw_label(&mut out, &mut text, set, index, options);
+        draw_label(&mut out, &mut text, set, index, &layout.sets, options);
     }
     out.push_str("</g>\n");
 
@@ -130,17 +130,15 @@ fn draw_label(
     text: &mut TextMeasurer,
     set: &SetLayout,
     index: usize,
+    sets: &[SetLayout],
     options: &RenderOptions,
 ) {
     let line_height = text.line_height();
     let (anchor_x, anchor_y, max_width) = if set.has_children {
         // A parent's label sits at the top, in the gap the ring layout leaves
         // free; children keep the middle of the circle.
-        (
-            set.cx as f32,
-            set.cy as f32 - set.radius as f32 + line_height / 2.0 + 8.0,
-            (set.radius as f32 * 1.6).max(1.0),
-        )
+        let (top, width) = parent_label_band(text, set, index, sets, line_height);
+        (set.cx as f32, top + line_height / 2.0, width)
     } else {
         // Give a shared region's label a little more room than an ordinary
         // leaf while keeping it centred.
@@ -190,6 +188,58 @@ fn draw_label(
         out.push_str("</a>\n");
     }
     out.push_str("</g>\n");
+}
+
+/// Space between a parent's outline and its label.
+const LABEL_INSET: f32 = 6.0;
+
+/// The width of the circle `set` across a text line from `top` to
+/// `top + height`: the shorter of the two chords at the line's edges.
+fn chord_width(set: &SetLayout, top: f32, height: f32) -> f32 {
+    let r = set.radius as f32 - LABEL_INSET;
+    let cy = set.cy as f32;
+    let far = (top - cy).abs().max((top + height - cy).abs());
+    if far >= r {
+        0.0
+    } else {
+        2.0 * (r * r - far * far).sqrt()
+    }
+}
+
+/// Where a parent's label goes: the top of its text line and the width
+/// available there.
+///
+/// Near the top of a circle the chord is short, so a label written there
+/// is cut. The label moves down in small steps until it fits, but never
+/// below the top of the highest child, so it does not cover a nested set.
+/// When it does not fit anywhere, the widest position is used and the
+/// label is shortened.
+fn parent_label_band(
+    text: &mut TextMeasurer,
+    set: &SetLayout,
+    index: usize,
+    sets: &[SetLayout],
+    line_height: f32,
+) -> (f32, f32) {
+    let first = set.cy as f32 - set.radius as f32 + LABEL_INSET;
+    let child_top = sets
+        .iter()
+        .filter(|child| child.parent == Some(index))
+        .map(|child| (child.cy - child.radius) as f32)
+        .fold(f32::INFINITY, f32::min);
+    // Never go past the center: the chord only shrinks again below it.
+    let last = (child_top - LABEL_INSET - line_height)
+        .min(set.cy as f32 - line_height / 2.0)
+        .max(first);
+    let wanted = text.measure(&set.label, None).width;
+    let mut top = first;
+    loop {
+        let width = chord_width(set, top, line_height);
+        if width >= wanted || top >= last {
+            return (top, width.max(1.0));
+        }
+        top = (top + 2.0).min(last);
+    }
 }
 
 fn title(set: &SetLayout) -> String {
@@ -367,6 +417,28 @@ mod tests {
         let short = fitted("a very long label", 35.0).unwrap();
         assert!(short.ends_with("..."), "{short:?}");
         assert!(!short.contains('…'), "{short:?}");
+    }
+
+    #[test]
+    fn a_parent_label_stays_inside_its_circle() {
+        let source = "euler { \"Vertebrate animals\" { A: 40%; B: 40%; } }";
+        let ast = parse(source).unwrap();
+        let document = model::build(&ast).unwrap();
+        let layout = super::super::layout::layout(&document.diagrams[0]);
+        let mut text = TextMeasurer::default_size();
+        let line_height = text.line_height();
+        let parent = &layout.sets[0];
+        let (top, width) = parent_label_band(&mut text, parent, 0, &layout.sets, line_height);
+        let child_top = layout.sets[1..]
+            .iter()
+            .map(|child| (child.cy - child.radius) as f32)
+            .fold(f32::INFINITY, f32::min);
+        assert!(top + line_height <= child_top, "{top} {child_top}");
+        assert!(width <= chord_width(parent, top, line_height) + 0.01);
+        assert!(
+            text.measure("Vertebrate animals", None).width <= width,
+            "{width}"
+        );
     }
 
     #[test]
