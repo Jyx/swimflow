@@ -198,16 +198,20 @@ A set may take part in several overlap groups per scope. Groups that share a
 set are laid out together, while unrelated groups remain separate. An unknown
 name, a self-overlap, a repeated member, an ambiguous name and a group that
 is declared twice are reported as errors with the line of the statement. An
-unknown class or an invalid size attribute names the line of its set. Declaring the same pair as both
-overlapping and disjoint is also an error.
+unknown class or an invalid size attribute names the line of its set.
+Declaring the same pair as both overlapping and disjoint is also an error.
 
 For two sets, the pair is drawn at ``r_a + r_b - 0.6 * min(r_a, r_b)``
 center distance. When groups share a set, a deterministic constraint layout
 keeps the declared intersections partial and keeps undeclared pairs apart
-without declaring them mathematically disjoint. The intersection label is
-scaled to at most 85% of the free common radius, so it stays inside the shared
-area. There is no automatic third intersection: each declared group is laid
-out on its own.
+without declaring them mathematically disjoint. Each pair has a range of
+acceptable distances rather than one fixed distance, so a set can overlap
+several others that stay apart from each other. Three sets that overlap
+pairwise do not get an accidental region shared by all three. The solver
+tries a fixed list of starting arrangements and keeps the first that meets
+every constraint. The intersection label is scaled to at most 85% of the
+free common radius, so it stays inside the shared area and outside every
+other set of the group.
 
 A single overlap naming more than two sets is rejected by the circle backend.
 A non-convex, multi-component geometry backend can represent that
@@ -216,8 +220,10 @@ exists, reporting an error is safer than drawing a different relationship.
 
 Before rendering, the geometry is checked against the relationship model.
 Declared intersections must be present as partial overlaps, declared
-disjoint pairs and unspecified pairs must not overlap accidentally, and
-nested sets must remain inside their parents. A geometry that fails any of
+disjoint pairs and unspecified pairs must not overlap accidentally, three
+pairwise overlapping sets must not share an undeclared region, every overlap
+label must lie in the area it names, and nested sets must remain inside
+their parents. A geometry that fails any of
 these checks is reported as an error.
 
 ``disjoint A, B;`` records an explicitly empty intersection. It is useful in

@@ -63,6 +63,9 @@ pub struct SetLayout {
     /// Whether this set is an overlap label. It has no closed curve of its
     /// own; the shared area between its parents is the intersection.
     pub region: bool,
+    /// For an overlap label, the indices in [`Layout::sets`] of the sets
+    /// whose circles share the region; empty for an ordinary set.
+    pub members: Vec<usize>,
     /// The center in the final, positive canvas coordinates.
     pub cx: i32,
     pub cy: i32,
@@ -112,6 +115,8 @@ struct PlacedUnit<'a> {
 /// A shared region and the member whose hierarchy owns it.
 struct RegionPlaced<'a> {
     parent: usize,
+    /// The members (unit-local indices) whose circles share the region.
+    members: Vec<usize>,
     placed: Placed<'a>,
 }
 
@@ -229,6 +234,68 @@ fn validate_scope(
                         ));
                     }
                 }
+            }
+        }
+    }
+
+    // Three sets that overlap pairwise may or may not share a region of
+    // all three; it must be there exactly when the source declares it.
+    let circle = |index: usize| {
+        let set = &layout.sets[scope_layout[index]];
+        ([set.cx as f64, set.cy as f64], set.radius as f64)
+    };
+    let pairwise = |a: usize, b: usize| {
+        super::model::relationship(overlaps, disjoints, a, b) == Relationship::Overlap
+    };
+    for first in 0..sets.len() {
+        for second in first + 1..sets.len() {
+            for third in second + 1..sets.len() {
+                if !(pairwise(first, second) && pairwise(first, third) && pairwise(second, third)) {
+                    continue;
+                }
+                let depth = triple_depth(&[circle(first), circle(second), circle(third)]);
+                let declared = overlaps.iter().any(|overlap| {
+                    [first, second, third]
+                        .iter()
+                        .all(|member| overlap.members.contains(member))
+                });
+                let names = (&sets[first].label, &sets[second].label, &sets[third].label);
+                if declared && depth <= 1.0 {
+                    return Err(format!(
+                        "geometry validation failed: the region shared by {:?}, {:?} and {:?} is missing",
+                        names.0, names.1, names.2
+                    ));
+                }
+                if !declared && depth >= -1.0 {
+                    return Err(format!(
+                        "geometry validation failed: unintended region shared by {:?}, {:?} and {:?}",
+                        names.0, names.1, names.2
+                    ));
+                }
+            }
+        }
+    }
+
+    // An overlap label must sit in the area its sets share and outside
+    // every other set of the scope.
+    for region in layout.sets.iter().filter(|set| set.region) {
+        let Some(&owner) = region.members.first() else {
+            continue;
+        };
+        if layout.sets[owner].parent != layout_parent {
+            continue;
+        }
+        for &index in &scope_layout {
+            let set = &layout.sets[index];
+            let dx = (set.cx - region.cx) as f64;
+            let dy = (set.cy - region.cy) as f64;
+            let distance = (dx * dx + dy * dy).sqrt();
+            let inside = region.members.contains(&index);
+            if inside && distance >= set.radius as f64 || !inside && distance <= set.radius as f64 {
+                return Err(format!(
+                    "geometry validation failed: the label {:?} is not in the area it names",
+                    region.label
+                ));
             }
         }
     }
@@ -428,6 +495,7 @@ fn pair_unit<'a>(
         ],
         regions: vec![RegionPlaced {
             parent: 0,
+            members: vec![0, 1],
             placed: Placed {
                 dx: 0.0,
                 dy: 0.0,
@@ -447,8 +515,9 @@ fn members_radius(members: &[Placed<'_>]) -> f64 {
 /// Lay out a component whose overlap statements share one or more sets.
 ///
 /// The solver keeps declared intersections partial, keeps all other pairs
-/// disjoint, and uses the same pair distance for every scope. It is a
-/// deterministic relaxation rather than a random force-directed layout.
+/// apart, and creates a region shared by three sets only when the source
+/// declares it. It is a deterministic relaxation rather than a random
+/// force-directed layout.
 fn shared_component_unit<'a>(
     component: &[usize],
     overlaps: &'a [Overlap],
@@ -461,15 +530,24 @@ fn shared_component_unit<'a>(
         .collect();
     let radii: Vec<f64> = members.iter().map(|(_, member)| member.radius).collect();
     let mut intersects = vec![vec![false; members.len()]; members.len()];
+    let mut triples = Vec::new();
     for &group in component {
-        for &first in &overlaps[group].members {
-            for &second in &overlaps[group].members {
-                intersects[local_of[&first]][local_of[&second]] = true;
+        let locals: Vec<usize> = overlaps[group]
+            .members
+            .iter()
+            .map(|member| local_of[member])
+            .collect();
+        for &first in &locals {
+            for &second in &locals {
+                intersects[first][second] = true;
             }
+        }
+        if let [a, b, c] = locals[..] {
+            triples.push(sorted_triple(a, b, c));
         }
     }
 
-    let positions = solve_component(&radii, &intersects);
+    let positions = solve_component(&radii, &intersects, &triples);
     let origin_x = positions.iter().map(|point| point[0]).sum::<f64>() / positions.len() as f64;
     let origin_y = positions.iter().map(|point| point[1]).sum::<f64>() / positions.len() as f64;
 
@@ -489,7 +567,8 @@ fn shared_component_unit<'a>(
         }
         region.region = true;
         regions.push(RegionPlaced {
-            parent: local_of[&overlaps[group].members[0]],
+            parent: local_members[0],
+            members: local_members,
             placed: Placed {
                 dx: point[0] - origin_x,
                 dy: point[1] - origin_y,
@@ -515,94 +594,289 @@ fn shared_component_unit<'a>(
     }
 }
 
+fn sorted_triple(a: usize, b: usize, c: usize) -> [usize; 3] {
+    let mut triple = [a, b, c];
+    triple.sort_unstable();
+    triple
+}
+
+/// How many starting arrangements the solver tries before it gives up.
+const SOLVER_ATTEMPTS: usize = 8;
+/// Relaxation steps per attempt.
+const SOLVER_STEPS: usize = 1_500;
+/// The clear margin, in pixels, that the solver wants between the boundary
+/// cases it must avoid (touching, containment, an accidental shared region).
+const SOLVER_MARGIN: f64 = 3.0;
+
 /// Find circle centers that satisfy the declared intersection graph.
-fn solve_component(radii: &[f64], intersects: &[Vec<bool>]) -> Vec<[f64; 2]> {
+///
+/// Every pair has a range of acceptable distances: a declared pair must
+/// overlap without one circle containing the other, and any other pair must
+/// stay a gap apart. Inside its range a pair is only pulled gently toward a
+/// preferred distance, so several constraints on one set can all be met.
+/// Three mutually overlapping sets share a region only when the source
+/// declares it, so such a triangle prefers a long or a short distance.
+///
+/// The starting arrangements are fixed rotations and mirror images of a
+/// ring; the first one whose result satisfies every constraint wins.
+fn solve_component(
+    radii: &[f64],
+    intersects: &[Vec<bool>],
+    triples: &[[usize; 3]],
+) -> Vec<[f64; 2]> {
+    let count = radii.len();
+    let mut first_result = None;
+    for attempt in 0..SOLVER_ATTEMPTS {
+        let positions = relax(radii, intersects, triples, attempt);
+        if component_ok(&positions, radii, intersects, triples) {
+            return positions;
+        }
+        first_result.get_or_insert(positions);
+    }
+    first_result.unwrap_or_else(|| vec![[0.0, 0.0]; count])
+}
+
+/// The acceptable distance range of a pair and the distance it prefers.
+fn pair_range(
+    radii: &[f64],
+    intersects: &[Vec<bool>],
+    triples: &[[usize; 3]],
+    first: usize,
+    second: usize,
+) -> (f64, f64, f64) {
+    let (a, b) = (radii[first], radii[second]);
+    let small = a.min(b);
+    if !intersects[first][second] {
+        let low = a + b + ROOT_GAP;
+        return (low, f64::INFINITY, low);
+    }
+    let low = (a - b).abs() + (0.2 * small).max(SOLVER_MARGIN);
+    let high = a + b - (0.2 * small).max(SOLVER_MARGIN);
+    let mut in_declared = false;
+    let mut in_undeclared = false;
+    let shared = intersects[first]
+        .iter()
+        .zip(&intersects[second])
+        .enumerate()
+        .filter(|&(third, (&a, &b))| a && b && third != first && third != second);
+    for (third, _) in shared {
+        if triples.contains(&sorted_triple(first, second, third)) {
+            in_declared = true;
+        } else {
+            in_undeclared = true;
+        }
+    }
+    let preferred = if in_undeclared && !in_declared {
+        // Far apart, so the three lenses do not meet in the middle.
+        a + b - 0.2 * small
+    } else {
+        a + b - PAIR_OVERLAP * small
+    };
+    (low, high.max(low), preferred.clamp(low, high.max(low)))
+}
+
+fn relax(
+    radii: &[f64],
+    intersects: &[Vec<bool>],
+    triples: &[[usize; 3]],
+    attempt: usize,
+) -> Vec<[f64; 2]> {
     let count = radii.len();
     let scale = radii.iter().copied().fold(0.0, f64::max).max(1.0) * 2.15;
+    let rotation = attempt / 2;
+    let mirror = attempt % 2 == 1;
     let mut positions: Vec<[f64; 2]> = (0..count)
         .map(|index| {
-            let angle = TAU * index as f64 / count as f64;
+            let slot = (index + rotation) % count;
+            let slot = if mirror { (count - slot) % count } else { slot };
+            let angle = TAU * slot as f64 / count as f64 + 0.3 * attempt as f64;
             [scale * angle.cos(), scale * angle.sin()]
         })
         .collect();
 
-    for _ in 0..2_500 {
-        let mut forces = vec![[0.0, 0.0]; count];
+    let ranges: Vec<Vec<(f64, f64, f64)>> = (0..count)
+        .map(|first| {
+            (0..count)
+                .map(|second| pair_range(radii, intersects, triples, first, second))
+                .collect()
+        })
+        .collect();
+
+    for _ in 0..SOLVER_STEPS {
+        let mut moves = vec![[0.0, 0.0]; count];
         for first in 0..count {
             for second in first + 1..count {
                 let dx = positions[first][0] - positions[second][0];
                 let dy = positions[first][1] - positions[second][1];
                 let distance = (dx * dx + dy * dy).sqrt().max(0.001);
-                let target = if intersects[first][second] {
-                    let difference = (radii[first] - radii[second]).abs() + 1.0;
-                    (0.65 * (radii[first] + radii[second])).max(difference)
+                let (low, high, preferred) = ranges[first][second];
+                // A violated range is corrected firmly, a met one only
+                // nudged toward the preferred distance.
+                let error = if distance < low {
+                    0.25 * (distance - low)
+                } else if distance > high {
+                    0.25 * (distance - high)
+                } else if high.is_finite() {
+                    0.02 * (distance - preferred)
                 } else {
-                    radii[first] + radii[second] + ROOT_GAP
+                    0.0
                 };
-                let correction = -0.08 * (distance - target);
-                let first_weight = 1.0 / radii[first].max(1.0);
-                let second_weight = 1.0 / radii[second].max(1.0);
-                forces[first][0] += correction * dx / distance * first_weight;
-                forces[first][1] += correction * dy / distance * first_weight;
-                forces[second][0] -= correction * dx / distance * second_weight;
-                forces[second][1] -= correction * dy / distance * second_weight;
+                if error == 0.0 {
+                    continue;
+                }
+                // The larger set moves less.
+                let total = radii[first] + radii[second];
+                let first_share = radii[second] / total;
+                let second_share = radii[first] / total;
+                let (ux, uy) = (dx / distance, dy / distance);
+                moves[first][0] -= error * ux * first_share;
+                moves[first][1] -= error * uy * first_share;
+                moves[second][0] += error * ux * second_share;
+                moves[second][1] += error * uy * second_share;
             }
         }
-        for (position, force) in positions.iter_mut().zip(forces) {
-            position[0] += force[0];
-            position[1] += force[1];
+        for (position, step) in positions.iter_mut().zip(moves) {
+            position[0] += step[0];
+            position[1] += step[1];
         }
     }
     positions
 }
 
-/// Find a point in the common area of a group and the radius available there.
+/// Whether a solved component meets every constraint with a clear margin.
+fn component_ok(
+    positions: &[[f64; 2]],
+    radii: &[f64],
+    intersects: &[Vec<bool>],
+    triples: &[[usize; 3]],
+) -> bool {
+    let count = radii.len();
+    for first in 0..count {
+        for second in first + 1..count {
+            let distance = point_distance(positions[first], positions[second]);
+            let (a, b) = (radii[first], radii[second]);
+            if intersects[first][second] {
+                if distance >= a + b - SOLVER_MARGIN || distance <= (a - b).abs() + SOLVER_MARGIN {
+                    return false;
+                }
+            } else if distance <= a + b + SOLVER_MARGIN {
+                return false;
+            }
+        }
+    }
+    for first in 0..count {
+        for second in first + 1..count {
+            for third in second + 1..count {
+                if !(intersects[first][second]
+                    && intersects[first][third]
+                    && intersects[second][third])
+                {
+                    continue;
+                }
+                let circles = [
+                    (positions[first], radii[first]),
+                    (positions[second], radii[second]),
+                    (positions[third], radii[third]),
+                ];
+                let depth = triple_depth(&circles);
+                let declared = triples.contains(&[first, second, third]);
+                if declared && depth < SOLVER_MARGIN || !declared && depth > -SOLVER_MARGIN {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn point_distance(a: [f64; 2], b: [f64; 2]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
+}
+
+/// How far three pairwise overlapping circles reach into each other.
+///
+/// The shared region of three such circles, if there is one, has corners
+/// where two of the outlines cross. The result is the largest depth of
+/// such a crossing inside the third circle: positive when the three share
+/// a region, negative (the distance to the nearest miss) when they do not.
+pub(crate) fn triple_depth(circles: &[([f64; 2], f64); 3]) -> f64 {
+    let mut best = f64::NEG_INFINITY;
+    for (a, b, c) in [(0, 1, 2), (0, 2, 1), (1, 2, 0)] {
+        for point in crossings(circles[a], circles[b]) {
+            let (center, radius) = circles[c];
+            best = best.max(radius - point_distance(point, center));
+        }
+    }
+    best
+}
+
+/// The points where two circle outlines cross (none, or two).
+fn crossings(first: ([f64; 2], f64), second: ([f64; 2], f64)) -> Vec<[f64; 2]> {
+    let ((p, r0), (q, r1)) = (first, second);
+    let d = point_distance(p, q);
+    if d <= f64::EPSILON || d >= r0 + r1 || d <= (r0 - r1).abs() {
+        return Vec::new();
+    }
+    let along = (d * d + r0 * r0 - r1 * r1) / (2.0 * d);
+    let across = (r0 * r0 - along * along).max(0.0).sqrt();
+    let (ux, uy) = ((q[0] - p[0]) / d, (q[1] - p[1]) / d);
+    let base = [p[0] + along * ux, p[1] + along * uy];
+    vec![
+        [base[0] - across * uy, base[1] + across * ux],
+        [base[0] + across * uy, base[1] - across * ux],
+    ]
+}
+
+/// Find a point in the area shared by `members` and by no other set of the
+/// component, and the radius available around it.
+///
+/// The point starts at the centroid of the members and climbs toward the
+/// largest clearance: inside every member and outside every other circle.
+/// A soft minimum gives a stable direction while several circles have
+/// similar clearances, then sharpens toward the limiting one.
 fn common_point(positions: &[[f64; 2]], radii: &[f64], members: &[usize]) -> ([f64; 2], f64) {
     let mut point = [0.0, 0.0];
     for &member in members {
         point[0] += positions[member][0] / members.len() as f64;
         point[1] += positions[member][1] / members.len() as f64;
     }
+    // A positive clearance means the point is on the right side of the
+    // outline of circle `index`, by that many pixels.
+    let clearance_of = |point: [f64; 2], index: usize| {
+        let distance = point_distance(point, positions[index]);
+        if members.contains(&index) {
+            radii[index] - distance
+        } else {
+            distance - radii[index]
+        }
+    };
 
-    // Maximize the clearance from the point to the nearest circle boundary.
-    // A soft minimum gives a stable direction while several circles have
-    // similar clearances, then sharpens toward the limiting member.
     for step in 0..2_000 {
         let temperature = 10.0 * 0.995_f64.powi(step);
-        let clearances: Vec<f64> = members
-            .iter()
-            .map(|&member| {
-                let dx = point[0] - positions[member][0];
-                let dy = point[1] - positions[member][1];
-                radii[member] - (dx * dx + dy * dy).sqrt()
-            })
+        let clearances: Vec<f64> = (0..positions.len())
+            .map(|index| clearance_of(point, index))
             .collect();
-        let maximum = clearances.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        let weights: Vec<f64> = clearances
-            .iter()
-            .map(|&clearance| ((maximum - clearance) / temperature).exp())
-            .collect();
-        let weight_sum = weights.iter().sum::<f64>().max(0.001);
+        let minimum = clearances.iter().copied().fold(f64::INFINITY, f64::min);
         let mut direction = [0.0, 0.0];
-        for ((&member, _), &weight) in members.iter().zip(&clearances).zip(&weights) {
-            let dx = point[0] - positions[member][0];
-            let dy = point[1] - positions[member][1];
+        let mut weight_sum = 0.0;
+        for (index, &clearance) in clearances.iter().enumerate() {
+            let weight = ((minimum - clearance) / temperature).exp();
+            weight_sum += weight;
+            let dx = point[0] - positions[index][0];
+            let dy = point[1] - positions[index][1];
             let distance = (dx * dx + dy * dy).sqrt().max(0.001);
-            let weight = weight / weight_sum;
-            direction[0] -= dx / distance * weight;
-            direction[1] -= dy / distance * weight;
+            // Toward a member's center, away from any other one.
+            let sign = if members.contains(&index) { -1.0 } else { 1.0 };
+            direction[0] += sign * dx / distance * weight;
+            direction[1] += sign * dy / distance * weight;
         }
-        point[0] += direction[0] * 0.08;
-        point[1] += direction[1] * 0.08;
+        let weight_sum = f64::max(weight_sum, 0.001);
+        point[0] += direction[0] / weight_sum * 0.08;
+        point[1] += direction[1] / weight_sum * 0.08;
     }
 
-    let clearance = members
-        .iter()
-        .map(|&member| {
-            let dx = positions[member][0] - point[0];
-            let dy = positions[member][1] - point[1];
-            radii[member] - (dx * dx + dy * dy).sqrt()
-        })
+    let clearance = (0..positions.len())
+        .map(|index| clearance_of(point, index))
         .fold(f64::INFINITY, f64::min);
     (point, clearance)
 }
@@ -730,8 +1004,11 @@ fn emit_unit(
     shift_y: f64,
     out: &mut Vec<SetLayout>,
 ) {
-    let first = out.len();
+    // A member is followed by its own nested sets, so remember where each
+    // one starts.
+    let mut member_at = Vec::with_capacity(unit.members.len());
     for member in &unit.members {
+        member_at.push(out.len());
         emit(
             &member.node,
             depth,
@@ -744,16 +1021,22 @@ fn emit_unit(
         );
     }
     for region in &unit.regions {
+        let at = out.len();
         emit(
             &region.placed.node,
             depth + 1,
-            Some(first + region.parent),
+            Some(member_at[region.parent]),
             cx + region.placed.dx,
             cy + region.placed.dy,
             shift_x,
             shift_y,
             out,
         );
+        out[at].members = region
+            .members
+            .iter()
+            .map(|&local| member_at[local])
+            .collect();
     }
 }
 
@@ -778,6 +1061,7 @@ fn emit(
         parent,
         has_children: !node.units.is_empty(),
         region: node.region,
+        members: Vec::new(),
         cx: (cx + shift_x).round() as i32,
         cy: (cy + shift_y).round() as i32,
         radius: radius(node.radius),
@@ -924,6 +1208,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn checked(source: &str) -> Layout {
+        let ast = parse(source).unwrap();
+        let document = model::build(&ast).unwrap();
+        let layout = layout(&document.diagrams[0]);
+        validate(&document.diagrams[0], &layout).unwrap_or_else(|err| panic!("{err}: {layout:?}"));
+        layout
+    }
+
+    fn named<'a>(layout: &'a Layout, label: &str) -> &'a SetLayout {
+        layout.sets.iter().find(|set| set.label == label).unwrap()
+    }
+
+    #[test]
+    fn one_set_can_overlap_four_others_that_stay_apart() {
+        let layout = checked(
+            "euler { A; B; C; D; E; overlap A,B {x;} overlap A,C {x;} overlap A,D {x;} overlap A,E {x;} }",
+        );
+        let a = named(&layout, "A");
+        for other in ["B", "C", "D", "E"] {
+            assert!(overlaps(a, named(&layout, other)), "{other}: {layout:?}");
+        }
+    }
+
+    #[test]
+    fn three_pairwise_overlaps_do_not_add_a_shared_middle() {
+        let layout = checked(
+            "euler { A; B; C; overlap A, B { AB; } overlap B, C { BC; } overlap A, C { AC; } }",
+        );
+        let circle = |label: &str| {
+            let set = named(&layout, label);
+            ([set.cx as f64, set.cy as f64], set.radius as f64)
+        };
+        assert!(triple_depth(&[circle("A"), circle("B"), circle("C")]) < 0.0);
+        // Each label is outside the third circle.
+        let ab = named(&layout, "AB");
+        assert!(distance(ab, named(&layout, "C")) > named(&layout, "C").radius as f64);
+    }
+
+    #[test]
+    fn a_region_belongs_to_its_own_sets_after_nested_ones() {
+        let layout =
+            checked("euler { A { X; Y; } B; C; overlap A, B { AB; } overlap B, C { BC; } }");
+        let bc = named(&layout, "BC");
+        let b = layout.sets.iter().position(|set| set.label == "B").unwrap();
+        let c = layout.sets.iter().position(|set| set.label == "C").unwrap();
+        assert_eq!(bc.parent, Some(b), "{layout:?}");
+        assert_eq!(bc.members, [b, c], "{layout:?}");
+    }
+
+    #[test]
+    fn geometry_validation_detects_a_misplaced_label() {
+        let ast = parse("euler { A: 70%; B: 70%; overlap A, B { Both; } }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let mut layout = layout(&document.diagrams[0]);
+        layout.sets[2].cx = layout.sets[0].cx;
+        let err = validate(&document.diagrams[0], &layout).unwrap_err();
+        assert!(err.contains("not in the area it names"), "{err}");
     }
 
     #[test]
