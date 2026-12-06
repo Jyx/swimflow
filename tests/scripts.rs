@@ -527,11 +527,11 @@ fn a_git_name_with_a_path_is_its_last_part_unless_full_names() {
 }
 
 // ---------------------------------------------------------------------------
-// scripts/disk_to_sunburst.py
+// scripts/disk-diagram.py
 // ---------------------------------------------------------------------------
 
 fn disk_script() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts/disk_to_sunburst.py")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts/disk-diagram.py")
 }
 
 /// A Python 3 for the script, which needs no third-party modules.
@@ -727,4 +727,58 @@ fn the_disk_script_replaces_bytes_of_names_that_are_not_utf8() {
         .map(|n| n.name.as_str())
         .collect();
     assert_eq!(names, ["caf\u{fffd}", "gr\u{fc}n"], "{source}");
+}
+
+#[test]
+fn the_disk_script_can_write_a_treemap_with_the_same_numbers() {
+    let Some(python) = any_python() else {
+        eprintln!("no python3; skipping");
+        return;
+    };
+    let dir = common::TempDir::new("swimflow-script-disk-tmap-");
+    let root = dir.join("disk");
+    disk_tree(&root);
+
+    let output = run_disk(
+        &python,
+        &root,
+        &[
+            "--format",
+            "treemap",
+            "--max-depth",
+            "2",
+            "-x",
+            ".hidden,skip",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let source = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        source.contains("treemap \"Disk usage of disk\""),
+        "{source}"
+    );
+    assert!(source.contains("showvalue = false;"), "{source}");
+    use swimflow::plugin::treemap::{model as tmap_model, parser as tmap_parser};
+    let document = tmap_model::build(&tmap_parser::parse(&source).expect("parse")).expect("model");
+    let d = &document.diagrams[0];
+    let names: Vec<&str> = d.children.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["alpha", "beta"], "{source}");
+    assert_eq!(d.children[0].weight, 5.0, "{source}");
+    assert_eq!(d.children[0].label, "alpha\n5 B", "{source}");
+
+    // The default file extension follows the format.
+    let base = dir.join("out");
+    let status = Command::new(&python)
+        .arg(disk_script())
+        .arg(&root)
+        .args(["--format", "treemap", "-o"])
+        .arg(&base)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(dir.join("out.tmap").exists());
 }
