@@ -25,8 +25,9 @@
     return text === '-0' ? '0' : text;
   }
 
+  // Angles are measured clockwise from the top (12 o'clock), as in render.rs.
   function point(cx, cy, radius, angle) {
-    return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
+    return [cx + radius * Math.sin(angle), cy - radius * Math.cos(angle)];
   }
 
   function pair(value) {

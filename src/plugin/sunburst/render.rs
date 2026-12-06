@@ -231,8 +231,8 @@ fn draw_label(
     } else {
         let radius = (node.r0 + node.r1) as f32 / 2.0;
         let angle = node.middle_angle();
-        let x = layout.cx as f32 + radius * angle.cos() as f32;
-        let y = layout.cy as f32 + radius * angle.sin() as f32;
+        let x = layout.cx as f32 + radius * angle.sin() as f32;
+        let y = layout.cy as f32 - radius * angle.cos() as f32;
         let span = node.span();
         let arc = (span * radius as f64) as f32;
         // The straight chord between the endpoints shrinks again once a
@@ -378,10 +378,12 @@ fn arc_path(cx: i32, cy: i32, r0: i32, r1: i32, start: f64, end: f64) -> String 
     )
 }
 
+/// The point at `radius` and `angle`. The angle is measured clockwise from
+/// the top (12 o'clock), as in `runtime.js`.
 fn point(cx: i32, cy: i32, radius: i32, angle: f64) -> (f32, f32) {
     (
-        cx as f32 + radius as f32 * angle.cos() as f32,
-        cy as f32 + radius as f32 * angle.sin() as f32,
+        cx as f32 + radius as f32 * angle.sin() as f32,
+        cy as f32 - radius as f32 * angle.cos() as f32,
     )
 }
 
@@ -583,6 +585,15 @@ mod tests {
         assert!(svg.contains("data-parent=\"n1\""), "{svg}");
         assert!(svg.contains("data-depth=\"2\""), "{svg}");
         assert!(svg.contains("data-r1=\""), "{svg}");
+    }
+
+    #[test]
+    fn the_first_segment_starts_at_the_top_and_runs_clockwise() {
+        // The path starts on the outer arc at angle 0: straight above the
+        // center.
+        let d = arc_path(100, 100, 10, 50, 0.0, PI / 2.0);
+        assert!(d.starts_with("M100,50 A50,50 0 0 1 150,100"), "{d}");
+        assert_eq!(point(100, 100, 50, PI), (100.0, 150.0));
     }
 
     #[test]
