@@ -34,6 +34,9 @@ pub const PAIR_OVERLAP: f64 = 0.6;
 pub const TRIPLE_OVERLAP: f64 = 1.0;
 /// How much of the free lens radius the intersection set may use.
 pub const PAIR_REGION: f64 = 0.85;
+/// The smallest shared width of an overlapping pair, in pixels, as long as
+/// the smaller set is large enough to keep it a partial overlap.
+pub const MIN_OVERLAP: f64 = 4.0;
 /// Default minimum canvas size.
 pub const DEFAULT_WIDTH: i32 = 0;
 pub const DEFAULT_HEIGHT: i32 = 0;
@@ -226,14 +229,18 @@ fn validate_scope(
                 Relationship::Overlap => {
                     if distance >= sum - 1.0 {
                         return Err(format!(
-                            "geometry validation failed: declared intersection between {:?} and {:?} is missing",
-                            sets[first].label, sets[second].label
+                            "geometry validation failed: declared intersection between {:?} and {:?} is missing{}",
+                            sets[first].label,
+                            sets[second].label,
+                            size_hint(a, b)
                         ));
                     }
                     if distance <= difference + 1.0 {
                         return Err(format!(
-                            "geometry validation failed: declared intersection between {:?} and {:?} became containment",
-                            sets[first].label, sets[second].label
+                            "geometry validation failed: declared intersection between {:?} and {:?} became containment{}",
+                            sets[first].label,
+                            sets[second].label,
+                            size_hint(a, b)
                         ));
                     }
                 }
@@ -352,6 +359,20 @@ fn validate_scope(
     Ok(())
 }
 
+/// A hint for an overlap that the integer geometry cannot draw: one set is
+/// too small next to the other.
+fn size_hint(a: &SetLayout, b: &SetLayout) -> String {
+    let (small, large) = if a.radius <= b.radius { (a, b) } else { (b, a) };
+    if small.radius as f64 >= 2.0 * MIN_OVERLAP {
+        return String::new();
+    }
+    format!(
+        "; {:?} ({}px) is too small next to {:?} ({}px) to share a visible area, \
+         so make {:?} larger or {:?} smaller",
+        small.label, small.radius, large.label, large.radius, small.label, large.label
+    )
+}
+
 /// Measure the sets of one scope and group overlapping sets into units.
 ///
 /// Overlap statements that share a set form one component. This lets a set
@@ -468,7 +489,8 @@ fn pair_unit<'a>(
     second: Measured<'a>,
     mut region: Measured<'a>,
 ) -> MeasuredUnit<'a> {
-    let shared = PAIR_OVERLAP * first.radius.min(second.radius);
+    let smaller = first.radius.min(second.radius);
+    let shared = (PAIR_OVERLAP * smaller).max(MIN_OVERLAP.min(smaller));
     let distance = (first.radius + second.radius - shared).max(1.0);
 
     // Put the shared area at the unit center. The circles need not have

@@ -199,7 +199,10 @@ unknown class or an invalid size attribute names the line of its set.
 Declaring the same pair as both overlapping and disjoint is also an error.
 
 For two sets, the pair is drawn at ``r_a + r_b - 0.6 * min(r_a, r_b)``
-center distance. When groups share a set, a deterministic constraint layout
+center distance; the shared width is at least 4 px while the smaller circle
+is big enough for that. A circle of a few pixels next to a huge one cannot
+show a visible shared area: the geometry check then says which set is too
+small and suggests making it larger or the other set smaller. When groups share a set, a deterministic constraint layout
 keeps the declared intersections partial and keeps undeclared pairs apart
 without declaring them mathematically disjoint. Each pair has a range of
 acceptable distances rather than one fixed distance, so a set can overlap

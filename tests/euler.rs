@@ -266,3 +266,16 @@ fn the_layout_and_the_svg_are_deterministic() {
     assert_eq!(layout_of(source), layout_of(source));
     assert_eq!(svg(source), svg(source));
 }
+
+#[test]
+fn a_tiny_set_can_overlap_a_huge_one_or_is_told_to_grow() {
+    let layout = layout_of("euler { A: 3%; B: 1000%; overlap A, B { AB; } }");
+    assert!(overlaps(&layout.sets[0], &layout.sets[1]), "{layout:?}");
+
+    let ast = parser::parse("euler { A: 1%; B: 1000%; overlap A, B { AB; } }").expect("parse");
+    let document = model::build(&ast).expect("model");
+    let layout = layout::layout(&document.diagrams[0]);
+    let err = layout::validate(&document.diagrams[0], &layout).expect_err("too small");
+    assert!(err.contains("too small next to"), "{err}");
+    assert!(err.contains("make \"A\" larger"), "{err}");
+}
