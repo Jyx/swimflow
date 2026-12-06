@@ -82,6 +82,37 @@ if (!code || !assets || !rust || !images || !tiny) {
   process.exit(2);
 }
 
+// The runtime's fit test agrees with the renderer: every label the renderer
+// drew in the full view passes `boxFits` at its own segment.
+{
+  const api = sandbox.swimflowSunburst;
+  const num = (element, name) => parseFloat(element.getAttribute('data-' + name)) || 0;
+  const cx = num(group, 'cx');
+  const cy = num(group, 'cy');
+  const height = num(group, 'label-height');
+  same('label height is set', height > 0, true);
+  let checked = 0;
+  for (const entry of section.querySelectorAll('.sunburst-node')) {
+    if (entry.getAttribute('data-depth') === '0') continue;
+    const text = label(entry);
+    if (!text || text.getAttribute('data-hidden') === 'true') continue;
+    const start = num(entry, 'angle-start');
+    const end = num(entry, 'angle-end');
+    const r0 = num(entry, 'r0');
+    const r1 = num(entry, 'r1');
+    const middle = (start + end) / 2;
+    const radius = (r0 + r1) / 2;
+    const x = cx + radius * Math.sin(middle);
+    const y = cy - radius * Math.cos(middle);
+    same(`label of ${entry.getAttribute('data-label')} fits`,
+      api.boxFits(cx, cy, r0, r1, start, end, x, y, num(text, 'text-width'), height), true);
+    checked++;
+  }
+  same('labels were checked', checked > 0, true);
+  // A box wider than the whole chart never fits.
+  same('a huge box does not fit', api.boxFits(cx, cy, 10, 20, 0, 1, cx, cy - 15, 1000, 4), false);
+}
+
 // The initial view is the whole diagram and the button is disabled.
 same('initial focus', group.getAttribute('data-focus'), null);
 same('initial reset disabled', reset.getAttribute('disabled'), '');

@@ -106,8 +106,12 @@ fn render_inner(
     }
     out.push_str(&format!(
         "<g class=\"swimflow-sunburst\" data-cx=\"{}\" data-cy=\"{}\" \
-         data-inner-radius=\"{}\" data-radius=\"{}\"{focus_attr}>\n",
-        layout.cx, layout.cy, layout.inner_radius, layout.radius,
+         data-inner-radius=\"{}\" data-radius=\"{}\" data-label-height=\"{}\"{focus_attr}>\n",
+        layout.cx,
+        layout.cy,
+        layout.inner_radius,
+        layout.radius,
+        svg::fmt(text.line_height() * LABEL_HEIGHT),
     ));
     for (index, node) in layout.nodes.iter().enumerate() {
         draw_node(&mut out, &layout, node, index, options);
@@ -233,22 +237,23 @@ fn draw_label(
         let angle = node.middle_angle();
         let x = layout.cx as f32 + radius * angle.sin() as f32;
         let y = layout.cy as f32 - radius * angle.cos() as f32;
-        let span = node.span();
-        let arc = (span * radius as f64) as f32;
-        // The straight chord between the endpoints shrinks again once a
-        // segment is larger than half a circle, although the segment still
-        // has plenty of room. Cap it at one diameter then.
-        let chord = if span > PI {
-            2.0 * radius as f64
-        } else {
-            2.0 * radius as f64 * (span / 2.0).sin()
-        } as f32;
-        let fit_width = if span >= TAU - 1e-6 {
-            arc
-        } else {
-            arc.min(chord).abs()
-        } * 0.9;
-        let visible = node.r1 - node.r0 >= (line_height * 0.9) as i32 && fit_width >= 6.0;
+        // The label is horizontal, so the room it has depends on where the
+        // segment is: at the top it runs along the ring, at the sides it
+        // runs across it. Find the widest box around the label point that
+        // stays inside the segment.
+        let fit_width = fit_box_width(
+            layout.cx as f64,
+            layout.cy as f64,
+            node.r0 as f64,
+            node.r1 as f64,
+            node.angle_start,
+            node.angle_end,
+            x as f64,
+            y as f64,
+            (line_height * LABEL_HEIGHT) as f64,
+        ) as f32
+            * 0.95;
+        let visible = fit_width >= 6.0;
         if !visible && !include_hidden {
             return;
         }
@@ -305,9 +310,11 @@ fn draw_label(
         bold: is_bold(&node.attrs, "bold"),
     };
     out.push_str(&format!(
-        "<g class=\"sunburst-label sunburst-depth-{}-label\" data-for=\"{}\"{}{}>\n",
+        "<g class=\"sunburst-label sunburst-depth-{}-label\" data-for=\"{}\" \
+         data-text-width=\"{}\"{}{}>\n",
         node.depth,
         node_id(index),
+        svg::fmt(text.measure(&label, None).width),
         if visible { "" } else { " data-hidden=\"true\"" },
         if visible { "" } else { " display=\"none\"" },
     ));
@@ -323,6 +330,78 @@ fn draw_label(
         out.push_str("</a>\n");
     }
     out.push_str("</g>\n");
+}
+
+/// The share of the line height a label needs inside its segment.
+const LABEL_HEIGHT: f32 = 0.9;
+
+/// Whether the box of `width` x `height` centred on (`x`, `y`) lies inside the
+/// annular sector `r0..r1`, `start..end`. The box edges are sampled; the same
+/// test is ported as `boxFits` in `runtime.js`.
+#[allow(clippy::too_many_arguments)]
+pub fn box_fits(
+    cx: f64,
+    cy: f64,
+    r0: f64,
+    r1: f64,
+    start: f64,
+    end: f64,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> bool {
+    let span = end - start;
+    let full = span >= TAU - 1e-6;
+    const STEPS: usize = 8;
+    for row in [y - height / 2.0, y, y + height / 2.0] {
+        for step in 0..=STEPS {
+            let px = x - width / 2.0 + width * step as f64 / STEPS as f64;
+            let dx = px - cx;
+            let dy = row - cy;
+            let r = (dx * dx + dy * dy).sqrt();
+            if r < r0 || r > r1 {
+                return false;
+            }
+            if !full {
+                let angle = dx.atan2(-dy);
+                if (angle - start).rem_euclid(TAU) > span {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+/// The widest box of `height` centred on (`x`, `y`) that [`box_fits`] the
+/// sector, or 0 when not even a sliver fits.
+#[allow(clippy::too_many_arguments)]
+fn fit_box_width(
+    cx: f64,
+    cy: f64,
+    r0: f64,
+    r1: f64,
+    start: f64,
+    end: f64,
+    x: f64,
+    y: f64,
+    height: f64,
+) -> f64 {
+    let fits = |width: f64| box_fits(cx, cy, r0, r1, start, end, x, y, width, height);
+    if !fits(1.0) {
+        return 0.0;
+    }
+    let (mut low, mut high) = (1.0, 2.0 * r1);
+    for _ in 0..30 {
+        let middle = (low + high) / 2.0;
+        if fits(middle) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    low
 }
 
 /// The path of one annular sector. Angles are radians, clockwise from the top.
@@ -508,9 +587,13 @@ mod tests {
         let ast = parse("sunburst { root \"All\"; Big: 1000; Tiny: 1; }").unwrap();
         let document = model::build(&ast).unwrap();
         let bundle = render_bundle(&document.diagrams[0], &RenderOptions::default(), None);
+        let tiny = bundle
+            .lines()
+            .find(|line| line.contains("data-for=\"n2\""))
+            .expect("the Tiny label");
         assert!(
-            bundle.contains("data-for=\"n2\" data-hidden=\"true\" display=\"none\""),
-            "{bundle}"
+            tiny.contains("data-hidden=\"true\" display=\"none\""),
+            "{tiny}"
         );
         assert!(bundle.contains(">Tiny</text>"), "{bundle}");
         // A standalone file has no runtime to reveal it, so it keeps the
@@ -594,6 +677,26 @@ mod tests {
         let d = arc_path(100, 100, 10, 50, 0.0, PI / 2.0);
         assert!(d.starts_with("M100,50 A50,50 0 0 1 150,100"), "{d}");
         assert_eq!(point(100, 100, 50, PI), (100.0, 150.0));
+    }
+
+    #[test]
+    fn a_horizontal_label_fits_along_the_top_but_not_across_the_side() {
+        // A ring from 100 to 120 around (0, 0) spanning a half circle on
+        // either side of the label point.
+        let top = (0.0, -110.0);
+        assert!(box_fits(
+            0.0, 0.0, 100.0, 120.0, -0.5, 0.5, top.0, top.1, 30.0, 8.0
+        ));
+        let side = (110.0, 0.0);
+        let (start, end) = (PI / 2.0 - 0.5, PI / 2.0 + 0.5);
+        assert!(!box_fits(
+            0.0, 0.0, 100.0, 120.0, start, end, side.0, side.1, 30.0, 8.0
+        ));
+        assert!(box_fits(
+            0.0, 0.0, 100.0, 120.0, start, end, side.0, side.1, 16.0, 8.0
+        ));
+        let width = fit_box_width(0.0, 0.0, 100.0, 120.0, start, end, side.0, side.1, 8.0);
+        assert!(width > 10.0 && width < 20.0, "{width}");
     }
 
     #[test]

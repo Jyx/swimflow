@@ -188,13 +188,18 @@ Nodes are numbered ``n0``, ``n1``, … in **depth-first source order**. The
 ``data-parent``, ``data-depth``, angle and radius attributes make the
 hierarchy explicit. The root is drawn as a circle; every deeper segment is an
 annular sector, and a segment that fills a whole ring is drawn as a ring.
-Labels are horizontal and centred in their segment. Labels that do not fit are
+Labels are horizontal and centred in their segment. A label gets the widest
+horizontal box around the middle of its segment that stays inside the
+segment, so a label on the left or right of a thin ring is shortened sooner
+than one at the top. A segment too small for even a few characters has no
+label. Labels that do not fit are
 shortened with **``...``** (three ASCII dots, not the Unicode ellipsis); the
 full label and value are always available in an SVG ``<title>``.
 
 In an **HTML bundle** the diagram is interactive. Clicking a segment outside
 the center makes it the center and lays its descendants out as rings around
-it; clicking the center goes one level up. The **Reset view** button in the top
+it; clicking the center goes one level up. In the new view a label is shown only
+where its text fits its new segment. The **Reset view** button in the top
 bar returns to the root. A segment that has an ``href`` keeps its normal link
 behaviour instead of drilling in. The runtime keeps the current focus in the
 group's ``data-focus`` attribute, so a download from the live preview shows the

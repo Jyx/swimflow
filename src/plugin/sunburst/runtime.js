@@ -53,6 +53,30 @@
       ' L' + pair(i1) + ' A' + fmt(r0) + ',' + fmt(r0) + ' 0 ' + large + ' 0 ' + pair(i0) + ' Z';
   }
 
+  // Whether a width x height box centred on (x, y) lies inside the annular
+  // sector r0..r1, start..end. A port of `box_fits` in render.rs: the same
+  // three rows of nine samples.
+  function boxFits(cx, cy, r0, r1, start, end, x, y, width, height) {
+    var span = end - start;
+    var full = span >= TAU - 1e-6;
+    var steps = 8;
+    var rows = [y - height / 2, y, y + height / 2];
+    for (var i = 0; i < rows.length; i++) {
+      for (var step = 0; step <= steps; step++) {
+        var dx = x - width / 2 + width * step / steps - cx;
+        var dy = rows[i] - cy;
+        var r = Math.sqrt(dx * dx + dy * dy);
+        if (r < r0 || r > r1) return false;
+        if (!full) {
+          var angle = Math.atan2(dx, -dy) - start;
+          angle = ((angle % TAU) + TAU) % TAU;
+          if (angle > span) return false;
+        }
+      }
+    }
+    return true;
+  }
+
   function circlePath(cx, cy, radius) {
     var right = [cx + radius, cy];
     var left = [cx - radius, cy];
@@ -210,6 +234,7 @@
     var ring = maxRelative > 0 ? (radius - inner) / maxRelative : 0;
     var span = focus.angleEnd - focus.angleStart;
     if (span <= 0) return;
+    var labelHeight = number(group, 'label-height');
 
     nodes.forEach(function (node) {
       var label = labelOf(group, node.id);
@@ -219,7 +244,6 @@
         return;
       }
       setDisplay(node.el, true);
-      setDisplay(label, true);
 
       var shape = shapeOf(node.el);
       if (!shape) return;
@@ -231,6 +255,7 @@
         } else {
           applyPath(shape, circlePath(cx, cy, inner), false);
         }
+        setDisplay(label, true);
         moveLabel(label, cx, cy, node, cx, cy);
         return;
       }
@@ -244,6 +269,11 @@
       applyPath(shape, arcPath(cx, cy, r0, r1, start, end), full);
       var middle = (start + end) / 2;
       var center = point(cx, cy, (r0 + r1) / 2, middle);
+      // Show a label only where its text fits the new segment, the same
+      // test the renderer used for the full view.
+      var width = label ? number(label, 'text-width') : 0;
+      setDisplay(label, boxFits(cx, cy, r0, r1, start, end, center[0], center[1],
+        width, labelHeight));
       moveLabel(label, center[0], center[1], node, cx, cy);
     });
 
@@ -254,6 +284,7 @@
   global.swimflowSunburst = {
     setFocus: setFocus,
     arcPath: arcPath,
+    boxFits: boxFits,
     circlePath: circlePath
   };
   if (typeof document === 'undefined') return;
