@@ -163,60 +163,230 @@ fn draw_labels(
     layout: &Layout,
     options: &RenderOptions,
 ) {
-    draw_label(out, text, &layout.center, &layout.center, 0, true, options);
-    for (index, circle) in layout.circles.iter().enumerate() {
-        draw_label(out, text, circle, &layout.center, index + 1, false, options);
+    let placed = place_labels(text, layout);
+    for (index, (circle, placed)) in std::iter::once(&layout.center)
+        .chain(&layout.circles)
+        .zip(placed)
+        .enumerate()
+    {
+        if let Some(placed) = placed {
+            draw_label(out, text, circle, &placed, index, options);
+        }
     }
+}
+
+/// Fill of the plate drawn behind a label that sits over an overlap.
+const PLATE_FILL: &str = "#ffffff";
+/// Opacity of that plate.
+const PLATE_OPACITY: f64 = 0.8;
+/// Padding around a label box, in pixels (plates and collision tests).
+const LABEL_PAD: f32 = 3.0;
+/// How many times a colliding outer label is moved before it is shortened.
+const NUDGE_STEPS: usize = 6;
+/// How many times a colliding outer label is shortened before giving up.
+const SHORTEN_STEPS: usize = 8;
+
+/// A label ready to draw: its text, center and measured size.
+#[derive(Debug, Clone, PartialEq)]
+struct Placed {
+    label: String,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    /// Draw a translucent plate behind the text because it covers overlaps.
+    plate: bool,
+}
+
+impl Placed {
+    fn bounds(&self) -> (f32, f32, f32, f32) {
+        let half_w = self.width / 2.0 + LABEL_PAD;
+        let half_h = self.height / 2.0;
+        (
+            self.x - half_w,
+            self.y - half_h,
+            self.x + half_w,
+            self.y + half_h,
+        )
+    }
+
+    fn collides(&self, other: &Placed) -> bool {
+        let (ax1, ay1, ax2, ay2) = self.bounds();
+        let (bx1, by1, bx2, by2) = other.bounds();
+        ax1 < bx2 && bx1 < ax2 && ay1 < by2 && by1 < ay2
+    }
+}
+
+/// Place every label: the center first, then the outer circles in source
+/// order. The result is in circle order (center first); `None` means the
+/// circle has no label or no room for one.
+fn place_labels(text: &mut TextMeasurer, layout: &Layout) -> Vec<Option<Placed>> {
+    let mut placed = vec![place_center(text, layout)];
+    for circle in &layout.circles {
+        let label = place_outer(text, circle, &layout.center, &placed);
+        placed.push(label);
+    }
+    placed
+}
+
+/// Bold glyphs are outlined, which makes them a little wider than measured,
+/// so a bold label is fitted to a slightly narrower width.
+fn bold_slack(circle: &CircleLayout) -> f32 {
+    if is_bold(circle) { 1.0 } else { 0.0 }
+}
+
+/// The center label. It stays inside the part of the inner circle that no
+/// outer circle covers when it fits there; otherwise it is shortened to 1.5
+/// times the radius and drawn on a translucent plate so it stays readable
+/// over the overlaps.
+fn place_center(text: &mut TextMeasurer, layout: &Layout) -> Option<Placed> {
+    let center = &layout.center;
+    if center.label.is_empty() {
+        return None;
+    }
+    let height = text.line_height();
+    let full = text.measure(&center.label, None).width;
+    let placed = |label: String, width: f32, plate: bool| Placed {
+        label,
+        x: center.cx as f32,
+        y: center.cy as f32,
+        width,
+        height,
+        plate,
+    };
+    if full + bold_slack(center) <= free_width(center, &layout.circles, height) {
+        return Some(placed(center.label.clone(), full, false));
+    }
+    let label = fit(
+        text,
+        &center.label,
+        (center.radius as f32 * 1.5).max(1.0) - bold_slack(center),
+    )?;
+    let width = text.measure(&label, None).width;
+    Some(placed(label, width, !layout.circles.is_empty()))
+}
+
+/// The width of the widest box, centered on the inner circle and one line
+/// high, that no outer circle reaches into. A fixed bisection keeps the
+/// result deterministic.
+fn free_width(center: &CircleLayout, circles: &[CircleLayout], height: f32) -> f32 {
+    let (y1, y2) = (
+        center.cy as f32 - height / 2.0,
+        center.cy as f32 + height / 2.0,
+    );
+    let clear = |half: f32| {
+        let (x1, x2) = (center.cx as f32 - half, center.cx as f32 + half);
+        circles.iter().all(|circle| {
+            let (ox, oy) = (circle.cx as f32, circle.cy as f32);
+            let nx = ox.clamp(x1, x2) - ox;
+            let ny = oy.clamp(y1, y2) - oy;
+            nx * nx + ny * ny >= (circle.radius as f32).powi(2)
+        })
+    };
+    if !clear(0.0) {
+        return 0.0;
+    }
+    let (mut low, mut high) = (0.0f32, center.radius as f32 * 0.75);
+    if clear(high) {
+        return high * 2.0;
+    }
+    for _ in 0..24 {
+        let middle = (low + high) / 2.0;
+        if clear(middle) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    (low * 2.0 - 2.0 * LABEL_PAD).max(0.0)
+}
+
+/// An outer label: pushed outwards along the circle's radius, into the part
+/// the inner circle does not cover. When it collides with a label placed
+/// before it (a large neighbour), it is first moved further out in fixed
+/// steps, then shortened step by step, so the result is deterministic.
+fn place_outer(
+    text: &mut TextMeasurer,
+    circle: &CircleLayout,
+    center: &CircleLayout,
+    earlier: &[Option<Placed>],
+) -> Option<Placed> {
+    let dx = (circle.cx - center.cx) as f32;
+    let dy = (circle.cy - center.cy) as f32;
+    let distance = (dx * dx + dy * dy).sqrt();
+    let (ux, uy) = if distance > 0.0 {
+        (dx / distance, dy / distance)
+    } else {
+        (0.0, -1.0)
+    };
+    let radius = circle.radius as f32;
+    let height = text.line_height();
+    let collides = |candidate: &Placed| {
+        earlier
+            .iter()
+            .flatten()
+            .any(|other| candidate.collides(other))
+    };
+    let at = |label: &str, width: f32, offset: f32| Placed {
+        label: label.to_string(),
+        x: circle.cx as f32 + ux * offset,
+        y: circle.cy as f32 + uy * offset,
+        width,
+        height,
+        plate: false,
+    };
+
+    let mut max_width = (radius * 1.2).max(1.0);
+    let label = fit(text, &circle.label, max_width - bold_slack(circle))?;
+    let width = text.measure(&label, None).width;
+    let base = radius * 0.35;
+    let first = at(&label, width, base);
+    if !collides(&first) {
+        return Some(first);
+    }
+    // Move outwards, but keep the label inside its own circle.
+    let limit = (radius - height).max(base);
+    for step in 1..=NUDGE_STEPS {
+        let offset = base + (limit - base) * step as f32 / NUDGE_STEPS as f32;
+        let candidate = at(&label, width, offset);
+        if !collides(&candidate) {
+            return Some(candidate);
+        }
+    }
+    // Still in the way: shorten at the outermost position.
+    let mut last = at(&label, width, limit);
+    for _ in 0..SHORTEN_STEPS {
+        max_width *= 0.75;
+        let Some(short) = fit(text, &circle.label, max_width - bold_slack(circle)) else {
+            break;
+        };
+        let width = text.measure(&short, None).width;
+        last = at(&short, width, limit);
+        if !collides(&last) {
+            return Some(last);
+        }
+    }
+    last.plate = true;
+    Some(last)
 }
 
 fn draw_label(
     out: &mut String,
     text: &mut TextMeasurer,
     circle: &CircleLayout,
-    center: &CircleLayout,
+    placed: &Placed,
     index: usize,
-    is_center: bool,
     options: &RenderOptions,
 ) {
-    let line_height = text.line_height();
-    let (anchor_x, anchor_y, max_width) = if is_center {
-        (
-            circle.cx as f32,
-            circle.cy as f32,
-            (circle.radius as f32 * 1.5).max(1.0),
-        )
-    } else {
-        // Push the label outwards, away from the inner circle, so it sits in
-        // the part of the outer circle that the center does not cover.
-        let dx = (circle.cx - center.cx) as f32;
-        let dy = (circle.cy - center.cy) as f32;
-        let distance = (dx * dx + dy * dy).sqrt();
-        let (ux, uy) = if distance > 0.0 {
-            (dx / distance, dy / distance)
-        } else {
-            (0.0, -1.0)
-        };
-        let offset = circle.radius as f32 * 0.35;
-        (
-            circle.cx as f32 + ux * offset,
-            circle.cy as f32 + uy * offset,
-            (circle.radius as f32 * 1.2).max(1.0),
-        )
-    };
-
-    // Bold glyphs are outlined, which makes them a little wider than measured.
-    let bold = is_bold(circle);
-    let fit_width = if bold { max_width - 1.0 } else { max_width };
-    let Some(label) = fit(text, &circle.label, fit_width) else {
-        return;
-    };
-    let half_height = (line_height / 2.0).ceil() as i32;
-    let half_width = (max_width / 2.0).ceil() as i32;
+    let is_center = index == 0;
+    let half_height = (placed.height / 2.0).ceil() as i32;
+    let half_width = (placed.width / 2.0 + LABEL_PAD).ceil() as i32;
+    let (x, y) = (placed.x.round() as i32, placed.y.round() as i32);
     let box_ = PixelBox {
-        x1: anchor_x as i32 - half_width,
-        y1: anchor_y as i32 - half_height,
-        x2: anchor_x as i32 + half_width,
-        y2: anchor_y as i32 + half_height,
+        x1: x - half_width,
+        y1: y - half_height,
+        x2: x + half_width,
+        y2: y + half_height,
     };
 
     let color = paint(circle.attr("textcolor"), TEXT_COLOR);
@@ -226,13 +396,20 @@ fn draw_label(
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline: href.is_some(),
-        bold,
+        bold: is_bold(circle),
     };
     out.push_str(&format!(
         "<g class=\"venn-label venn-{}-label\" data-for=\"{}\">\n",
         if is_center { "center" } else { "circle" },
         node_id(index)
     ));
+    if placed.plate {
+        let extra = format!(
+            " class=\"venn-label-plate\" fill-opacity=\"{}\"",
+            svg::fmt(PLATE_OPACITY as f32)
+        );
+        svg::rounded_rect(out, &box_, 3, PLATE_FILL, "none", &extra);
+    }
     if let Some(href) = href {
         out.push_str(&format!(
             "<a href=\"{}\"{}>\n",
@@ -240,7 +417,7 @@ fn draw_label(
             link_target(circle)
         ));
     }
-    svg::draw_text(out, text, &box_, &label, &style);
+    svg::draw_text(out, text, &box_, &placed.label, &style);
     if href.is_some() {
         out.push_str("</a>\n");
     }
@@ -453,5 +630,49 @@ mod tests {
         assert!(svg.contains("data-id=\"n1\""), "{svg}");
         assert!(svg.contains("data-size=\"80\""), "{svg}");
         assert!(svg.contains("data-r=\""), "{svg}");
+    }
+
+    fn placed_of(source: &str) -> Vec<Option<Placed>> {
+        let ast = parse(source).unwrap();
+        let document = model::build(&ast).unwrap();
+        let layout = super::super::layout::layout(&document.diagrams[0]);
+        place_labels(&mut TextMeasurer::default_size(), &layout)
+    }
+
+    #[test]
+    fn a_center_label_in_free_space_has_no_plate() {
+        let placed = placed_of("venn { center \"All\"; A: 20%; }");
+        let center = placed[0].as_ref().unwrap();
+        assert_eq!(center.label, "All");
+        assert!(!center.plate);
+        assert!(!svg_of("venn { center \"All\"; A: 20%; }").contains("venn-label-plate"));
+    }
+
+    #[test]
+    fn a_center_label_over_overlaps_gets_a_plate() {
+        let source = "venn { center \"Everything we share\"; A; B; C; }";
+        let center = placed_of(source)[0].clone().unwrap();
+        assert!(center.plate, "{center:?}");
+        assert!(svg_of(source).contains("class=\"venn-label-plate\""));
+    }
+
+    #[test]
+    fn labels_of_large_neighbours_do_not_collide() {
+        let mut source = String::from("venn { center \"Core\"; ");
+        for index in 0..24 {
+            source.push_str(&format!("\"Engineering team {index}\": 200%; "));
+        }
+        source.push('}');
+        let source = source.as_str();
+        let placed: Vec<Placed> = placed_of(source).into_iter().flatten().collect();
+        assert_eq!(placed.len(), 25);
+        for (i, a) in placed.iter().enumerate() {
+            for b in &placed[i + 1..] {
+                if !a.plate && !b.plate {
+                    assert!(!a.collides(b), "{a:?} collides with {b:?}");
+                }
+            }
+        }
+        assert_eq!(placed_of(source), placed_of(source));
     }
 }

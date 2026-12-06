@@ -239,6 +239,19 @@ its radius. Labels that do not fit are shortened with **``...``** (three ASCII
 dots, not the Unicode ellipsis); the full label and size are always available
 in an SVG ``<title>``.
 
+The outer circles reach far into the inner one, so the center label rarely
+has the inner circle to itself. When it fits in the part no outer circle
+covers it is drawn as is. Otherwise it may be up to 1.5 times the inner
+radius wide (shortened beyond that) and is drawn on a translucent white plate
+(``class="venn-label-plate"``) so it stays readable over the overlaps.
+
+Labels are placed in order: the center first, then the outer circles in
+source order. An outer label that would overlap a label placed before it,
+which happens with many large neighbours, is moved further out along its
+radius in fixed steps, staying inside its own circle. If it still collides it
+is shortened step by step, and as a last resort it gets a plate too. The
+steps are fixed, so the same input always gives the same placement.
+
 6. Examples
 -----------
 
