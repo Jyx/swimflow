@@ -163,16 +163,9 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
 
     let mut indegree = vec![0usize; diagram.nodes.len()];
     let mut outgoing: Vec<Vec<usize>> = vec![Vec::new(); diagram.nodes.len()];
-    let mut incoming: Vec<Vec<usize>> = vec![Vec::new(); diagram.nodes.len()];
-    // The same lists with the flow value, for the weighted barycenters.
-    let mut weighted_out: Vec<Vec<(usize, f64)>> = vec![Vec::new(); diagram.nodes.len()];
-    let mut weighted_in: Vec<Vec<(usize, f64)>> = vec![Vec::new(); diagram.nodes.len()];
-    for &(source, target, value, _) in &edges {
+    for &(source, target, _, _) in &edges {
         indegree[target] += 1;
         outgoing[source].push(target);
-        incoming[target].push(source);
-        weighted_out[source].push((target, value));
-        weighted_in[target].push((source, value));
     }
 
     // Kahn's algorithm, in source order, so the result is deterministic.
@@ -228,21 +221,29 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
         }
     }
 
-    // A few barycenter sweeps reduce crossings without making the layout
-    // depend on anything but the source order.
-    let mut position = vec![0.0f64; diagram.nodes.len()];
-    for _ in 0..4 {
-        update_positions(&layers, &mut position);
-        for layer in 1..layers.len() {
-            sort_layer(&mut layers[layer], &weighted_in, &position);
-            update_positions(&layers, &mut position);
-        }
-        for layer in (0..layers.len().saturating_sub(1)).rev() {
-            sort_layer(&mut layers[layer], &weighted_out, &position);
-            update_positions(&layers, &mut position);
+    // Barycenter sweeps over a graph where every long link is split into a
+    // chain of dummy nodes give a few candidate orderings; the one that draws
+    // the fewest crossings wins, the earliest on a tie. Only the source order
+    // and the flows decide the result.
+    let mut best: Option<((usize, f64), Layout)> = None;
+    for ordering in order_layers(&layers, &edges, &layer_of, diagram.nodes.len()) {
+        let placed = place(diagram, &ordering, width, height)?;
+        let score = (crossing_count(&placed), crossing_cost(&placed));
+        if best.as_ref().is_none_or(|(kept, _)| fewer(score, *kept)) {
+            best = Some((score, placed));
         }
     }
+    Ok(best.expect("at least one ordering").1)
+}
 
+/// Place the nodes and links of an ordered set of layers.
+fn place(
+    diagram: &Diagram,
+    layers: &[Vec<usize>],
+    width: i32,
+    height: i32,
+) -> Result<Layout, String> {
+    let layer_count = layers.len();
     let available_height = (height - TOP - BOTTOM).max(1) as f32;
     let max_count = layers.iter().map(Vec::len).max().unwrap_or(1).max(1);
     let gap = if max_count > 1 {
@@ -341,6 +342,274 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
     })
 }
 
+/// The number of pairs of drawn links that cross each other.
+///
+/// Two links cross when their vertical order changes between the start and
+/// the end of the part of the canvas they share. The ribbons are monotone
+/// curves, so comparing their center lines at both ends of the shared
+/// horizontal span is enough. Links that touch the same node end are not
+/// counted at that end.
+pub fn crossing_count(layout: &Layout) -> usize {
+    let center = |flow: &FlowLayout, x: f32| {
+        if flow.x2 <= flow.x1 {
+            return flow.y1;
+        }
+        let t = ((x - flow.x1) / (flow.x2 - flow.x1)).clamp(0.0, 1.0);
+        // The ribbon's center is a cubic with both control points halfway,
+        // which is the smoothstep of t.
+        let s = t * t * (3.0 - 2.0 * t);
+        flow.y1 + (flow.y2 - flow.y1) * s
+    };
+    let mut count = 0;
+    for (index, a) in layout.flows.iter().enumerate() {
+        for b in &layout.flows[index + 1..] {
+            let start = a.x1.max(b.x1);
+            let end = a.x2.min(b.x2);
+            if end <= start {
+                continue;
+            }
+            let before = center(a, start) - center(b, start);
+            let after = center(a, end) - center(b, end);
+            if before * after < -0.01 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// The drawn crossings weighted by the product of the two ribbons'
+/// thicknesses, so thick ribbons crossing cost more than thin ones.
+fn crossing_cost(layout: &Layout) -> f64 {
+    let center = |flow: &FlowLayout, x: f32| {
+        if flow.x2 <= flow.x1 {
+            return flow.y1;
+        }
+        let t = ((x - flow.x1) / (flow.x2 - flow.x1)).clamp(0.0, 1.0);
+        let s = t * t * (3.0 - 2.0 * t);
+        flow.y1 + (flow.y2 - flow.y1) * s
+    };
+    let mut cost = 0.0;
+    for (index, a) in layout.flows.iter().enumerate() {
+        for b in &layout.flows[index + 1..] {
+            let start = a.x1.max(b.x1);
+            let end = a.x2.min(b.x2);
+            if end <= start {
+                continue;
+            }
+            let before = center(a, start) - center(b, start);
+            let after = center(a, end) - center(b, end);
+            if before * after < -0.01 {
+                cost += f64::from(a.thickness) * f64::from(b.thickness);
+            }
+        }
+    }
+    cost
+}
+
+/// The most down-and-up sweep pairs the ordering may take.
+const MAX_SWEEPS: usize = 32;
+/// Stop after this many sweep pairs without fewer crossings.
+const PATIENCE: usize = 4;
+
+/// Order the nodes inside every layer to reduce link crossings.
+///
+/// A link that skips layers gets one dummy node in every layer it passes, so
+/// it takes part in the ordering like a chain of short links instead of
+/// pulling its ends across the columns in between. Down and up barycenter
+/// sweeps repeat until the crossing count has not improved for a few rounds,
+/// and a neighbour-swap pass follows each round. Ties keep the current order,
+/// which starts as the source order, so the result is deterministic.
+///
+/// The dummy nodes take no room when the nodes are placed, so the count on
+/// the layered graph is only an estimate of the drawn crossings. The
+/// function returns candidate orderings of the real nodes instead of one:
+/// the plain weighted sweeps first, then the best dummy-node ordering, then
+/// every other ordering the rounds produced. The caller places each and
+/// keeps the one that draws the fewest crossings.
+fn order_layers(
+    layers: &[Vec<usize>],
+    edges: &[(usize, usize, f64, usize)],
+    layer_of: &[usize],
+    node_count: usize,
+) -> Vec<Vec<Vec<usize>>> {
+    let mut candidates = vec![plain_sweeps(layers, edges, node_count)];
+    let mut seen: Vec<Vec<Vec<usize>>> = Vec::new();
+    let mut virtual_layers = layers.to_vec();
+    // Neighbour lists with the flow value, for the weighted barycenters; a
+    // dummy chain carries the value of its link.
+    let mut up: Vec<Vec<(usize, f64)>> = vec![Vec::new(); node_count];
+    let mut down: Vec<Vec<(usize, f64)>> = vec![Vec::new(); node_count];
+    for &(source, target, value, _) in edges {
+        let mut previous = source;
+        let passed = layer_of[source] + 1..layer_of[target];
+        for layer in &mut virtual_layers[passed] {
+            let dummy = up.len();
+            up.push(Vec::new());
+            down.push(Vec::new());
+            layer.push(dummy);
+            down[previous].push((dummy, value));
+            up[dummy].push((previous, value));
+            previous = dummy;
+        }
+        down[previous].push((target, value));
+        up[target].push((previous, value));
+    }
+
+    let mut position = vec![0.0f64; up.len()];
+    update_positions(&virtual_layers, &mut position);
+    let mut best = virtual_layers.clone();
+    let mut best_count = crossings(&virtual_layers, &down, &position);
+    let mut stale = 0;
+    for _ in 0..MAX_SWEEPS {
+        if best_count.0 == 0 {
+            break;
+        }
+        for layer in 1..virtual_layers.len() {
+            sort_layer(&mut virtual_layers[layer], &up, &position);
+            update_positions(&virtual_layers, &mut position);
+        }
+        for layer in (0..virtual_layers.len().saturating_sub(1)).rev() {
+            sort_layer(&mut virtual_layers[layer], &down, &position);
+            update_positions(&virtual_layers, &mut position);
+        }
+        let count = transpose(&mut virtual_layers, &down, &mut position);
+        seen.push(virtual_layers.clone());
+        if fewer(count, best_count) {
+            best_count = count;
+            best = virtual_layers.clone();
+            stale = 0;
+        } else {
+            stale += 1;
+            if stale >= PATIENCE {
+                break;
+            }
+        }
+    }
+
+    let real = |ordering: &[Vec<usize>]| -> Vec<Vec<usize>> {
+        ordering
+            .iter()
+            .map(|layer| {
+                layer
+                    .iter()
+                    .copied()
+                    .filter(|&node| node < node_count)
+                    .collect()
+            })
+            .collect()
+    };
+    let best = real(&best);
+    if !candidates.contains(&best) {
+        candidates.push(best);
+    }
+    for ordering in seen {
+        let ordering = real(&ordering);
+        if !candidates.contains(&ordering) {
+            candidates.push(ordering);
+        }
+    }
+    candidates
+}
+
+/// Four value-weighted barycenter sweeps over the real nodes only: the
+/// ordering swimflow used before long links got dummy nodes. It stays a
+/// candidate, so the dummy-node ordering is only used where it draws fewer
+/// crossings.
+fn plain_sweeps(
+    layers: &[Vec<usize>],
+    edges: &[(usize, usize, f64, usize)],
+    node_count: usize,
+) -> Vec<Vec<usize>> {
+    let mut layers = layers.to_vec();
+    let mut weighted_out: Vec<Vec<(usize, f64)>> = vec![Vec::new(); node_count];
+    let mut weighted_in: Vec<Vec<(usize, f64)>> = vec![Vec::new(); node_count];
+    for &(source, target, value, _) in edges {
+        weighted_out[source].push((target, value));
+        weighted_in[target].push((source, value));
+    }
+    let mut position = vec![0.0f64; node_count];
+    for _ in 0..4 {
+        update_positions(&layers, &mut position);
+        for layer in 1..layers.len() {
+            sort_layer(&mut layers[layer], &weighted_in, &position);
+            update_positions(&layers, &mut position);
+        }
+        for layer in (0..layers.len().saturating_sub(1)).rev() {
+            sort_layer(&mut layers[layer], &weighted_out, &position);
+            update_positions(&layers, &mut position);
+        }
+    }
+    layers
+}
+
+/// Whether crossing score `a` beats `b`: fewer crossings first, then the
+/// smaller value-weighted cost.
+fn fewer(a: (usize, f64), b: (usize, f64)) -> bool {
+    a.0 < b.0 || (a.0 == b.0 && a.1 < b.1)
+}
+
+/// The most passes of [`transpose`] after one sweep pair.
+const TRANSPOSE_PASSES: usize = 8;
+
+/// Swap neighbouring nodes of a layer while that lowers the crossing score,
+/// in a fixed order (layer by layer, top to bottom). Barycenter sweeps often
+/// stop one swap short of a better ordering; this finishes the job. Returns
+/// the score of the final ordering.
+fn transpose(
+    layers: &mut [Vec<usize>],
+    down: &[Vec<(usize, f64)>],
+    position: &mut [f64],
+) -> (usize, f64) {
+    let mut score = crossings(layers, down, position);
+    for _ in 0..TRANSPOSE_PASSES {
+        let mut improved = false;
+        for layer in 0..layers.len() {
+            for index in 1..layers[layer].len() {
+                layers[layer].swap(index - 1, index);
+                update_positions(layers, position);
+                let swapped = crossings(layers, down, position);
+                if fewer(swapped, score) {
+                    score = swapped;
+                    improved = true;
+                } else {
+                    layers[layer].swap(index - 1, index);
+                    update_positions(layers, position);
+                }
+            }
+        }
+        if !improved || score.0 == 0 {
+            break;
+        }
+    }
+    score
+}
+
+/// The crossings between neighbouring layers of the layered graph (dummy
+/// nodes included), each crossing pair weighted by the product of the two
+/// flow values, so two thick ribbons crossing cost more than two thin ones.
+fn crossings(layers: &[Vec<usize>], down: &[Vec<(usize, f64)>], position: &[f64]) -> (usize, f64) {
+    let mut count = 0;
+    let mut cost = 0.0;
+    for layer in layers {
+        let mut links: Vec<(f64, f64, f64)> = Vec::new();
+        for &node in layer {
+            for &(next, value) in &down[node] {
+                links.push((position[node], position[next], value));
+            }
+        }
+        for (index, a) in links.iter().enumerate() {
+            for b in &links[index + 1..] {
+                if (a.0 - b.0) * (a.1 - b.1) < 0.0 {
+                    count += 1;
+                    cost += a.2 * b.2;
+                }
+            }
+        }
+    }
+    (count, cost)
+}
+
 fn update_positions(layers: &[Vec<usize>], position: &mut [f64]) {
     for layer in layers {
         for (index, &node) in layer.iter().enumerate() {
@@ -369,7 +638,7 @@ fn sort_layer(layer: &mut [usize], neighbours: &[Vec<(usize, f64)>], position: &
         barycenter(a)
             .partial_cmp(&barycenter(b))
             .unwrap_or(std::cmp::Ordering::Equal)
-            .then(a.cmp(&b))
+            .then(position[a].total_cmp(&position[b]))
     });
 }
 
@@ -653,6 +922,30 @@ mod tests {
         let document = model::build(&ast).unwrap();
         let err = layout(&document.diagrams[0]).unwrap_err();
         assert!(err.contains("align"), "{err}");
+    }
+
+    #[test]
+    fn long_links_get_dummy_nodes_in_the_ordering() {
+        // X -> D skips two layers. Without the dummy chain the old (weighted) four
+        // sweeps left three crossings here; the chain lets X sit next to the
+        // nodes it actually runs beside.
+        let source = "sankey { A -> B: 2; B -> C: 2; C -> D: 2; X -> Y: 2; Y -> Z: 2; \
+                      X -> D: 4; A -> W: 1; W -> V: 1; V -> Z: 1; }";
+        let layout = laid_out(source);
+        assert!(crossing_count(&layout) <= 1, "{layout:?}");
+    }
+
+    #[test]
+    fn the_crossing_count_of_the_layered_graph() {
+        // Two links that swap order cross once; parallel links do not.
+        let down = vec![vec![(3, 1.0)], vec![(2, 1.0)], vec![], vec![]];
+        let layers = vec![vec![0, 1], vec![2, 3]];
+        let mut position = vec![0.0; 4];
+        update_positions(&layers, &mut position);
+        assert_eq!(crossings(&layers, &down, &position), (1, 1.0));
+        let layers = vec![vec![0, 1], vec![3, 2]];
+        update_positions(&layers, &mut position);
+        assert_eq!(crossings(&layers, &down, &position), (0, 0.0));
     }
 
     #[test]

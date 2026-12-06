@@ -162,6 +162,26 @@ fn the_layout_and_the_svg_are_deterministic() {
 }
 
 #[test]
+fn the_ordering_reduces_crossings_of_long_links() {
+    // The fixed four weighted sweeps without dummy nodes left three
+    // crossings in this graph: X -> D skips two layers.
+    let source = "sankey { A -> B: 2; B -> C: 2; C -> D: 2; X -> Y: 2; Y -> Z: 2; \
+                  X -> D: 4; A -> W: 1; W -> V: 1; V -> Z: 1; }";
+    let layout = layout_of(source);
+    assert!(layout::crossing_count(&layout) <= 1, "{layout:?}");
+    assert_eq!(layout_of(source), layout);
+    let svg = svg(source);
+    assert_eq!(svg, self::svg(source));
+    usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
+fn a_graph_without_crossings_keeps_none() {
+    let layout = layout_of("sankey { A -> C: 1; B -> D: 1; C -> E: 1; D -> F: 1; }");
+    assert_eq!(layout::crossing_count(&layout), 0, "{layout:?}");
+}
+
+#[test]
 fn large_values_keep_every_digit() {
     let svg = svg("sankey { A -> B: 123456789; B -> C: 1234567.125; }");
     // An f32 would have written 123456792 and 1234567.12.

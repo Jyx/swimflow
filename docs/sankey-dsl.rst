@@ -92,7 +92,14 @@ both computed:
 * Nodes are assigned to **layers** by the longest path through the flows.
   Every source starts in the leftmost layer. Within a layer, nodes are ordered
   by the average position of their neighbours, which keeps most links from
-  crossing.
+  crossing. A link that skips layers counts as a chain through every layer
+  it passes, so it is ordered like the short links around it. The ordering
+  repeats left-to-right and right-to-left passes, each followed by swaps of
+  neighbouring nodes, until the number of crossings stops falling. Every
+  ordering found this way, and the plain weighted ordering, is drawn, and
+  the one with the fewest drawn crossings wins (heavier crossings count
+  more on a tie). Ties keep the source order, so the same file always gives
+  the same picture.
 * ``align = left;`` (the default, spelled out) keeps those longest-path
   layers. ``align = justify;`` pushes every node without outgoing flows to
   the rightmost layer, so all sinks share one final column.
