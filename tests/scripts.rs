@@ -769,6 +769,20 @@ fn the_disk_script_can_write_a_treemap_with_the_same_numbers() {
     assert_eq!(names, ["alpha", "beta"], "{source}");
     assert_eq!(d.children[0].weight, 5.0, "{source}");
     assert_eq!(d.children[0].label, "alpha\n5 B", "{source}");
+    // Every top-level folder gets its own color; deeper folders are lighter.
+    let color = |name: &str| {
+        let line = source.lines().find(|l| l.contains(name)).unwrap();
+        line.split("color = \"").nth(1).unwrap()[..7].to_string()
+    };
+    assert_ne!(color("\"alpha\""), color("\"beta\""), "{source}");
+    assert_ne!(color("\"alpha\""), color("\"sub\""), "{source}");
+    let plain = run_disk(
+        &python,
+        &root,
+        &["--format", "treemap", "--no-color", "-x", ".hidden,skip"],
+    );
+    let plain = String::from_utf8(plain.stdout).unwrap();
+    assert!(!plain.contains("color"), "{plain}");
 
     // The default file extension follows the format.
     let base = dir.join("out");
