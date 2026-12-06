@@ -1,0 +1,20 @@
+// team-work.elr -- three sets that share a middle region.
+//
+//   swimflow examples/euler/team-work.elr -o team-work.svg
+
+euler "Team work" {
+  class design [color = "#cfe8ff", linecolor = "#33415c"];
+  class code [color = "#d9f2d9", linecolor = "#2e7d32"];
+  class test [color = "#fde0d0", linecolor = "#c0392b"];
+
+  Design [class = design];
+  Code [class = code];
+  Test [class = test];
+
+  // Three circles that share a middle also share a region two at a time,
+  // so every pair is declared too.
+  overlap Design, Code { Prototypes; }
+  overlap Code, Test { "Unit tests"; }
+  overlap Design, Test { Specs; }
+  overlap Design, Code, Test { Reviews [bold]; }
+}

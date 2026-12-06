@@ -681,11 +681,8 @@ fn an_unrepresentable_multi_way_euler_overlap_is_rejected() {
     let output = Command::new(bin()).arg(&input).output().unwrap();
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("cannot be represented by circle curves"),
-        "{stderr}"
-    );
-    assert!(stderr.contains("pairwise-only regions"), "{stderr}");
+    assert!(stderr.contains("line 5:"), "{stderr}");
+    assert!(stderr.contains("also share one of"), "{stderr}");
 }
 
 #[test]

@@ -29,6 +29,9 @@ pub const NEST_PADDING: f64 = 30.0;
 pub const ROOT_GAP: f64 = 40.0;
 /// How much of the smaller radius an overlapping pair shares.
 pub const PAIR_OVERLAP: f64 = 0.6;
+/// How much of the smaller radius two sets share when a third set shares
+/// the region in the middle with them.
+pub const TRIPLE_OVERLAP: f64 = 1.0;
 /// How much of the free lens radius the intersection set may use.
 pub const PAIR_REGION: f64 = 0.85;
 /// Default minimum canvas size.
@@ -66,6 +69,11 @@ pub struct SetLayout {
     /// For an overlap label, the indices in [`Layout::sets`] of the sets
     /// whose circles share the region; empty for an ordinary set.
     pub members: Vec<usize>,
+    /// Where the label goes when the center is not a good place: a set in a
+    /// group of overlaps labels the part of its circle that only it covers.
+    pub label_at: Option<(i32, i32)>,
+    /// The free radius around [`SetLayout::label_at`].
+    pub label_room: i32,
     /// The center in the final, positive canvas coordinates.
     pub cx: i32,
     pub cy: i32,
@@ -98,6 +106,9 @@ struct MeasuredUnit<'a> {
     members: Vec<Placed<'a>>,
     /// The sets that fill the shared areas of an overlap group.
     regions: Vec<RegionPlaced<'a>>,
+    /// Where a member's own label goes, relative to the unit center, and
+    /// the room around it, when its center is not a good place.
+    labels: Vec<Option<([f64; 2], f64)>>,
 }
 
 struct Placed<'a> {
@@ -445,6 +456,7 @@ fn single_unit<'a>(node: Measured<'a>) -> MeasuredUnit<'a> {
             node,
         }],
         regions: Vec::new(),
+        labels: Vec::new(),
     }
 }
 
@@ -502,6 +514,7 @@ fn pair_unit<'a>(
                 node: region,
             },
         }],
+        labels: Vec::new(),
     }
 }
 
@@ -586,11 +599,25 @@ fn shared_component_unit<'a>(
             node,
         })
         .collect();
+    // In a group of overlaps a set's center may lie in a shared area, so a
+    // leaf labels the part that only it covers.
+    let labels = placed
+        .iter()
+        .enumerate()
+        .map(|(local, member)| {
+            if !member.node.units.is_empty() {
+                return None;
+            }
+            let (point, room) = common_point(&positions, &radii, &[local]);
+            Some(([point[0] - origin_x, point[1] - origin_y], room))
+        })
+        .collect();
     let extent = members_radius(&placed);
     MeasuredUnit {
         extent,
         members: placed,
         regions,
+        labels,
     }
 }
 
@@ -666,7 +693,11 @@ fn pair_range(
             in_undeclared = true;
         }
     }
-    let preferred = if in_undeclared && !in_declared {
+    let preferred = if in_declared {
+        // Close together, as in a three-set venn diagram, so the middle
+        // region and the three lenses around it all have room for a label.
+        a + b - TRIPLE_OVERLAP * small
+    } else if in_undeclared {
         // Far apart, so the three lenses do not meet in the middle.
         a + b - 0.2 * small
     } else {
@@ -799,7 +830,7 @@ fn point_distance(a: [f64; 2], b: [f64; 2]) -> f64 {
 /// where two of the outlines cross. The result is the largest depth of
 /// such a crossing inside the third circle: positive when the three share
 /// a region, negative (the distance to the nearest miss) when they do not.
-pub(crate) fn triple_depth(circles: &[([f64; 2], f64); 3]) -> f64 {
+pub fn triple_depth(circles: &[([f64; 2], f64); 3]) -> f64 {
     let mut best = f64::NEG_INFINITY;
     for (a, b, c) in [(0, 1, 2), (0, 2, 1), (1, 2, 0)] {
         for point in crossings(circles[a], circles[b]) {
@@ -893,6 +924,11 @@ fn scale_measured(node: &mut Measured<'_>, factor: f64) {
 
 fn scale_unit(unit: &mut MeasuredUnit<'_>, factor: f64) {
     unit.extent *= factor;
+    for (point, room) in unit.labels.iter_mut().flatten() {
+        point[0] *= factor;
+        point[1] *= factor;
+        *room *= factor;
+    }
     for member in &mut unit.members {
         member.dx *= factor;
         member.dy *= factor;
@@ -1020,6 +1056,15 @@ fn emit_unit(
             out,
         );
     }
+    for (&at, label) in member_at.iter().zip(&unit.labels) {
+        if let Some((point, room)) = label {
+            out[at].label_at = Some((
+                (cx + point[0] + shift_x).round() as i32,
+                (cy + point[1] + shift_y).round() as i32,
+            ));
+            out[at].label_room = radius(*room);
+        }
+    }
     for region in &unit.regions {
         let at = out.len();
         emit(
@@ -1062,6 +1107,8 @@ fn emit(
         has_children: !node.units.is_empty(),
         region: node.region,
         members: Vec::new(),
+        label_at: None,
+        label_room: 0,
         cx: (cx + shift_x).round() as i32,
         cy: (cy + shift_y).round() as i32,
         radius: radius(node.radius),

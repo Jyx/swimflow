@@ -161,15 +161,63 @@ fn a_set_can_intersect_two_disjoint_neighbours() {
 }
 
 #[test]
-fn a_multi_way_atomic_overlap_is_reported_instead_of_drawn_incorrectly() {
+fn a_three_way_overlap_without_its_pairs_is_reported_instead_of_drawn_incorrectly() {
     let source = "euler { A: 70%; B: 70%; C: 45%; overlap A, B, C { Both: 100%; } }";
+    let ast = parser::parse(source).expect("parse");
+    let err = model::build(&ast).expect_err("unsupported geometry");
+    assert!(err.contains("also share one of"), "{err}");
+
+    let source = "euler { A; B; C; D; overlap A, B, C, D { All; } }";
     let ast = parser::parse(source).expect("parse");
     let err = model::build(&ast).expect_err("unsupported geometry");
     assert!(
         err.contains("cannot be represented by circle curves"),
         "{err}"
     );
-    assert!(err.contains("pairwise-only regions"), "{err}");
+}
+
+const THREE_WAY: &str = "euler {
+  Design; Code; Test;
+  overlap Design, Code { Prototypes; }
+  overlap Code, Test { \"Unit tests\"; }
+  overlap Design, Test { Specs; }
+  overlap Design, Code, Test { Reviews; }
+}";
+
+#[test]
+fn three_sets_can_share_a_labelled_middle_region() {
+    let ast = parser::parse(THREE_WAY).expect("parse");
+    let document = model::build(&ast).expect("model");
+    let diagram = &document.diagrams[0];
+    let layout = layout::layout(diagram);
+    layout::validate(diagram, &layout).expect("valid geometry");
+
+    let set = |label: &str| layout.sets.iter().find(|set| set.label == label).unwrap();
+    let circle = |label: &str| {
+        let set = set(label);
+        ([set.cx as f64, set.cy as f64], set.radius as f64)
+    };
+    let inside =
+        |region: &str, label: &str| distance(set(region), set(label)) < set(label).radius as f64;
+    assert!(layout::triple_depth(&[circle("Design"), circle("Code"), circle("Test")]) > 0.0);
+    for label in ["Design", "Code", "Test"] {
+        assert!(inside("Reviews", label), "{label}: {layout:?}");
+    }
+    assert!(!inside("Prototypes", "Test"), "{layout:?}");
+    assert!(!inside("Unit tests", "Design"), "{layout:?}");
+    assert!(!inside("Specs", "Code"), "{layout:?}");
+    assert_eq!(set("Reviews").members.len(), 3);
+
+    let svg = svg(THREE_WAY);
+    assert_eq!(svg.matches("<circle").count(), 3, "{svg}");
+    assert_eq!(svg.matches("data-region=\"true\"").count(), 4, "{svg}");
+    assert!(svg.contains(">Reviews</text>"), "{svg}");
+    usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
+fn the_three_way_layout_is_deterministic() {
+    assert_eq!(svg(THREE_WAY), svg(THREE_WAY));
 }
 
 #[test]

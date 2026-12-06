@@ -489,9 +489,11 @@ euler "Animal classes" {
 An euler diagram draws sets as circles. A set with a braced body contains the
 sets inside it; those children do not overlap each other unless an
 .B overlap A, B { Region }
-statement gives sibling sets a real shared region. The syntax accepts more
-than two names, but the current circle geometry backend rejects a single
-multi-way atomic region because it would introduce pairwise-only regions.
+statement gives sibling sets a real shared region. Three sets may share a
+middle region with
+.B overlap A, B, C { Region }
+when each of their pairs is declared as well; four or more names are
+rejected because circles would add regions the source does not declare.
 The content in the braces labels the shared area; it does not add another
 set or boundary. The outermost sets sit next to each other and follow the
 same rule. Unlike a venn diagram it shows the containment,
@@ -793,6 +795,7 @@ Render an euler diagram:
     swimflow examples/euler/animal-classes.elr -o animal-classes.svg
     swimflow examples/euler/deployment-targets.elr --bundle targets.html
     swimflow examples/euler/pet-owners.elr -o pet-owners.svg
+    swimflow examples/euler/team-work.elr -o team-work.svg
 .fi
 .PP
 Render a sankey diagram:

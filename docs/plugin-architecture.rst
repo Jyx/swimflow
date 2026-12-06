@@ -236,8 +236,9 @@ The sixth plugin: nested sets drawn as circles (``.elr`` files). A set's
 children are inside its circle; siblings are separate unless an
 ``overlap A, B, ... { Region }`` statement gives a group of sets a real shared
 region. The body is an intersection label and adds no curve. A set may
-belong to several two-set groups; a single multi-way atomic overlap is
-rejected by the circle backend. ``disjoint A, B;`` explicitly records an
+belong to several groups; three sets may share a middle region when each of
+their pairs is declared too, and four or more are rejected by the circle
+backend. ``disjoint A, B;`` explicitly records an
 empty intersection. The outermost sets sit next to each other.
 
 .. list-table::

@@ -140,14 +140,24 @@ fn draw_label(
         let (top, width) = parent_label_band(text, set, index, sets, line_height);
         (set.cx as f32, top + line_height / 2.0, width)
     } else {
-        // Give a shared region's label a little more room than an ordinary
-        // leaf while keeping it centred.
-        let width_factor = if set.region { 2.0 } else { 1.4 };
-        (
-            set.cx as f32,
-            set.cy as f32,
-            (set.radius as f32 * width_factor).max(1.0),
-        )
+        // A shared region's label may use the whole width of the shared
+        // area at its line; an ordinary leaf keeps a margin to its outline.
+        let (x, y) = set.label_at.unwrap_or((set.cx, set.cy));
+        let (x, width) = if set.region {
+            region_span(set, sets, line_height)
+        } else if set.label_at.is_some() {
+            // A set in a group of overlaps labels the part only it covers.
+            let mut own = set.clone();
+            own.region = true;
+            own.cx = x;
+            own.cy = y;
+            own.radius = set.label_room;
+            own.members = vec![index];
+            region_span(&own, sets, line_height)
+        } else {
+            (x as f32, set.radius as f32 * 1.4)
+        };
+        (x, y as f32, width.max(1.0))
     };
 
     let Some(label) = fit(text, &set.label, max_width) else {
@@ -188,6 +198,54 @@ fn draw_label(
         out.push_str("</a>\n");
     }
     out.push_str("</g>\n");
+}
+
+/// The center and width a region label can use: the part of its text line
+/// that is inside every set sharing the region and outside the other sets
+/// of the scope.
+fn region_span(region: &SetLayout, sets: &[SetLayout], line_height: f32) -> (f32, f32) {
+    let fallback = (region.cx as f32, region.radius as f32 * 2.0);
+    let Some(&owner) = region.members.first() else {
+        return fallback;
+    };
+    let scope = sets[owner].parent;
+    let (x, y) = (region.cx as f32, region.cy as f32);
+    let lines = [y - line_height / 2.0, y + line_height / 2.0];
+    // The half-width of a circle at both edges of the text line, if it
+    // covers both.
+    let half = |set: &SetLayout| {
+        let r = set.radius as f32;
+        lines
+            .iter()
+            .map(|line| {
+                let dy = line - set.cy as f32;
+                (r * r - dy * dy).max(0.0).sqrt()
+            })
+            .fold(f32::INFINITY, f32::min)
+    };
+    let (mut left, mut right) = (f32::NEG_INFINITY, f32::INFINITY);
+    for (index, set) in sets.iter().enumerate() {
+        if set.region || set.parent != scope {
+            continue;
+        }
+        let w = half(set);
+        let (from, to) = (set.cx as f32 - w, set.cx as f32 + w);
+        if region.members.contains(&index) {
+            left = left.max(from);
+            right = right.min(to);
+        } else if w > 0.0 && from >= x {
+            // Another set crosses the line: the label stops before it.
+            right = right.min(from);
+        } else if w > 0.0 && to <= x {
+            left = left.max(to);
+        }
+    }
+    let width = right - left - 2.0 * LABEL_INSET;
+    if width.is_finite() && width > fallback.1 {
+        ((left + right) / 2.0, width)
+    } else {
+        fallback
+    }
 }
 
 /// Space between a parent's outline and its label.

@@ -145,6 +145,9 @@ The activity diagrams, in ``activity/``:
    * - ``euler/pet-owners.elr``
      - cat and dog owners share a region, bird owners do not
      - ``overlap A, B { Both; }``, an intersection label, a separate sibling
+   * - ``euler/team-work.elr``
+     - three teams with work in common and a part shared by all three
+     - ``overlap A, B, C { All; }`` with every pair declared, ``class`` colors
    * - ``sankey/energy-flow.skey``
      - primary energy converted into carriers and uses
      - flows with values, ``class`` colors, several layers
@@ -363,6 +366,7 @@ as the other types:
    swimflow examples/euler/animal-classes.elr            # writes examples/euler/animal-classes.svg
    swimflow examples/euler/animal-classes.elr --bundle animals.html --embed-font
    swimflow examples/euler/pet-owners.elr                # overlapping sets
+   swimflow examples/euler/team-work.elr                 # a middle region of three
 
 .. include:: euler/animal-classes.elr
    :literal:
@@ -386,7 +390,9 @@ are made to overlap with ``overlap "Cat owners", "Dog owners" { Both; }``; the
 body labels the shared area without adding another set or boundary, so the
 intersection is not empty. Every other sibling stays separate. A set may
 belong to more than one overlap group, which lets it intersect several
-neighbours without making those neighbours intersect. Use
+neighbours without making those neighbours intersect. Three sets can share a
+middle region with ``overlap A, B, C { All; }`` when each of their pairs is
+declared as well, so no region of the drawing is left unnamed. Use
 ``disjoint A, B;`` to explicitly declare an empty intersection.
 
 Set attributes: ``label``, ``class``, ``size``, ``color``, ``fillopacity``

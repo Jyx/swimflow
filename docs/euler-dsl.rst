@@ -14,7 +14,7 @@ The euler diagram DSL
 
 An euler diagram draws **sets as circles**. A set's children are drawn inside
 its circle; siblings stay separate unless an ``overlap`` statement says they
-share a region, while the outermost sets sit next to each other. It is a
+share a region (two sets, or three around a shared middle), while the outermost sets sit next to each other. It is a
 *diagram type* of its own (see
 `plugin-architecture.rst <plugin-architecture.rst>`_) that lives in ``.elr``
 files and uses the same fonts, palette and output formats as the other
@@ -57,10 +57,10 @@ few real intersections.
   a leaf.
 * Inside a block, ``overlap A, B { Label }`` makes two **direct siblings**
   share a region and labels that region:
-  ``overlap "Cat owners", "Dog owners" { Both; }``. The syntax also accepts
-  more than two siblings, but the current circle geometry backend rejects a
-  single multi-way atomic region because circles would add pairwise-only
-  regions. ``overlaps`` is accepted as an alias. The names must
+  ``overlap "Cat owners", "Dog owners" { Both; }``. Three siblings may share
+  one region, ``overlap A, B, C { All; }``, when each of their pairs is
+  declared too (see section 3); four or more are rejected by the circle
+  geometry. ``overlaps`` is accepted as an alias. The names must
   be distinct direct children of that block. A set may belong to more than one
   overlap group in a scope, so it can have several distinct intersections.
   The body describes an intersection label; it does not create another set.
@@ -171,11 +171,8 @@ The exact placement is described, module by module, in
 
 Nesting says that one set is contained in another. ``overlap A, B { Label }``
 says that two sibling sets have members in common without either containing
-the other. The body is a label for that shared area, not another set. The
-syntax may name more than two siblings, meaning that all of them contain the
-same region. The current circle backend reports that relationship as
-unsupported instead of drawing pairwise-only regions that the source did not
-declare. That is the relation a venn diagram always draws and an euler
+the other. The body is a label for that shared area, not another set. That is
+the relation a venn diagram always draws and an euler
 diagram draws only when the source asks for it:
 
 .. code-block:: text
@@ -213,10 +210,31 @@ every constraint. The intersection label is scaled to at most 85% of the
 free common radius, so it stays inside the shared area and outside every
 other set of the group.
 
-A single overlap naming more than two sets is rejected by the circle backend.
-A non-convex, multi-component geometry backend can represent that
-relationship without introducing pairwise-only regions; until such a backend
-exists, reporting an error is safer than drawing a different relationship.
+Three sets can share a **middle region**. Three circles that meet in the
+middle always meet two at a time as well, so the drawing would show regions
+the source did not name. To keep every region declared, a three-set overlap
+needs an ``overlap`` statement for each of its pairs; a missing pair is an
+error that names it:
+
+.. code-block:: text
+
+    euler "Team work" {
+      Design; Code; Test;
+      overlap Design, Code { Prototypes; }
+      overlap Code, Test { "Unit tests"; }
+      overlap Design, Test { Specs; }
+      overlap Design, Code, Test { Reviews; }
+    }
+
+The three circles are then drawn closer together, as in a three-set venn
+diagram (``r_a + r_b - 1.0 * min(r_a, r_b)``), and every label sits in its
+own area: the middle label inside all three circles, a pair's label outside
+the third circle, and a set's own label in the part that only it covers.
+
+A single overlap naming four or more sets is rejected. Circles cannot draw
+such a region without also adding regions of three that the source does not
+declare, and reporting an error is safer than drawing a different
+relationship.
 
 Before rendering, the geometry is checked against the relationship model.
 Declared intersections must be present as partial overlaps, declared
@@ -365,10 +383,13 @@ size are always available in an SVG ``<title>``.
 reusable ``class`` colors. ``examples/euler/deployment-targets.elr`` shows two
 top-level sets that do not overlap, each with its own nested sets, and grows
 the canvas with ``width``/``height``. ``examples/euler/pet-owners.elr`` has two
-sets with one real shared region next to a third that stays separate:
+sets with one real shared region next to a third that stays separate.
+``examples/euler/team-work.elr`` has three sets with a labelled middle
+region:
 
 .. code-block:: console
 
    swimflow examples/euler/animal-classes.elr -o animal-classes.svg
    swimflow examples/euler/deployment-targets.elr --bundle targets.html --embed-font
    swimflow examples/euler/pet-owners.elr -o pet-owners.svg
+   swimflow examples/euler/team-work.elr -o team-work.svg

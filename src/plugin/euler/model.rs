@@ -203,11 +203,11 @@ fn resolve_overlaps(
                 ));
             }
         }
-        if members.len() > 2 {
+        if members.len() > 3 {
             return Err(format!(
                 "line {}: a {}-way overlap with one shared region cannot be represented \
-                 by circle curves without adding pairwise-only regions; use separate \
-                 overlap statements for distinct pairwise regions",
+                 by circle curves without adding regions the source does not declare; \
+                 at most three sets can share one region",
                 overlap.line,
                 members.len()
             ));
@@ -230,6 +230,31 @@ fn resolve_overlaps(
             region,
             line: overlap.line,
         });
+    }
+
+    // Three circles that share a middle region also share a region two at a
+    // time. Each of those must be declared too, so the drawing has no
+    // region the source does not name.
+    for overlap in overlaps.iter().filter(|overlap| overlap.members.len() == 3) {
+        let m = &overlap.members;
+        for (first, second) in [(m[0], m[1]), (m[0], m[2]), (m[1], m[2])] {
+            let declared = overlaps.iter().any(|pair| {
+                pair.members.len() == 2
+                    && pair.members.contains(&first)
+                    && pair.members.contains(&second)
+            });
+            if !declared {
+                return Err(format!(
+                    "line {}: circles that share a region of three sets also share one \
+                     of {:?} and {:?}; declare it with overlap {:?}, {:?} {{ ... }}",
+                    overlap.line,
+                    sets[first].name,
+                    sets[second].name,
+                    sets[first].name,
+                    sets[second].name
+                ));
+            }
+        }
     }
     Ok(overlaps)
 }
@@ -416,14 +441,31 @@ mod tests {
     }
 
     #[test]
-    fn a_multi_way_atomic_overlap_is_rejected_by_the_circle_backend() {
-        let ast = parse("euler { A; B; C; overlap A, B, C { All; } }").unwrap();
+    fn a_four_way_overlap_is_rejected_by_the_circle_backend() {
+        let ast = parse("euler { A; B; C; D; overlap A, B, C, D { All; } }").unwrap();
         let err = build(&ast).unwrap_err();
         assert!(
             err.contains("cannot be represented by circle curves"),
             "{err}"
         );
-        assert!(err.contains("pairwise-only regions"), "{err}");
+        assert!(err.contains("at most three"), "{err}");
+    }
+
+    #[test]
+    fn a_three_way_overlap_needs_every_pair() {
+        let ast = parse("euler {\n A; B; C;\n overlap A, B { AB; }\n overlap A, B, C { All; }\n}")
+            .unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.starts_with("line 4:"), "{err}");
+        assert!(err.contains("overlap \"A\", \"C\""), "{err}");
+
+        let document = model(
+            "euler { A; B; C; overlap A, B, C { All; } overlap A, B { AB; } \
+             overlap B, C { BC; } overlap A, C { AC; } }",
+        );
+        let diagram = &document.diagrams[0];
+        assert_eq!(diagram.overlaps[0].members, [0, 1, 2]);
+        assert_eq!(diagram.relationship(0, 2), Relationship::Overlap);
     }
 
     #[test]
