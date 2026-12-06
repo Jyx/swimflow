@@ -103,7 +103,7 @@ pub fn build(ast: &ast::Document) -> Result<Document, String> {
         // Explicit declarations first, so their source order is the node
         // order even when the flows are written above them.
         for declaration in &sankey.nodes {
-            let attrs = resolve_attrs(&declaration.attrs, &classes)?;
+            let attrs = resolve_attrs(&declaration.attrs, &classes, declaration.line)?;
             if let Some(&index) = by_name.get(&declaration.name) {
                 nodes[index].attrs.extend(attrs);
                 nodes[index].label = label_of(&declaration.name, &nodes[index].attrs);
@@ -125,7 +125,7 @@ pub fn build(ast: &ast::Document) -> Result<Document, String> {
         for flow in &sankey.flows {
             let source = node_index(&mut nodes, &mut by_name, &flow.source, flow.line);
             let target = node_index(&mut nodes, &mut by_name, &flow.target, flow.line);
-            let attrs = resolve_attrs(&flow.attrs, &classes)?;
+            let attrs = resolve_attrs(&flow.attrs, &classes, flow.line)?;
             let value = flow.value.unwrap_or(1.0);
             nodes[source].value_out += value;
             nodes[target].value_in += value;
@@ -138,7 +138,16 @@ pub fn build(ast: &ast::Document) -> Result<Document, String> {
             });
         }
 
-        let total = flows.iter().map(|flow| flow.value).sum();
+        let total: f64 = flows.iter().map(|flow| flow.value).sum();
+        // Values that are each finite can still add up to infinity, and
+        // then no scale fits the canvas.
+        if !total.is_finite() {
+            return Err(
+                "the flow values of a sankey diagram add up to more than can be drawn; \
+                 scale them down"
+                    .to_string(),
+            );
+        }
         diagrams.push(Diagram {
             id: sankey.id.clone(),
             attrs: sankey.attrs.clone(),
@@ -180,12 +189,16 @@ fn label_of(name: &str, attrs: &[Attr]) -> String {
 
 /// Apply the class named by the `class` attribute, then the own attributes.
 /// The own attributes win because [`attr_value`] reads the list backwards.
-fn resolve_attrs(attrs: &[Attr], classes: &BTreeMap<&str, &[Attr]>) -> Result<Vec<Attr>, String> {
+fn resolve_attrs(
+    attrs: &[Attr],
+    classes: &BTreeMap<&str, &[Attr]>,
+    line: usize,
+) -> Result<Vec<Attr>, String> {
     let mut merged = Vec::new();
     if let Some(class_name) = attr_value(attrs, "class") {
         let class_attrs = classes
             .get(class_name)
-            .ok_or_else(|| format!("unknown class: {class_name}"))?;
+            .ok_or_else(|| format!("line {line}: unknown class: {class_name}"))?;
         merged.extend(class_attrs.iter().cloned());
     }
     merged.extend(attrs.iter().cloned());
@@ -249,5 +262,13 @@ mod tests {
         let err = build(&ast).unwrap_err();
         assert!(err.contains("unknown class"), "{err}");
         assert!(err.contains("nope"), "{err}");
+        assert!(err.contains("line 1"), "{err}");
+    }
+
+    #[test]
+    fn values_that_overflow_are_an_error() {
+        let ast = parse("sankey { A -> B: 1e308; A -> C: 1e308; }").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.contains("scale them down"), "{err}");
     }
 }

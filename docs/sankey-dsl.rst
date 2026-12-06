@@ -47,7 +47,17 @@ diagrams. The whole drawing is **one SVG**.
 * A node may be declared on its own (``Coal [color = "#fff3bf"];``) or appear
   only in a flow. A name that is only used by a flow is created implicitly.
 * The graph must be **acyclic**. A cycle, including a flow from a node to
-  itself, is reported as an error instead of being broken silently.
+  itself, is reported as an error instead of being broken silently. The
+  message names the nodes of one cycle and the lines of its flows, for
+  example ``"A" -> "B" -> "A" (flows on lines 2, 3)``.
+* A value is a non-negative decimal (``12``, ``0.5``, ``1e3``). A flow of
+  ``0`` is kept in the model but drawn without a ribbon, and a node whose
+  flows are all ``0`` is left out. Values whose sum is too large to draw
+  are an error.
+* Two flows between the same pair of nodes are drawn as two ribbons side by
+  side; they are not merged.
+* Within a column the nodes are ordered by the value-weighted position of
+  their neighbours, so thick ribbons cross as little as possible.
 * ``class NAME [attrs];`` defines reusable attributes. A node or flow applies
   them with ``[class = NAME]``; attributes written on the node or flow win.
   Classes may be defined before or after their use.

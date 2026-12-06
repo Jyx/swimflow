@@ -141,19 +141,20 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
         .map(|node| node.value() > 0.0)
         .collect();
 
-    let mut edges: Vec<(usize, usize)> = Vec::new();
+    // (source, target, value, line) of every flow that takes room.
+    let mut edges: Vec<(usize, usize, f64, usize)> = Vec::new();
     for flow in &diagram.flows {
         if flow.value <= 0.0 {
             continue;
         }
         if flow.source == flow.target {
             return Err(format!(
-                "a sankey flow cannot go from {:?} to itself",
-                diagram.nodes[flow.source].name
+                "line {}: a sankey flow cannot go from {:?} to itself",
+                flow.line, diagram.nodes[flow.source].name
             ));
         }
         if active[flow.source] && active[flow.target] {
-            edges.push((flow.source, flow.target));
+            edges.push((flow.source, flow.target, flow.value, flow.line));
         }
     }
     if edges.is_empty() {
@@ -163,10 +164,15 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
     let mut indegree = vec![0usize; diagram.nodes.len()];
     let mut outgoing: Vec<Vec<usize>> = vec![Vec::new(); diagram.nodes.len()];
     let mut incoming: Vec<Vec<usize>> = vec![Vec::new(); diagram.nodes.len()];
-    for &(source, target) in &edges {
+    // The same lists with the flow value, for the weighted barycenters.
+    let mut weighted_out: Vec<Vec<(usize, f64)>> = vec![Vec::new(); diagram.nodes.len()];
+    let mut weighted_in: Vec<Vec<(usize, f64)>> = vec![Vec::new(); diagram.nodes.len()];
+    for &(source, target, value, _) in &edges {
         indegree[target] += 1;
         outgoing[source].push(target);
         incoming[target].push(source);
+        weighted_out[source].push((target, value));
+        weighted_in[target].push((source, value));
     }
 
     // Kahn's algorithm, in source order, so the result is deterministic.
@@ -188,7 +194,7 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
     }
     let active_count = active.iter().filter(|active| **active).count();
     if order.len() != active_count {
-        return Err("the sankey graph has a cycle".to_string());
+        return Err(describe_cycle(diagram, &edges, &indegree));
     }
 
     // The longest path gives every node a layer.
@@ -228,11 +234,11 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
     for _ in 0..4 {
         update_positions(&layers, &mut position);
         for layer in 1..layers.len() {
-            sort_layer(&mut layers[layer], &incoming, &position);
+            sort_layer(&mut layers[layer], &weighted_in, &position);
             update_positions(&layers, &mut position);
         }
         for layer in (0..layers.len().saturating_sub(1)).rev() {
-            sort_layer(&mut layers[layer], &outgoing, &position);
+            sort_layer(&mut layers[layer], &weighted_out, &position);
             update_positions(&layers, &mut position);
         }
     }
@@ -343,14 +349,21 @@ fn update_positions(layers: &[Vec<usize>], position: &mut [f64]) {
     }
 }
 
-fn sort_layer(layer: &mut [usize], neighbours: &[Vec<usize>], position: &[f64]) {
+/// Sort a layer by the value-weighted mean position of each node's
+/// neighbours, so a thick link pulls its ends closer together than a thin
+/// one and the heavy ribbons cross less.
+fn sort_layer(layer: &mut [usize], neighbours: &[Vec<(usize, f64)>], position: &[f64]) {
     layer.sort_by(|&a, &b| {
         let barycenter = |node: usize| {
             let list = &neighbours[node];
-            if list.is_empty() {
+            let weight: f64 = list.iter().map(|&(_, value)| value).sum();
+            if weight <= 0.0 {
                 position[node]
             } else {
-                list.iter().map(|&other| position[other]).sum::<f64>() / list.len() as f64
+                list.iter()
+                    .map(|&(other, value)| position[other] * value)
+                    .sum::<f64>()
+                    / weight
             }
         };
         barycenter(a)
@@ -358,6 +371,50 @@ fn sort_layer(layer: &mut [usize], neighbours: &[Vec<usize>], position: &[f64]) 
             .unwrap_or(std::cmp::Ordering::Equal)
             .then(a.cmp(&b))
     });
+}
+
+/// Name one cycle among the nodes Kahn's algorithm could not order, with
+/// the source lines of its flows. Every such node still has a predecessor
+/// among them, so walking backwards always closes a loop.
+fn describe_cycle(
+    diagram: &Diagram,
+    edges: &[(usize, usize, f64, usize)],
+    indegree: &[usize],
+) -> String {
+    let stuck = |node: usize| indegree[node] > 0;
+    let Some(start) = (0..indegree.len()).find(|&node| stuck(node)) else {
+        return "the sankey graph has a cycle".to_string();
+    };
+    // Walk backwards along the first flow (in source order) into a stuck node.
+    let mut seen = vec![None; indegree.len()];
+    let mut path: Vec<(usize, usize)> = Vec::new(); // (node, line of flow into it)
+    let mut node = start;
+    while seen[node].is_none() {
+        seen[node] = Some(path.len());
+        let Some(&(source, _, _, line)) = edges
+            .iter()
+            .find(|&&(source, target, _, _)| target == node && stuck(source))
+        else {
+            return "the sankey graph has a cycle".to_string();
+        };
+        path.push((node, line));
+        node = source;
+    }
+    // `node` closes the loop; keep the part of the walk from it onwards and
+    // turn it the right way round.
+    let mut cycle: Vec<(usize, usize)> = path[seen[node].unwrap_or(0)..].to_vec();
+    cycle.reverse();
+    let mut names = vec![format!("{:?}", diagram.nodes[node].name)];
+    let mut lines = Vec::new();
+    for &(member, line) in &cycle {
+        names.push(format!("{:?}", diagram.nodes[member].name));
+        lines.push(line.to_string());
+    }
+    format!(
+        "the sankey graph has a cycle: {} (flows on lines {})",
+        names.join(" -> "),
+        lines.join(", ")
+    )
 }
 
 fn node_layout(node: &Node, layer: usize, x: f32, y: f32, height: f32) -> NodeLayout {
@@ -494,11 +551,40 @@ mod tests {
     }
 
     #[test]
+    fn a_cycle_names_its_path_and_lines() {
+        let ast =
+            parse("sankey {\n  S -> A: 1;\n  A -> B: 1;\n  B -> C: 1;\n  C -> A: 1;\n}\n").unwrap();
+        let document = model::build(&ast).unwrap();
+        let err = layout(&document.diagrams[0]).unwrap_err();
+        assert!(
+            err.contains("\"C\" -> \"A\" -> \"B\" -> \"C\"")
+                || err.contains("\"A\" -> \"B\" -> \"C\" -> \"A\""),
+            "{err}"
+        );
+        assert!(err.contains("lines"), "{err}");
+        for line in ["3", "4", "5"] {
+            assert!(err.contains(line), "{err}");
+        }
+        assert!(!err.contains("\"S\""), "{err}");
+    }
+
+    #[test]
+    fn the_heavy_link_pulls_its_target_up() {
+        // B gets most of A's value, D most of C's; A sits above C, so the
+        // heavy targets should keep the same order and not cross.
+        let layout = laid_out("sankey { A -> D: 1; A -> B: 9; C -> B: 1; C -> D: 9; }");
+        let y = |label: &str| layout.nodes.iter().find(|n| n.label == label).unwrap().y;
+        assert!(y("A") < y("C"));
+        assert!(y("B") < y("D"), "B {} D {}", y("B"), y("D"));
+    }
+
+    #[test]
     fn a_self_flow_is_an_error() {
         let ast = parse("sankey { A -> A: 1; }").unwrap();
         let document = model::build(&ast).unwrap();
         let err = layout(&document.diagrams[0]).unwrap_err();
         assert!(err.contains("itself"), "{err}");
+        assert!(err.contains("line 1"), "{err}");
     }
 
     #[test]
