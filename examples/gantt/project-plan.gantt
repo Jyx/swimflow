@@ -1,0 +1,36 @@
+// project-plan.gantt -- a small project on a calendar.
+// `start` turns the axis into dates; numbers are days after it, and a
+// duration may end in `d` (days) or `w` (weeks). Lanes nest and fold in an
+// HTML bundle.
+gantt "Product launch" {
+  start = 2026-03-02;
+  critical = true;
+
+  class design [color = "#e8f3ff"];
+  class build [color = "#d9f2d9"];
+  class ship [color = "#fde0d0"];
+
+  lane "Design" {
+    task research "User research" at 2026-03-02 for 2w [class = design, progress = 100];
+    task spec "Write the specification" after research for 1w [class = design, progress = 100];
+    task mockups "Mockups" after research lag 3d for 2w [class = design, progress = 60];
+  }
+
+  lane "Build" {
+    lane "Backend" {
+      task api "API" after spec for 4w [class = build, progress = 40];
+      task data "Data migration" after spec lag 1w for 3w [class = build];
+    }
+    lane "Frontend" {
+      task ui "User interface" after mockups for 4w [class = build];
+      task integrate "Integration" after api, ui for 1w [class = build];
+    }
+  }
+
+  lane "Release" {
+    task test "Acceptance testing" after integrate, data for 2w [class = ship];
+    milestone freeze "Feature freeze" after integrate;
+    task docs "Documentation" after spec lag 2w for 5w [class = ship];
+    milestone launch "Launch" after test, docs;
+  }
+}

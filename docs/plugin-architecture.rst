@@ -4,7 +4,7 @@ The diagram-type plugin architecture
 .. note::
 
    Built-in types: activity, sequence, tree, treemap, venn, euler, sankey,
-   sunburst and manifest.
+   sunburst, manifest and gantt.
 
 1. The problem
 --------------
@@ -345,6 +345,32 @@ column groups and column inheritance (``extends``, ``remove``, ``override``).
      - hover highlight and column filter in an HTML bundle
 
 The language is documented in `manifest-dsl.rst <manifest-dsl.rst>`_.
+
+4.10 ``gantt`` — ``src/plugin/gantt/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The tenth plugin: tasks and milestones on a generic time axis, in lanes that
+fold (``.gantt`` files).
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``ast.rs``, ``parser.rs``
+     - the syntax tree and a recursive-descent parser over the treemap scanner
+   * - ``model.rs``
+     - times resolved (numbers, dates, ``after`` and ``lag``), lanes, rows,
+       arrows and the critical path
+   * - ``layout.rs``
+     - one row per item, the label column, the axis ticks in several levels
+   * - ``render.rs``
+     - the geometry → SVG with ``core::svg``; bars, diamonds, arrows, controls
+   * - ``runtime.js``
+     - folds lanes, hides items, zooms the time axis and switches the critical
+       path in an HTML bundle; it moves elements and does not lay out again
+
+The language is documented in `gantt-dsl.rst <gantt-dsl.rst>`_.
 
 5. Choosing a plugin
 --------------------

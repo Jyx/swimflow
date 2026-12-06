@@ -7,8 +7,8 @@ activity/swimlane diagrams, ``sequence/`` holds ``.seq`` sequence diagrams,
 ``tree/`` holds ``.tree`` tree diagrams, ``treemap/`` holds ``.tmap`` treemaps,
 ``venn/`` holds ``.venn`` venn diagrams, ``euler/`` holds ``.elr`` euler
 diagrams, ``sankey/`` holds ``.skey`` sankey diagrams, ``sunburst/`` holds
-``.sbrst`` sunburst diagrams and ``manifest/`` holds ``.mfst`` manifest
-diagrams. Every file here is covered by
+``.sbrst`` sunburst diagrams, ``manifest/`` holds ``.mfst`` manifest
+diagrams and ``gantt/`` holds ``.gantt`` gantt charts. Every file here is covered by
 ``tests/examples.rs``, which builds and renders it (SVG and HTML) to catch
 syntax or layout regressions.
 
@@ -175,6 +175,13 @@ The activity diagrams, in ``activity/``:
    * - ``manifest/repositories.mfst``
      - repositories per build target
      - ``extends`` chains across groups, ``remove``/``override`` with notes
+   * - ``gantt/boot-sequence.gantt``
+     - a cold boot in milliseconds
+     - ``unit``, nested ``lane`` blocks, ``after`` with several
+       dependencies, milestones, ``critical = true``, ``class`` colors
+   * - ``gantt/project-plan.gantt``
+     - a product launch on a calendar
+     - ``start`` dates, ``2w`` / ``3d`` durations, ``lag``, ``progress``
 
 Drill-down and zoom
 -------------------
@@ -576,3 +583,26 @@ Syntax notes
 
 See `../docs/ <../docs/>`_ for the complete grammars and `../README.rst
 <../README.rst>`_ for all command-line options.
+
+Gantt charts
+------------
+
+The ``gantt/`` directory holds gantt charts: tasks and milestones on a time
+axis, grouped in lanes. They use the ``.gantt`` extension:
+
+.. code-block:: console
+
+   swimflow examples/gantt/boot-sequence.gantt            # writes examples/gantt/boot-sequence.svg
+   swimflow examples/gantt/project-plan.gantt --bundle plan.html --embed-font
+
+.. include:: gantt/boot-sequence.gantt
+   :literal:
+   :start-line: 5
+
+``boot-sequence.gantt`` uses a numeric axis with a unit; ``project-plan.gantt``
+sets ``start`` and so reads dates and durations such as ``2w``. ``after``
+starts an item when the items it names have ended, and ``critical = true``
+draws the chain that decides the end in red. In an HTML bundle the circle in
+front of a lane folds it, the cross behind a label hides one item, **Time +**
+and **Time -** zoom the time axis and **Critical path** switches the
+highlight; a live-preview download keeps what you did.

@@ -11,9 +11,9 @@ deterministically, and emits **standalone files**: self-contained SVG by
 default, PNG/PDF derived from the same SVG, and an interactive HTML bundle for
 drill-down navigation.
 
-Nine built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
-venn, euler, sankey, sunburst and manifest (`.diag`, `.seq`, `.tree`, `.tmap`,
-`.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`) — each a plugin that
+Ten built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
+venn, euler, sankey, sunburst, manifest and gantt (`.diag`, `.seq`, `.tree`,
+`.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`, `.gantt`) — each a plugin that
 owns parsing and drawing; fonts, PNG/PDF conversion and the HTML bundle are
 shared (see [`docs/plugin-architecture.rst`](docs/plugin-architecture.rst)). The
 live-preview server (`swimflow --serve`) edits sources in the browser, with
@@ -26,7 +26,7 @@ node sequence numbers, per-edge exit/entry sides (`from_side`/`to_side`) and
 drill-down (`ref`) across diagrams and files. The
 language references live in [`docs/`](docs/): `dsl.rst` (activity),
 `sequence-dsl.rst`, `tree-dsl.rst`, `treemap-dsl.rst`, `venn-dsl.rst`,
-`euler-dsl.rst` and `manifest-dsl.rst`, plus
+`euler-dsl.rst`, `manifest-dsl.rst` and `gantt-dsl.rst`, plus
 `architecture.rst`.
 
 ## 2. Diagram types
@@ -92,6 +92,14 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   by `tests/scripts.rs`. `scripts/cim-tree.py` draws the targets
   (`extends:`) and release branches of manifest repositories as a `.tree`.
 
+* **Gantt** (`.gantt`, `src/plugin/gantt/`): tasks and milestones on a generic
+  time axis (a number with a unit, or a calendar with `start = YYYY-MM-DD`),
+  one row per item under nestable lanes. An item starts `at` a time or `after`
+  other items (`lag`), and the critical path is the chain of `after`
+  dependencies that decides the end. In a bundle lanes fold, items hide, the
+  time axis zooms (`runtime.js` moves elements; the renderer draws every row
+  and every tick level) and the critical path switches on and off.
+
 The live-preview server (`swimflow --serve`, `make serve`) serves one tab per
 diagram type, with session buffers; a download reproduces the view on screen
 (the open diagram, the folded branches) through a `ViewState` in
@@ -108,7 +116,7 @@ src/
   core/               diagram-agnostic services: geometry, SVG primitives,
                       SVG->PNG/PDF, HTML shell, zoom.js, ViewState
   plugin/             the diagram types (activity.rs, sequence/, tree/,
-                      treemap/, venn/, euler/, sankey/, sunburst/, manifest/);
+                      treemap/, venn/, euler/, sankey/, sunburst/, manifest/, gantt/);
                       each owns ast/parser, and most add
                       model/layout/render plus a runtime.js for the bundle
   plugins/            activity *feature* plugins, e.g. autolane.rs
@@ -254,6 +262,12 @@ which files we accept:
   only one end is named, so a change to an automatic route also moves that.
   `tests/edge_sides.rs` and the `examples/activity/edge-sides*.diag` pair cover it in
   portrait and landscape.
+* `src/plugin/gantt/layout.rs` and `runtime.js` share the time-to-pixel formula
+  (`Layout::x`), the arrow route (`route`) and the tick-level choice. Change
+  one and the other, then run `cargo test --test gantt`: `tests/gantt_runtime.js`
+  folds, hides and zooms a fake DOM. The ids of a gantt (`t0` for items, `l0`
+  for lanes) follow the depth-first source order; the live preview sends them
+  back with a download (`viewBody()` in `src/server/web.rs`).
 * A new diagram type needs an entry in `Registry::builtin`, a highlighter
   grammar in `src/server/web.rs`, an example directory, and updates to the
   man page and `examples/README.rst` (the drift tests will tell you).

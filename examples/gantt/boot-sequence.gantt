@@ -1,0 +1,41 @@
+// boot-sequence.gantt -- a cold boot, in milliseconds.
+// The axis is a plain number with a unit. `after` starts a step when the
+// steps it names have ended; the critical path (the chain that decides when
+// the system is up) is highlighted.
+gantt "Cold boot" {
+  unit = ms;
+  critical = true;
+
+  class rom [color = "#cfe8ff"];
+  class firmware [color = "#d9f2d9"];
+  class kernel [color = "#fde0d0"];
+  class user [color = "#fff3bf"];
+
+  lane "Boot ROM" {
+    task reset "Reset and ROM init" at 0 for 8 [class = rom];
+    task load_bl2 "Load BL2" after reset for 14 [class = rom];
+    task verify_bl2 "Verify BL2" after load_bl2 for 10 [class = rom, note = "signature check"];
+  }
+
+  lane "Firmware" {
+    task ddr "Train DDR" after verify_bl2 for 45 [class = firmware];
+    task load_os "Load kernel and device tree" after verify_bl2 for 30 [class = firmware];
+    milestone handoff "Hand off to kernel" after ddr, load_os;
+  }
+
+  lane "Kernel" {
+    task early "Early init" after handoff for 20 [class = kernel];
+    lane "Drivers" {
+      task storage "Storage" after early for 35 [class = kernel];
+      task network "Network" after early for 55 [class = kernel];
+      task display "Display" after early for 25 [class = kernel];
+    }
+    task rootfs "Mount root file system" after storage for 15 [class = kernel];
+  }
+
+  lane "User space" {
+    task init "Start init" after rootfs for 10 [class = user];
+    task services "Start services" after init, network for 60 [class = user];
+    milestone up "System up" after services;
+  }
+}

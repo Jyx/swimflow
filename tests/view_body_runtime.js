@@ -95,6 +95,15 @@ const scenarios = {
     );
     return { sections: [only], active: only };
   },
+  // A gantt chart with a folded lane, a hidden item and a time zoom.
+  gantt: () => {
+    const lane = (id, folded) => element({ 'data-id': id, 'data-collapsed': folded ? '1' : '0' });
+    const only = element(
+      { 'data-diagram': 'default', 'data-gantt-hidden': 't1 zoom:2 crit:on' },
+      { '.swimflow-gantt': [element({})], '.gantt-lane': [lane('l0'), lane('l1', true)] }
+    );
+    return { sections: [only], active: only };
+  },
   // An error page has no diagram at all.
   error: () => ({ sections: [], active: null }),
 };

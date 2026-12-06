@@ -8,7 +8,7 @@
 //! The activity/swimlane diagram is implemented by [`activity`], the sequence
 //! diagram by [`sequence`], the tree by [`tree`], the treemap by [`treemap`], the venn by
 //! [`venn`], the euler by [`euler`], the sankey by [`sankey`], the sunburst by
-//! [`sunburst`] and the manifest by [`manifest`]. All are built-in, but the
+//! [`sunburst`], the manifest by [`manifest`] and the gantt chart by [`gantt`]. All are built-in, but the
 //! trait is deliberately small so that another type (a state machine, a class
 //! diagram, …) is a self-contained module plus one line in
 //! [`Registry::builtin`].
@@ -25,6 +25,7 @@
 
 pub mod activity;
 pub mod euler;
+pub mod gantt;
 pub mod manifest;
 pub mod sankey;
 pub mod sequence;
@@ -253,6 +254,7 @@ impl Registry {
                 Box::new(sankey::SankeyPlugin),
                 Box::new(sunburst::SunburstPlugin),
                 Box::new(manifest::ManifestPlugin),
+                Box::new(gantt::GanttPlugin),
                 Box::new(activity::ActivityPlugin),
             ],
         }
@@ -455,7 +457,7 @@ mod tests {
             registry.names(),
             vec![
                 "sequence", "tree", "treemap", "venn", "euler", "sankey", "sunburst", "manifest",
-                "activity"
+                "gantt", "activity"
             ]
         );
         assert!(registry.find("activity").is_some());

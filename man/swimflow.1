@@ -2,7 +2,7 @@
 .TH SWIMFLOW 1 "2025" "swimflow" "User Commands"
 .SH NAME
 swimflow \- generate activity/swimlane, sequence, tree, treemap, venn, euler, \
-sankey, sunburst and manifest diagrams from a text DSL
+sankey, sunburst, manifest and gantt diagrams from a text DSL
 .SH SYNOPSIS
 .B swimflow
 .RI [ options ]
@@ -19,10 +19,10 @@ The
 language is a small DOT-like language, compatible with the reference
 implementation.
 .PP
-Nine diagram types are supported. Each one is a plugin: it owns the reading of
+Ten diagram types are supported. Each one is a plugin: it owns the reading of
 the source and the drawing, while fonts, PNG/PDF conversion and the HTML
 bundle are shared. The type is detected from the file extension
-.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .mfst )
+.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .mfst ", " .gantt )
 or from the content of the file, and can be selected explicitly with
 .BR \-\-type .
 Run
@@ -69,7 +69,9 @@ Select the diagram type of the input:
 .B sunburst
 (a hierarchy drawn as rings) or
 .B manifest
-(which rows belong to which columns). The type is normally detected
+(which rows belong to which columns) or
+.B gantt
+(tasks and milestones on a time axis). The type is normally detected
 automatically, so this option is only needed for files with an unusual
 extension or for standard input.
 .TP
@@ -744,6 +746,57 @@ lists the kinds of mark hidden at first (default
 .BR removed ;
 .B none
 shows them all).
+.PP
+The gantt language looks like this:
+.PP
+.nf
+gantt "Cold boot" {
+  unit = ms;
+  lane "Boot ROM" {
+    task reset "Reset" at 0 for 8;
+    task load "Load BL2" after reset for 14;
+  }
+  milestone up "System up" after load lag 5;
+}
+.fi
+.PP
+A
+.B task
+is a bar, a
+.B milestone
+a point and a
+.B lane
+a group that folds. An item starts
+.B at
+(or
+.BR from )
+a time or
+.B after
+other items, optionally with a
+.B lag
+(which may be negative); a task ends
+.B for
+a duration or
+.B to
+(or
+.BR until )
+a time. The axis is a plain number with a
+.B unit
+or, with
+.B start = YYYY-MM-DD ,
+a calendar in which times may be dates and durations may end in
+.B d
+or
+.BR w .
+.B A -> B
+draws an arrow without scheduling anything, and
+.B critical = true
+highlights the chain of
+.B after
+dependencies that decides the end. In an HTML bundle the circle in front of a
+lane folds it, the cross behind a label hides an item, the Time buttons (and
+Shift with the mouse wheel) zoom the time axis, and a download from the live
+preview keeps the folded lanes, the hidden items and the zoom.
 .SH EXAMPLES
 The source distribution ships an
 .I examples/
@@ -830,6 +883,13 @@ Render a sunburst:
     swimflow examples/sunburst/disk-usage.sbrst --bundle disk.html
 .fi
 .PP
+Render a gantt chart:
+.PP
+.nf
+    swimflow examples/gantt/boot-sequence.gantt
+    swimflow examples/gantt/project-plan.gantt --bundle plan.html
+.fi
+.PP
 Render a manifest:
 .PP
 .nf
@@ -884,7 +944,9 @@ directory). Only files of a known diagram type below it are served:
 .I .sbrst
 (sunburst) and
 .I .mfst
-(manifest).
+(manifest) and
+.I .gantt
+(gantt).
 .TP
 .B SWIMFLOW_HOST
 The interface to bind (default

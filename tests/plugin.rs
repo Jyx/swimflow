@@ -52,7 +52,7 @@ fn the_registry_lists_the_built_in_types() {
         registry.names(),
         vec![
             "sequence", "tree", "treemap", "venn", "euler", "sankey", "sunburst", "manifest",
-            "activity"
+            "gantt", "activity"
         ]
     );
     let sequence = registry.find("sequence").expect("the sequence plugin");
@@ -120,6 +120,12 @@ fn the_registry_describes_every_type() {
     assert_eq!(manifest.source_extension(), "mfst");
     assert!(manifest.claims("MFST"));
     assert_eq!(registry.type_for_extension("mfst"), Some("manifest"));
+
+    let gantt = &types[9];
+    assert_eq!(gantt.name, "gantt");
+    assert_eq!(gantt.source_extension(), "gantt");
+    assert!(gantt.claims("GANTT"));
+    assert_eq!(registry.type_for_extension("gantt"), Some("gantt"));
 
     assert_eq!(registry.type_for_extension("seq"), Some("sequence"));
     assert_eq!(registry.type_for_extension("diag"), Some("activity"));
@@ -264,6 +270,7 @@ fn every_diagram_type_gets_png_and_pdf_for_free() {
             "sankey" => "sankey demo { A -> B: 2; }",
             "sunburst" => "sunburst demo { A: 1 { A1: 1; } }",
             "manifest" => "manifest demo { column a { x; } }",
+            "gantt" => "gantt demo { task a at 0 for 2; }",
             _ => "diagram demo { A -> B; }",
         };
         let rendered = render(plugin, source, RenderMode::Standalone);

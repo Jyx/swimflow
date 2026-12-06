@@ -195,7 +195,7 @@ body.splitting iframe { pointer-events: none; }
 // it is a highlighter, not a parser, and must never throw on partial input.
 // The grammar depends on the diagram type, so the editor can highlight an
 // activity, a sequence, a tree, a treemap, a venn, an euler, a sankey, a
-// sunburst or a manifest diagram alike. Exposed on `window` so the Node regression harness can
+// sunburst, a manifest or a gantt diagram alike. Exposed on `window` so the Node regression harness can
 // exercise it without a DOM.
 // See `tests/highlight_runtime.js`.
 (function (global) {
@@ -246,6 +246,13 @@ body.splitting iframe { pointer-events: none; }
         remove: true, override: true, class: true
       },
       relations: []
+    },
+    gantt: {
+      keywords: {
+        gantt: true, lane: true, task: true, milestone: true, class: true, at: true,
+        from: true, after: true, lag: true, for: true, to: true, until: true
+      },
+      relations: ['->']
     }
   };
   var NAME_START = /[A-Za-z_]/;
@@ -949,6 +956,26 @@ body.splitting iframe { pointer-events: none; }
           parts.push('view:focus:' + encodeURIComponent(sections[u].getAttribute('data-diagram') || '') +
             '=' + focus.slice(1));
         }
+      }
+      // A gantt chart keeps the hidden items, the time zoom and the critical
+      // path on its section and the folded lanes on their rows (see
+      // src/plugin/gantt/runtime.js).
+      for (var g = 0; g < sections.length; g++) {
+        var gantt = sections[g].querySelector('.swimflow-gantt');
+        if (!gantt) continue;
+        var ganttKey = encodeURIComponent(sections[g].getAttribute('data-diagram') || '');
+        var lanes = sections[g].querySelectorAll('.gantt-lane');
+        var foldedLanes = [];
+        for (var h = 0; h < lanes.length; h++) {
+          if (lanes[h].getAttribute('data-collapsed') === '1') {
+            foldedLanes.push((lanes[h].getAttribute('data-id') || '').slice(1));
+          }
+        }
+        parts.push('view:collapsed:' + ganttKey + '=' + foldedLanes.join(','));
+        var state = sections[g].getAttribute('data-gantt-hidden');
+        if (state === null) state = gantt.getAttribute('data-hidden-default') || '';
+        parts.push('view:hidden:' + ganttKey + '=' +
+          encodeURIComponent(state.split(' ').filter(Boolean).join(',')));
       }
     } catch (error) {
       return '';

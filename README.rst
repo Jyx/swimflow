@@ -1,7 +1,7 @@
 swimflow
 ========
 
-Activity, sequence, tree, treemap, venn, euler, sankey, sunburst and manifest diagrams from a small text DSL.
+Activity, sequence, tree, treemap, venn, euler, sankey, sunburst, manifest and gantt diagrams from a small text DSL.
 
 ``swimflow`` is a single static binary. It reads a diagram source, lays it out
 deterministically and writes standalone files: self-contained SVG by default,
@@ -20,6 +20,7 @@ Nine diagram types are built in:
 * sankey (``.skey``)
 * sunburst (``.sbrst``)
 * manifest (``.mfst``)
+* gantt (``.gantt``)
 
 Each type is a plugin that owns its parser and drawing code. Fonts, PNG/PDF
 conversion and the HTML bundle are shared. The activity language is a
@@ -231,6 +232,22 @@ The manifest type is used for the manifests and gits of `Code in Motion (cim)
 manifests. Columns can extend other columns; inherited, overridden and
 removed rows get different marks. The complete grammar is in
 `docs/manifest-dsl.rst <docs/manifest-dsl.rst>`_.
+
+Gantt
+~~~~~
+
+A gantt chart puts tasks and milestones on a time axis, in lanes that fold.
+The axis is a plain number with a unit (a boot sequence in milliseconds) or a
+calendar (a project plan). Items start ``at`` a time or ``after`` other items,
+and the critical path can be highlighted. From
+``examples/gantt/boot-sequence.gantt``:
+
+.. include:: examples/gantt/boot-sequence.gantt
+   :literal:
+   :start-line: 5
+
+In an HTML bundle lanes fold, single items hide and the time axis zooms. The
+complete grammar is in `docs/gantt-dsl.rst <docs/gantt-dsl.rst>`_.
 
 Live preview
 ------------

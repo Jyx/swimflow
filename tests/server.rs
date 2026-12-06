@@ -819,6 +819,10 @@ fn the_view_the_page_sends_is_understood_by_the_server() {
         "&view:active=default&view:focus:default=3"
     );
     assert_eq!(view("rootsunburst"), "&view:active=default");
+    assert_eq!(
+        view("gantt"),
+        "&view:active=default&view:collapsed:default=1&view:hidden:default=t1%2Czoom%3A2%2Ccrit%3Aon"
+    );
     assert_eq!(view("error"), "");
 
     // End to end: the second tree is open and its first branch (C) is folded.
@@ -873,6 +877,25 @@ fn a_manifest_download_leaves_out_what_is_hidden() {
     let body = format!("source={}&view:hidden:default=c2", encode(source));
     let png = http_form_bytes(addr, "POST", "/api/export?path=m.mfst&format=png", &body);
     assert_eq!(&payload_of(&png)[1..4], b"PNG");
+}
+
+#[test]
+fn a_gantt_download_keeps_the_folded_lanes_and_the_zoom() {
+    let dir = temp_dir("gantt-view");
+    let source = "gantt { lane A { task a at 0 for 4; } task b after a for 2; }\n";
+    std::fs::write(dir.join("g.gantt"), source).unwrap();
+    let addr = spawn(&dir, None);
+    let export = |view: &str| {
+        let body = format!("source={}{view}", encode(source));
+        let response = http_form_bytes(addr, "POST", "/api/export?path=g.gantt&format=svg", &body);
+        String::from_utf8_lossy(payload_of(&response)).into_owned()
+    };
+    let plain = export("");
+    assert!(plain.contains("data-id=\"t0\""), "{plain}");
+    let folded = export("&view:collapsed:default=0&view:hidden:default=zoom%3A2");
+    assert!(!folded.contains("data-id=\"t0\""), "{folded}");
+    assert!(folded.contains("data-id=\"t1\""), "{folded}");
+    assert!(folded.contains("data-zoom=\"2\""), "{folded}");
 }
 
 #[test]
