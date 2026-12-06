@@ -85,11 +85,18 @@ pub struct Document {
 pub fn build(ast: &ast::Document) -> Result<Document, String> {
     let mut diagrams = Vec::new();
     for venn in &ast.venns {
-        let classes: BTreeMap<&str, &[Attr]> = venn
-            .classes
-            .iter()
-            .map(|class| (class.name.as_str(), class.attrs.as_slice()))
-            .collect();
+        let mut classes: BTreeMap<&str, &[Attr]> = BTreeMap::new();
+        let mut first_line: BTreeMap<&str, usize> = BTreeMap::new();
+        for class in &venn.classes {
+            if let Some(first) = first_line.get(class.name.as_str()) {
+                return Err(format!(
+                    "line {}: duplicate class: {} (first defined on line {first})",
+                    class.line, class.name
+                ));
+            }
+            first_line.insert(&class.name, class.line);
+            classes.insert(&class.name, &class.attrs);
+        }
         let default_size = size_attr(&venn.attrs, "size")?.unwrap_or(100.0);
         let center_attrs = resolve_attrs(&venn.center.attrs, &classes)?;
         let center_size = size_attr(&center_attrs, "size")?.unwrap_or(100.0);
@@ -278,6 +285,21 @@ mod tests {
         assert_eq!(diagram.center_size, 120.0);
         assert_eq!(diagram.circles[0].size, 60.0);
         assert_eq!(diagram.circles[1].size, 140.0);
+    }
+
+    #[test]
+    fn a_duplicate_class_is_an_error_with_both_lines() {
+        let ast =
+            parse("venn {\n  class warm [color = red];\n  A;\n  class warm [color = blue];\n}")
+                .unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.contains("line 4"), "{err}");
+        assert!(err.contains("duplicate class: warm"), "{err}");
+        assert!(err.contains("line 2"), "{err}");
+
+        // The same name in another venn block is fine.
+        let ast = parse("venn a { class warm; A; } venn b { class warm; B; }").unwrap();
+        assert!(build(&ast).is_ok());
     }
 
     #[test]

@@ -57,7 +57,8 @@ overlaps only the inner circle; a large one also overlaps its neighbours.
   size (``center: 80%;``) or quoted (``"center": 80%;``).
 * ``class NAME [attrs];`` defines reusable attributes. A circle applies them
   with ``[class = NAME]``; attributes written on the circle win. Classes may
-  be defined before or after their use. ``class;``, ``class [..];`` and
+  be defined before or after their use. Defining the same class twice in one
+  block is an error that names both lines.``class;``, ``class [..];`` and
   ``class: 2%;`` are ordinary circles called ``class``.
 
 A small example:
