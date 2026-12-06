@@ -59,9 +59,9 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   set's children are inside its circle; siblings stay separate unless an
   `overlap A, B { Region }` statement gives sibling sets a real shared
   region; the body is only an intersection label and adds no curve.
-  A set may belong to several two-set overlap groups. A single multi-way
-  atomic overlap is rejected by the circle backend rather than adding
-  pairwise-only regions. `disjoint A, B;` declares an empty intersection. The
+  A set may belong to several two-set overlap groups. A three-set
+  overlap is accepted when every pair of it has its own overlap statement;
+  four or more sets in one overlap are rejected by the circle backend. `disjoint A, B;` declares an empty intersection. The
   outermost sets sit next to each other. A parent grows until its children fit. `class
   NAME [attrs];` and `[class = NAME]` work like the venn diagram's classes.
   Static: no runtime or toolbar.
