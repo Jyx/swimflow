@@ -217,6 +217,7 @@ fn draw_label(
     include_hidden: bool,
 ) {
     let line_height = text.line_height();
+    let bold = is_bold(&node.attrs, "bold");
     let (box_, max_width, visible) = if node.depth == 0 {
         let max_width = (node.r1 as f32 * 1.6).max(1.0);
         let half = max_width / 2.0;
@@ -260,7 +261,7 @@ fn draw_label(
         let max_width = if visible {
             fit_width
         } else {
-            text.measure(&node.label, None).width.max(6.0)
+            label_width(text, &node.label, bold).max(6.0)
         };
         (
             PixelBox {
@@ -278,14 +279,14 @@ fn draw_label(
     }
 
     let fitted = if visible {
-        fit(text, &node.label, max_width)
+        fit(text, &node.label, max_width, bold)
     } else {
         Some(node.label.clone())
     };
     let (label, box_, visible) = match fitted {
         Some(label) => (label, box_, visible),
         None if include_hidden => {
-            let width = text.measure(&node.label, None).width.max(6.0);
+            let width = label_width(text, &node.label, bold).max(6.0);
             let x = (box_.x1 as f32 + box_.x2 as f32) / 2.0;
             let y = (box_.y1 as f32 + box_.y2 as f32) / 2.0;
             let box_ = PixelBox {
@@ -305,14 +306,14 @@ fn draw_label(
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline: href.is_some(),
-        bold: is_bold(&node.attrs, "bold"),
+        bold,
     };
     out.push_str(&format!(
         "<g class=\"sunburst-label sunburst-depth-{}-label\" data-for=\"{}\" \
          data-text-width=\"{}\"{}{}>\n",
         node.depth,
         node_id(index),
-        svg::fmt(text.measure(&label, None).width),
+        svg::fmt(label_width(text, &label, bold)),
         if visible { "" } else { " data-hidden=\"true\"" },
         if visible { "" } else { " display=\"none\"" },
     ));
@@ -464,16 +465,29 @@ fn point(cx: i32, cy: i32, radius: i32, angle: f64) -> (f32, f32) {
     )
 }
 
-/// Truncate `value` with three ASCII dots so it fits `max_width`.
-fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
+/// The drawn width of a label. Bold text is the regular glyphs outlined with
+/// a [`svg::BOLD_STROKE`] stroke, which reaches half the stroke past the
+/// first and the last glyph, so a bold label is that much wider.
+fn label_width(text: &mut TextMeasurer, value: &str, bold: bool) -> f32 {
+    let width = text.measure(value, None).width;
+    if bold && !value.is_empty() {
+        width + svg::BOLD_STROKE.parse::<f32>().unwrap_or(0.0)
+    } else {
+        width
+    }
+}
+
+/// Truncate `value` with three ASCII dots so it fits `max_width`, measured
+/// with the weight the label is drawn in.
+fn fit(text: &mut TextMeasurer, value: &str, max_width: f32, bold: bool) -> Option<String> {
     if max_width < 1.0 || value.is_empty() {
         return None;
     }
-    if text.measure(value, None).width <= max_width {
+    if label_width(text, value, bold) <= max_width {
         return Some(value.to_string());
     }
     let dots = "...";
-    if text.measure(dots, None).width > max_width {
+    if label_width(text, dots, bold) > max_width {
         return None;
     }
     let chars: Vec<char> = value.chars().collect();
@@ -483,7 +497,7 @@ fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
         let middle = (low + high).div_ceil(2);
         let mut candidate: String = chars[..middle].iter().collect();
         candidate.push_str(dots);
-        if text.measure(&candidate, None).width <= max_width {
+        if label_width(text, &candidate, bold) <= max_width {
             low = middle;
         } else {
             high = middle - 1;
@@ -660,10 +674,10 @@ mod tests {
     fn a_long_label_is_truncated_with_three_dots() {
         let mut text = TextMeasurer::default_size();
         assert_eq!(
-            fit(&mut text, "abcdefghij", 1_000.0).as_deref(),
+            fit(&mut text, "abcdefghij", 1_000.0, false).as_deref(),
             Some("abcdefghij")
         );
-        let short = fit(&mut text, "a very long label", 35.0).unwrap();
+        let short = fit(&mut text, "a very long label", 35.0, false).unwrap();
         assert!(short.ends_with("..."), "{short:?}");
         assert!(!short.contains('…'), "{short:?}");
     }
@@ -719,6 +733,19 @@ mod tests {
         ));
         let width = fit_box_width(0.0, 0.0, 100.0, 120.0, start, end, side.0, side.1, 8.0);
         assert!(width > 10.0 && width < 20.0, "{width}");
+    }
+
+    #[test]
+    fn a_bold_label_is_measured_with_its_stroke() {
+        let mut text = TextMeasurer::default_size();
+        let regular = label_width(&mut text, "Groceries", false);
+        assert!(label_width(&mut text, "Groceries", true) > regular);
+        assert_eq!(
+            fit(&mut text, "Groceries", regular, false).as_deref(),
+            Some("Groceries")
+        );
+        let bold = fit(&mut text, "Groceries", regular, true).unwrap();
+        assert!(bold.ends_with("..."), "{bold:?}");
     }
 
     #[test]
