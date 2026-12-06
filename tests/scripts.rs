@@ -796,3 +796,20 @@ fn the_disk_script_can_write_a_treemap_with_the_same_numbers() {
     assert!(status.success());
     assert!(dir.join("out.tmap").exists());
 }
+
+#[test]
+fn the_disk_script_gives_the_same_output_for_any_number_of_jobs() {
+    let Some(python) = any_python() else {
+        eprintln!("no python3; skipping");
+        return;
+    };
+    let dir = common::TempDir::new("swimflow-script-disk-jobs-");
+    let root = dir.join("disk");
+    disk_tree(&root);
+    let one = run_disk(&python, &root, &["-j", "1"]);
+    let many = run_disk(&python, &root, &["-j", "8"]);
+    assert!(one.status.success() && many.status.success());
+    assert_eq!(one.stdout, many.stdout);
+    let bad = run_disk(&python, &root, &["-j", "0"]);
+    assert!(!bad.status.success());
+}

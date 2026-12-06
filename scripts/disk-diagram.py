@@ -29,7 +29,8 @@ Symbolic links are not followed or counted. An unreadable folder is reported
 on standard error and skipped. A name that is not valid UTF-8 is written with
 U+FFFD in place of the undecodable bytes.
 
-The script needs nothing beyond Python 3.
+The folders are read in parallel (``-j N``, default 8); the output is the same
+for any N. The script needs nothing beyond Python 3.
 """
 
 import argparse
@@ -37,12 +38,13 @@ import colorsys
 import fnmatch
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 
 class Folder:
     """One folder, with the totals of everything below it."""
 
-    __slots__ = ("name", "path", "depth", "size", "files", "children")
+    __slots__ = ("name", "path", "depth", "size", "files", "children", "parent")
 
     def __init__(self, name, path, depth):
         self.name = name
@@ -51,6 +53,7 @@ class Folder:
         self.size = 0
         self.files = 0
         self.children = []
+        self.parent = None
 
 
 def patterns(values):
@@ -88,38 +91,40 @@ def listing(path):
     return items
 
 
-def measure(root, max_depth, exclude):
+def measure(root, max_depth, exclude, jobs=8):
     """The folder tree under `root`, with sizes and file counts.
 
     Only folders up to `max_depth` are kept in the tree, but every folder is
-    still read so that the totals of the kept ones are complete.
+    still read so that the totals of the kept ones are complete. The folders
+    of one level are read by `jobs` threads at once, which is where the time
+    goes on a big tree; the result does not depend on `jobs`.
     """
     absolute = os.path.abspath(root)
     name = os.path.basename(os.path.normpath(absolute)) or absolute
     top = Folder(name, absolute, 0)
-    stack = [(top, iter(listing(top.path)))]
-    while stack:
-        folder, entries = stack[-1]
-        descended = False
-        for name, is_dir, size in entries:
-            if not is_dir:
-                folder.size += size
-                folder.files += 1
-                continue
-            if excluded(name, exclude):
-                continue
-            child = Folder(name, os.path.join(folder.path, name), folder.depth + 1)
-            if child.depth <= max_depth:
-                folder.children.append(child)
-            stack.append((child, iter(listing(child.path))))
-            descended = True
-            break
-        if not descended:
-            stack.pop()
-            if stack:
-                parent = stack[-1][0]
-                parent.size += folder.size
-                parent.files += folder.files
+    order = []
+    frontier = [top]
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        while frontier:
+            level = frontier
+            frontier = []
+            for folder, items in zip(level, pool.map(listing, [f.path for f in level])):
+                for entry, is_dir, size in items:
+                    if not is_dir:
+                        folder.size += size
+                        folder.files += 1
+                    elif not excluded(entry, exclude):
+                        child = Folder(entry, os.path.join(folder.path, entry), folder.depth + 1)
+                        child.parent = folder
+                        if child.depth <= max_depth:
+                            folder.children.append(child)
+                        frontier.append(child)
+            order.extend(level)
+    # Children come after their parents, so adding up backwards is complete.
+    for folder in reversed(order):
+        if folder.parent is not None:
+            folder.parent.size += folder.size
+            folder.parent.files += folder.files
     return top
 
 
@@ -244,6 +249,9 @@ def main(argv=None):
     parser.add_argument("--no-color", dest="color", action="store_false",
                         help="treemap: leave the rectangles in the default colors "
                         "instead of one hue per top-level folder")
+    parser.add_argument("-j", "--jobs", type=int, default=8, metavar="N",
+                        help="folders to read at once (default: %(default)s; "
+                        "1 reads them one by one)")
     parser.add_argument("--max-depth", type=int, default=3, metavar="N",
                         help="how many folder levels below FOLDER to draw "
                         "(default: %(default)s; the root is depth 0)")
@@ -257,9 +265,11 @@ def main(argv=None):
 
     if not 1 <= args.max_depth <= 200:
         parser.error("--max-depth must be between 1 and 200")
+    if not 1 <= args.jobs <= 64:
+        parser.error("--jobs must be between 1 and 64")
     if not os.path.isdir(args.folder):
         parser.error(f"{args.folder} is not a directory")
-    root = measure(args.folder, args.max_depth, patterns(args.exclude))
+    root = measure(args.folder, args.max_depth, patterns(args.exclude), args.jobs)
     if not root.children:
         parser.error(
             f"no subfolder below {args.folder} to draw (--max-depth {args.max_depth})"
