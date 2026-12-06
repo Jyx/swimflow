@@ -193,8 +193,9 @@ It does not add a closed curve or another set to the diagram.
 
 A set may take part in several overlap groups per scope. Groups that share a
 set are laid out together, while unrelated groups remain separate. An unknown
-name, a self-overlap, a repeated member and an ambiguous name are reported as
-errors with the line of the statement. Declaring the same pair as both
+name, a self-overlap, a repeated member, an ambiguous name and a group that
+is declared twice are reported as errors with the line of the statement. An
+unknown class or an invalid size attribute names the line of its set. Declaring the same pair as both
 overlapping and disjoint is also an error.
 
 For two sets, the pair is drawn at ``r_a + r_b - 0.6 * min(r_a, r_b)``

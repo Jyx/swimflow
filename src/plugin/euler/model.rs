@@ -147,10 +147,13 @@ fn build_set(
     classes: &BTreeMap<&str, &[Attr]>,
     default_size: f64,
 ) -> Result<Set, String> {
-    let attrs = resolve_attrs(&set.attrs, classes)?;
+    let at_line = |message: String| format!("line {}: {message}", set.line);
+    let attrs = resolve_attrs(&set.attrs, classes).map_err(at_line)?;
     let size = match set.size {
         Some(size) => size,
-        None => size_attr(&attrs, "size")?.unwrap_or(default_size),
+        None => size_attr(&attrs, "size")
+            .map_err(at_line)?
+            .unwrap_or(default_size),
     };
     let label = attr_value(&attrs, "label")
         .map(str::to_string)
@@ -207,6 +210,18 @@ fn resolve_overlaps(
                  overlap statements for distinct pairwise regions",
                 overlap.line,
                 members.len()
+            ));
+        }
+        let mut sorted = members.clone();
+        sorted.sort_unstable();
+        if let Some(previous) = overlaps.iter().find(|previous: &&Overlap| {
+            let mut other = previous.members.clone();
+            other.sort_unstable();
+            other == sorted
+        }) {
+            return Err(format!(
+                "line {}: these sets already share a region declared on line {}",
+                overlap.line, previous.line
             ));
         }
         let region = build_set(&overlap.region, classes, default_size)?;
@@ -472,5 +487,25 @@ mod tests {
         let ast = parse("euler { A [size = 0]; }").unwrap();
         let err = build(&ast).unwrap_err();
         assert!(err.contains("greater than zero"), "{err}");
+    }
+
+    #[test]
+    fn set_errors_name_the_line() {
+        let ast = parse("euler {\n  A;\n  B [class = nope];\n}").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.starts_with("line 3: unknown class"), "{err}");
+
+        let ast = parse("euler {\n  A [size = big];\n}").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.starts_with("line 2: invalid size"), "{err}");
+    }
+
+    #[test]
+    fn the_same_overlap_group_cannot_be_declared_twice() {
+        let ast =
+            parse("euler {\n  A; B;\n  overlap A, B { X; }\n  overlap B, A { Y; }\n}").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.contains("line 4"), "{err}");
+        assert!(err.contains("declared on line 3"), "{err}");
     }
 }

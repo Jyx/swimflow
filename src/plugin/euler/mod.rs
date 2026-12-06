@@ -158,13 +158,7 @@ impl DiagramPlugin for EulerPlugin {
                     for (index, set) in layout.sets.iter().enumerate() {
                         out.push_str(&format!(
                             "  set n{} depth {} {:?} size {} at {},{} r{}\n",
-                            index + 1,
-                            set.depth,
-                            set.label,
-                            set.size,
-                            set.cx,
-                            set.cy,
-                            set.radius
+                            index, set.depth, set.label, set.size, set.cx, set.cy, set.radius
                         ));
                     }
                     for overlap in &diagram.overlaps {
@@ -352,7 +346,7 @@ mod tests {
             .dump(DumpKind::Geometry, &context)
             .expect("geometry");
         assert!(
-            geometry.contains("set n2 depth 1 \"A\" size 80"),
+            geometry.contains("set n1 depth 1 \"A\" size 80"),
             "{geometry}"
         );
     }
