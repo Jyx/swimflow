@@ -41,6 +41,8 @@ pub fn attr_value<'a>(attrs: &'a [Attr], key: &str) -> Option<&'a str> {
 pub struct RootDecl {
     pub name: Option<String>,
     pub attrs: Vec<Attr>,
+    /// The line of the `root` statement (0 when there is none).
+    pub line: usize,
 }
 
 /// A reusable `class NAME [attrs];` definition.

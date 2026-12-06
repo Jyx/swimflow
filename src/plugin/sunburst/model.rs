@@ -77,7 +77,7 @@ pub fn build(ast: &ast::Document) -> Result<Document, String> {
             .iter()
             .map(|class| (class.name.as_str(), class.attrs.as_slice()))
             .collect();
-        let root_attrs = resolve_attrs(&sunburst.root.attrs, &classes)?;
+        let root_attrs = resolve_attrs(&sunburst.root.attrs, &classes, sunburst.root.line)?;
         let label = sunburst
             .root
             .name
@@ -106,7 +106,7 @@ pub fn build(ast: &ast::Document) -> Result<Document, String> {
 }
 
 fn build_node(node: &ast::Node, classes: &BTreeMap<&str, &[Attr]>) -> Result<Node, String> {
-    let attrs = resolve_attrs(&node.attrs, classes)?;
+    let attrs = resolve_attrs(&node.attrs, classes, node.line)?;
     let children: Vec<Node> = node
         .children
         .iter()
@@ -134,12 +134,17 @@ fn build_node(node: &ast::Node, classes: &BTreeMap<&str, &[Attr]>) -> Result<Nod
 
 /// Apply the class named by the `class` attribute, then the node's own
 /// attributes. The node wins because [`attr_value`] reads the list backwards.
-fn resolve_attrs(attrs: &[Attr], classes: &BTreeMap<&str, &[Attr]>) -> Result<Vec<Attr>, String> {
+/// An unknown class is reported with the `line` of the node that uses it.
+fn resolve_attrs(
+    attrs: &[Attr],
+    classes: &BTreeMap<&str, &[Attr]>,
+    line: usize,
+) -> Result<Vec<Attr>, String> {
     let mut merged = Vec::new();
     if let Some(class_name) = attr_value(attrs, "class") {
         let class_attrs = classes
             .get(class_name)
-            .ok_or_else(|| format!("unknown class: {class_name}"))?;
+            .ok_or_else(|| format!("line {line}: unknown class: {class_name}"))?;
         merged.extend(class_attrs.iter().cloned());
     }
     merged.extend(attrs.iter().cloned());
@@ -207,6 +212,14 @@ mod tests {
         let err = build(&ast).unwrap_err();
         assert!(err.contains("unknown class"), "{err}");
         assert!(err.contains("nope"), "{err}");
+
+        let ast = parse("sunburst {\n  A {\n    B [class = nope];\n  }\n}\n").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.starts_with("line 3: "), "{err}");
+
+        let ast = parse("sunburst {\n\n  root \"R\" [class = nope];\n}\n").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.starts_with("line 3: "), "{err}");
     }
 
     #[test]

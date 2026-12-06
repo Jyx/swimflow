@@ -173,6 +173,7 @@ impl Parser {
                     return self.fail("a sunburst has only one root statement");
                 }
                 seen_root = true;
+                sunburst.root.line = self.current().line;
                 self.advance();
                 if matches!(self.token(), Token::Word(_) | Token::Str(_)) {
                     sunburst.root.name = Some(self.name("a root name")?);
