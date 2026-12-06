@@ -684,8 +684,10 @@ fn place_units<'a>(units: Vec<MeasuredUnit<'a>>) -> Vec<PlacedUnit<'a>> {
         .take(n)
         .map(|(a, b)| (a.extent + b.extent + NEST_GAP) / (2.0 * chord))
         .fold(0.0, f64::max);
-    let start = -PI / 2.0 + PI / n as f64;
-    units
+    // The first unit is to the left of the gap, so the sets read clockwise
+    // from the top left, in source order.
+    let start = -PI / 2.0 - PI / n as f64;
+    let mut placed: Vec<PlacedUnit<'a>> = units
         .into_iter()
         .enumerate()
         .map(|(index, unit)| {
@@ -696,7 +698,24 @@ fn place_units<'a>(units: Vec<MeasuredUnit<'a>>) -> Vec<PlacedUnit<'a>> {
                 unit,
             }
         })
-        .collect()
+        .collect();
+
+    // Units of different sizes leave the ring lopsided. Center them
+    // horizontally so the parent does not grow around empty space; the
+    // vertical position stays, which keeps the gap for the label.
+    let left = placed
+        .iter()
+        .map(|unit| unit.dx - unit.unit.extent)
+        .fold(f64::INFINITY, f64::min);
+    let right = placed
+        .iter()
+        .map(|unit| unit.dx + unit.unit.extent)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let shift = (left + right) / 2.0;
+    for unit in &mut placed {
+        unit.dx -= shift;
+    }
+    placed
 }
 
 /// Flatten a unit's members into absolute positions.
@@ -914,6 +933,22 @@ mod tests {
         assert!(small.sets[0].radius >= small.sets[1].radius);
         assert!(large.sets[0].radius > small.sets[0].radius);
         assert_eq!(small.sets[1].radius, large.sets[1].radius);
+    }
+
+    #[test]
+    fn children_read_in_source_order_and_are_centered() {
+        let layout = laid_out("euler { Root { Big: 200%; Small: 40%; } }");
+        let (root, big, small) = (&layout.sets[0], &layout.sets[1], &layout.sets[2]);
+        assert!(big.cx < small.cx, "{big:?} {small:?}");
+        let left = big.cx - big.radius;
+        let right = small.cx + small.radius;
+        assert!(((left + right) / 2 - root.cx).abs() <= 1, "{layout:?}");
+        // Side by side, the parent is no wider than the pair plus padding.
+        let pair = (right - left) as f64 / 2.0;
+        assert!(
+            root.radius as f64 <= pair + NEST_PADDING + 1.0,
+            "{layout:?}"
+        );
     }
 
     #[test]

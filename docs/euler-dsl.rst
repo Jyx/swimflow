@@ -147,8 +147,11 @@ The layout is deterministic:
 * A leaf keeps its requested radius.
 * A parent places its children on a ring. With several children the ring is
   chosen so that the closest pair (two neighbours on the ring) has at least
-  the two radii plus a gap between them. The ring starts half a step before
-  the top, which leaves room for the parent's label.
+  the two radii plus a gap between them. The first child sits half a step
+  left of the top, so the children read clockwise in source order and the
+  top stays free for the parent's label. The ring is then centered
+  horizontally, so children of different sizes do not leave empty space
+  on one side.
 * A single child is offset a little below the parent's center. That keeps the
   parent's label at the top and shows that the child is inside it.
 * The parent's radius is the requested radius or the distance from its center
