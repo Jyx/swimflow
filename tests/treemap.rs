@@ -202,6 +202,49 @@ fn a_treemap_without_values_has_no_toggle() {
 }
 
 #[test]
+fn a_bundle_gets_one_hidden_view_per_container() {
+    let source = "treemap { A: 2 { A1: 1 { X: 1; Y: 1; } A2: 1; } B: 3; }";
+    let bundle = render(source, RenderMode::Bundle);
+    let bundled = &bundle.sections[0].svg;
+    assert!(bundled.contains("data-view=\"s0\""), "{bundled}");
+    assert!(
+        bundled.contains("data-view=\"s1\" display=\"none\""),
+        "{bundled}"
+    );
+    assert!(
+        bundled.contains("data-view=\"s2\" display=\"none\""),
+        "{bundled}"
+    );
+    // Only containers have a view.
+    assert_eq!(bundled.matches("data-view=").count(), 3, "{bundled}");
+    assert!(
+        bundle.sections[0]
+            .toolbar
+            .contains("treemap-reset\" disabled")
+    );
+    // The ids stay unique across the views.
+    assert!(bundled.contains("data-id=\"s1-n1\""), "{bundled}");
+    // A file or an image is one static view.
+    assert!(!svg(source).contains("data-view"));
+}
+
+#[test]
+fn a_view_is_the_container_laid_out_on_the_whole_canvas() {
+    let document =
+        model::build(&parser::parse("treemap { A: 2 { A1: 1; A2: 1; } B: 3; }").unwrap()).unwrap();
+    let diagram = &document.diagrams[0];
+    let whole = layout::layout(diagram);
+    let views = layout::views(diagram);
+    assert_eq!(views.len(), 1);
+    assert_eq!((views[0].source, views[0].parent), (1, 0));
+    let view = layout::view_layout(diagram, &views[0]);
+    assert_eq!(view.nodes[0].label, "A");
+    assert_eq!(view.nodes[0].box_, whole.nodes[0].box_);
+    assert_eq!(view.nodes[1].source, 2);
+    assert!(view.nodes[1].box_.width() > whole.nodes[2].box_.width());
+}
+
+#[test]
 fn the_layout_and_the_svg_are_deterministic() {
     let source = "treemap { A: 2 { A1: 1; A2: 1; } B: 3; C: 4; }";
     assert_eq!(layout_of(source), layout_of(source));
@@ -216,7 +259,7 @@ fn the_value_toggle_runs_against_the_fake_dom() {
     }
     let dir = common::TempDir::new("swimflow-treemap-runtime-");
     let rendered = render(
-        "treemap \"P\" { root \"Portfolio\"; A: 2 { A1: 1; } B: 3; }",
+        "treemap \"P\" { root \"Portfolio\"; A: 2 { A1: 1 { X: 1; Y: 1; } A2: 1; } B: 3; }",
         RenderMode::Bundle,
     );
     let section = &rendered.sections[0];

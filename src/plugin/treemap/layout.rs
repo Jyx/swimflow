@@ -55,6 +55,10 @@ pub struct NodeLayout {
     pub header: bool,
     /// Whether the value should be drawn (source `showvalue`).
     pub show_value: bool,
+    /// The position of the node in the source tree, counted depth-first from
+    /// the root (0), whether or not its siblings were placed. A drill-down
+    /// view uses it to tell which node it shows.
+    pub source: usize,
 }
 
 impl NodeLayout {
@@ -66,6 +70,60 @@ impl NodeLayout {
 
 /// Compute the geometry of a treemap.
 pub fn layout(diagram: &Diagram) -> Layout {
+    layout_from(diagram, 0)
+}
+
+/// A container that a drill-down view can show on its own.
+#[derive(Debug, Clone, PartialEq)]
+pub struct View<'a> {
+    /// The source position of the container (see [`NodeLayout::source`]).
+    pub source: usize,
+    /// The source position of its parent.
+    pub parent: usize,
+    pub node: &'a Node,
+}
+
+/// The containers a drill-down can enter, in source order: every node with
+/// weight that has at least one child with weight. The root is the whole
+/// diagram and not listed.
+pub fn views(diagram: &Diagram) -> Vec<View<'_>> {
+    fn walk<'a>(children: &'a [Node], parent: usize, first: usize, out: &mut Vec<View<'a>>) {
+        let mut source = first;
+        for child in children {
+            if child.weight > 0.0 && child.children.iter().any(|c| c.weight > 0.0) {
+                out.push(View {
+                    source,
+                    parent,
+                    node: child,
+                });
+            }
+            walk(&child.children, source, source + 1, out);
+            source += subtree_size(child);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&diagram.children, 0, 1, &mut out);
+    out
+}
+
+/// The layout of one container laid out as if it were the whole diagram, on
+/// the same canvas. Its nodes keep the source positions they have in the
+/// full tree.
+pub fn view_layout(diagram: &Diagram, view: &View<'_>) -> Layout {
+    let mut sub = diagram.clone();
+    sub.label = view.node.label.clone();
+    sub.root_attrs = view.node.attrs.clone();
+    sub.children = view.node.children.clone();
+    sub.weight = view.node.weight;
+    layout_from(&sub, view.source)
+}
+
+/// The number of nodes in a subtree, the node itself included.
+fn subtree_size(node: &Node) -> usize {
+    1 + node.children.iter().map(subtree_size).sum::<usize>()
+}
+
+fn layout_from(diagram: &Diagram, root_source: usize) -> Layout {
     let width = dimension(&diagram.attrs, "width", DEFAULT_WIDTH);
     let height = dimension(&diagram.attrs, "height", DEFAULT_HEIGHT);
     let default_show_value = show_value(&diagram.attrs, true);
@@ -101,6 +159,7 @@ pub fn layout(diagram: &Diagram) -> Layout {
         has_children: root_has_children,
         header: root_header,
         show_value: root_show_value,
+        source: root_source,
     }];
 
     place_children(
@@ -108,6 +167,7 @@ pub fn layout(diagram: &Diagram) -> Layout {
         root_box,
         root_header,
         0,
+        root_source + 1,
         1,
         default_show_value,
         &mut nodes,
@@ -147,11 +207,13 @@ fn has_room_for_header(box_: &PixelBox) -> bool {
 }
 
 /// Place the children of `parent_box` and then their descendants.
+#[allow(clippy::too_many_arguments)]
 fn place_children(
     children: &[Node],
     parent_box: PixelBox,
     parent_header: bool,
     parent_index: usize,
+    first_source: usize,
     depth: usize,
     default_show_value: bool,
     nodes: &mut Vec<NodeLayout>,
@@ -190,7 +252,10 @@ fn place_children(
         placed[index] = Some(inset(box_, SIBLING_GAP / 2));
     }
 
+    let mut source = first_source;
     for (index, child) in children.iter().enumerate() {
+        let child_source = source;
+        source += subtree_size(child);
         let Some(box_) = placed[index] else {
             continue;
         };
@@ -208,6 +273,7 @@ fn place_children(
             has_children,
             header,
             show_value,
+            source: child_source,
         });
         if has_children {
             place_children(
@@ -215,6 +281,7 @@ fn place_children(
                 box_,
                 header,
                 node_index,
+                child_source + 1,
                 depth + 1,
                 default_show_value,
                 nodes,

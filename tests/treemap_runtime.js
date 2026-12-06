@@ -6,6 +6,10 @@
 // the button must hide only that section's values, keep the SVG geometry
 // untouched, and toggle back on a second click.
 //
+// The same fixture covers the drill-down: a click on a container shows its
+// view, a click on a deep leaf shows the container it sits in, a click on the
+// top rectangle of a view goes up, and Reset view returns to the whole.
+//
 // Usage: node tests/treemap_runtime.js <section.html>
 
 const fs = require('fs');
@@ -76,6 +80,52 @@ same('shown aria-pressed', button.getAttribute('aria-pressed'), 'true');
 same('shown button label', button.textContent, 'Hide values');
 for (const value of values) same('shown display', value.getAttribute('display'), 'inline');
 same('viewBox after showing', svg.getAttribute('viewBox'), viewBox);
+
+// Drill-down. The fixture is
+//   Portfolio { A: 2 { A1: 1 { X: 1; Y: 1; } A2: 1; } B: 3; }
+// with the source positions Portfolio 0, A 1, A1 2, X 3, Y 4, A2 5, B 6.
+const reset = slot.querySelector('.treemap-reset');
+if (!reset) { console.error('the section has no reset button'); process.exit(2); }
+const fire = (target) => {
+  let prevented = false;
+  listeners.click({ target, preventDefault() { prevented = true; } });
+  return prevented;
+};
+const shown = () => section.querySelectorAll('.swimflow-treemap')
+  .filter((group) => group.getAttribute('display') !== 'none')
+  .map((group) => group.getAttribute('data-view'))
+  .join(',');
+const node = (view, source) => section
+  .querySelector('.swimflow-treemap[data-view="' + view + '"]')
+  .querySelectorAll('.treemap-node')
+  .find((element) => element.getAttribute('data-source') === String(source));
+
+same('initial view', shown(), 's0');
+// The fake DOM does not parse a bare `disabled`; tests/treemap.rs checks it.
+
+same('a click on a container is handled', fire(node('s0', 1)), true);
+same('view after clicking A', shown(), 's1');
+same('reset is enabled', reset.hasAttribute('disabled'), false);
+
+fire(node('s1', 3));
+same('a deep leaf opens its container', shown(), 's2');
+fire(node('s2', 3));
+same('a leaf of the view itself does nothing', shown(), 's2');
+
+fire(node('s2', 2));
+same('the top rectangle goes one level up', shown(), 's1');
+fire(node('s1', 1));
+same('and another', shown(), 's0');
+same('a click on the whole does nothing', fire(node('s0', 0)), false);
+
+fire(node('s0', 2));
+fire(reset);
+same('Reset view returns to the whole', shown(), 's0');
+same('reset is disabled again', reset.hasAttribute('disabled'), true);
+
+// Hiding the values reaches the hidden views as well.
+const hiddenValues = section.querySelectorAll('.treemap-value');
+for (const value of hiddenValues) same('values follow the toggle', value.getAttribute('display'), 'inline');
 
 if (failures) { console.error(failures + ' mismatches'); process.exit(1); }
 console.log('ok');

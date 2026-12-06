@@ -332,6 +332,28 @@ The toggle is a **view setting**: it changes only the live page. Unlike folded
 trees, it is not sent with a download, so an export always draws the values the
 source asks for (``showvalue``).
 
+Drill-down
+~~~~~~~~~~
+
+In an HTML bundle a click on a container makes it the whole treemap: its
+children are laid out again over the full canvas, with their labels fitted to
+the new room. A click on a leaf opens the container the leaf sits in (a leaf
+directly below the shown rectangle does nothing), a click on the top rectangle
+of a drilled-down view goes one level up, and the **Reset view** button next to
+the value toggle returns to the whole treemap. A link (``href``) keeps working
+and does not drill.
+
+The renderer does the layout, not the script: the bundle's SVG holds the whole
+treemap as ``<g class="swimflow-treemap" data-view="s0">`` and, hidden with
+``display="none"``, one more group ``data-view="sN"`` per container that has a
+child with a value. ``N`` is the container's position in the source tree,
+counted depth-first from the root (0). Every node in these groups carries
+``data-source`` and ``data-parent-source`` with such positions, and its
+``data-id`` starts with the view (``s1-n0``, ``s1-n1``, ...) so ids stay unique.
+The script only shows one group and hides the others. A standalone SVG, PNG or
+PDF has the one view only. The view is a page setting and is not sent with a
+download.
+
 Zoom
 ~~~~
 

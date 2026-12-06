@@ -33,6 +33,18 @@ pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
 /// Render a treemap; `hide_values` leaves the values out the way the value
 /// toggle of a bundle does: the layout stays as it is, only the values go.
 pub fn render_view(diagram: &Diagram, options: &RenderOptions, hide_values: bool) -> String {
+    draw(diagram, options, hide_values, false)
+}
+
+/// Render a treemap for an HTML bundle: the full view, plus one hidden view
+/// per container laid out on the whole canvas. The runtime shows the view of
+/// the container the user clicks, so the drill-down looks exactly like a
+/// treemap of that container (`runtime.js`).
+pub fn render_drilldown(diagram: &Diagram, options: &RenderOptions) -> String {
+    draw(diagram, options, false, true)
+}
+
+fn draw(diagram: &Diagram, options: &RenderOptions, hide_values: bool, drill: bool) -> String {
     let mut text = TextMeasurer::from_spec(&options.font);
     let layout = layout::layout(diagram);
 
@@ -51,11 +63,31 @@ pub fn render_view(diagram: &Diagram, options: &RenderOptions, hide_values: bool
         },
     );
 
-    out.push_str("<g class=\"swimflow-treemap\">\n");
+    if drill {
+        out.push_str("<g class=\"swimflow-treemap\" data-view=\"s0\">\n");
+    } else {
+        out.push_str("<g class=\"swimflow-treemap\">\n");
+    }
     for (index, node) in layout.nodes.iter().enumerate() {
-        draw_node(&mut out, &mut text, index, node, options);
+        let tag = drill.then(|| NodeTag::new("n", &layout, node, None));
+        draw_node(&mut out, &mut text, index, node, options, tag.as_ref());
     }
     out.push_str("</g>\n");
+    if drill {
+        for view in layout::views(diagram) {
+            let sub = layout::view_layout(diagram, &view);
+            out.push_str(&format!(
+                "<g class=\"swimflow-treemap\" data-view=\"s{}\" display=\"none\">\n",
+                view.source
+            ));
+            let prefix = format!("s{}-n", view.source);
+            for (index, node) in sub.nodes.iter().enumerate() {
+                let tag = NodeTag::new(&prefix, &sub, node, Some(view.parent));
+                draw_node(&mut out, &mut text, index, node, options, Some(&tag));
+            }
+            out.push_str("</g>\n");
+        }
+    }
 
     svg::close_document(&mut out);
     if hide_values { strip_values(&out) } else { out }
@@ -82,9 +114,32 @@ fn strip_values(svg: &str) -> String {
     out
 }
 
-/// The id of a node in the SVG.
-fn node_id(index: usize) -> String {
-    format!("n{index}")
+/// What a node of a drill-down view says about itself beyond the plain data:
+/// ids that stay unique across the views, and where the node sits in the
+/// source tree.
+struct NodeTag {
+    prefix: String,
+    /// The source position of the parent (`None` for the root of the whole
+    /// diagram), which the root of a view needs to go back up.
+    parent_source: Option<usize>,
+}
+
+impl NodeTag {
+    /// `root_parent` is the source position of the parent of the view's root.
+    fn new(
+        prefix: &str,
+        layout: &layout::Layout,
+        node: &NodeLayout,
+        root_parent: Option<usize>,
+    ) -> Self {
+        NodeTag {
+            prefix: prefix.to_string(),
+            parent_source: match node.parent {
+                Some(parent) => Some(layout.nodes[parent].source),
+                None => root_parent,
+            },
+        }
+    }
 }
 
 fn draw_node(
@@ -93,14 +148,24 @@ fn draw_node(
     index: usize,
     node: &NodeLayout,
     options: &RenderOptions,
+    tag: Option<&NodeTag>,
 ) {
     let value = fmt_value(node.value);
+    let prefix = tag.map_or("n", |tag| tag.prefix.as_str());
+    let id = |index: usize| format!("{prefix}{index}");
+    let source = tag.map_or_else(String::new, |tag| {
+        format!(
+            " data-source=\"{}\" data-parent-source=\"{}\"",
+            node.source,
+            tag.parent_source.map(|p| p.to_string()).unwrap_or_default()
+        )
+    });
     out.push_str(&format!(
         "<g class=\"treemap-node\" data-id=\"{}\" data-parent=\"{}\" data-depth=\"{}\" \
          data-value=\"{}\" data-label=\"{}\" data-children=\"{}\" data-show-value=\"{}\" \
-         data-x=\"{}\" data-y=\"{}\" data-w=\"{}\" data-h=\"{}\">\n",
-        node_id(index),
-        node.parent.map(node_id).unwrap_or_default(),
+         data-x=\"{}\" data-y=\"{}\" data-w=\"{}\" data-h=\"{}\"{}>\n",
+        id(index),
+        node.parent.map(id).unwrap_or_default(),
         node.depth,
         svg::escape_xml(&value),
         svg::escape_xml(&node.label),
@@ -110,6 +175,7 @@ fn draw_node(
         node.box_.y1,
         node.box_.width(),
         node.box_.height(),
+        source,
     ));
 
     let href = node

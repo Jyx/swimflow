@@ -313,7 +313,8 @@ its children. An explicit container value only decides its own share among its
 siblings; its children still fill its interior. ``width = 760;`` and
 ``height = 460;`` set the canvas (default ``800 × 500``). Values are drawn by
 default; ``showvalue = false`` hides one, and an HTML bundle gets a **Hide
-values** / **Show values** button in the top bar.
+values** / **Show values** button in the top bar. In a bundle a click on a
+container makes it the whole treemap; **Reset view** goes back.
 
 Node attributes: ``label``, ``color``, ``textcolor``, ``bold``, ``linecolor``,
 ``href``, ``target = _blank`` and ``showvalue``. ``class NAME [attrs];``

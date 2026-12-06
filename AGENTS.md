@@ -46,7 +46,9 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   branches has **Collapse all** / **Expand all** buttons in a bundle.
 * **Treemap** (`.tmap`, `src/plugin/treemap/`): nested rectangles sized by a
   number after a colon (`Rent: 1200;`), laid out with a deterministic
-  squarified treemap; a bundle gets a **Hide values / Show values** toggle.
+  squarified treemap; a bundle gets a **Hide values / Show values** toggle and a
+  click on a container drills in (the renderer lays out one hidden view per
+  container, `runtime.js` only shows it; **Reset view** goes back).
   `class NAME [attrs];` and `[class = NAME]` work like the activity diagram's
   classes.
 * **Venn** (`.venn`, `src/plugin/venn/`): overlapping circles around an inner

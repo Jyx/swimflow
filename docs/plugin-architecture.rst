@@ -197,9 +197,10 @@ number (``.tmap`` files).
        values on by default
    * - ``runtime.js``
      - hides/shows the values in an HTML bundle (``Hide values`` /
-       ``Show values``)
+       ``Show values``) and shows the pre-laid-out view of a clicked
+       container (**Reset view** goes back)
 
-It is static: there is no drill-down (``ref``) or folding. The language is
+There is no ``ref`` or folding. The language is
 documented in `treemap-dsl.rst <treemap-dsl.rst>`_.
 
 4.5 ``venn`` — ``src/plugin/venn/``

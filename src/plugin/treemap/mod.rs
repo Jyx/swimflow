@@ -18,7 +18,8 @@
 //! ```
 //!
 //! The whole treemap is drawn as one SVG. In an HTML bundle a small script
-//! (`runtime.js`) hides and shows the values.
+//! (`runtime.js`) hides and shows the values and lets a click on a container
+//! make it the whole treemap; **Reset view** goes back.
 
 pub mod ast;
 pub mod layout;
@@ -35,9 +36,12 @@ const RUNTIME: &str = include_str!("runtime.js");
 
 /// The button in the page bar of an HTML bundle that toggles the values. The
 /// runtime gives it its behavior; a file or an image has no button.
-const VALUE_TOGGLE: &str = "<div class=\"swimflow-toolbar\">\
-<button type=\"button\" class=\"treemap-values-toggle\" aria-pressed=\"true\">\
-Hide values</button></div>\n";
+const VALUE_TOGGLE: &str = "<button type=\"button\" class=\"treemap-values-toggle\" \
+aria-pressed=\"true\">Hide values</button>";
+
+/// The button that returns from a drilled-down view to the whole treemap.
+const RESET_VIEW: &str = "<button type=\"button\" class=\"treemap-reset\" disabled>\
+Reset view</button>";
 
 /// The treemap diagram type.
 pub struct TreemapPlugin;
@@ -134,11 +138,28 @@ impl DiagramPlugin for TreemapPlugin {
                     .hidden
                     .get(&key)
                     .is_some_and(|tokens| tokens.contains("values"));
-            let svg = render::render_view(diagram, &options, hide_values);
+            let svg = if context.mode == RenderMode::Bundle {
+                render::render_drilldown(diagram, &options)
+            } else {
+                render::render_view(diagram, &options, hide_values)
+            };
             let mut section = Section::new(key, id, svg);
-            if context.mode == RenderMode::Bundle && section.svg.contains("class=\"treemap-value\"")
-            {
-                section = section.with_script(RUNTIME).with_toolbar(VALUE_TOGGLE);
+            if context.mode == RenderMode::Bundle {
+                let values = section.svg.contains("class=\"treemap-value\"");
+                // The full view is one `data-view`; any more are containers.
+                let drills = section.svg.matches("data-view=\"").count() > 1;
+                if values || drills {
+                    let mut buttons = String::new();
+                    if values {
+                        buttons.push_str(VALUE_TOGGLE);
+                    }
+                    if drills {
+                        buttons.push_str(RESET_VIEW);
+                    }
+                    section = section.with_script(RUNTIME).with_toolbar(&format!(
+                        "<div class=\"swimflow-toolbar\">{buttons}</div>\n"
+                    ));
+                }
             }
             sections.push(section);
         }
