@@ -81,6 +81,17 @@ impl Parser {
         }
     }
 
+    /// An attribute value: a name, optionally followed by `%` so that
+    /// `size = 80%` reads like the colon form. The sign is kept in the text.
+    fn value(&mut self, what: &str) -> Result<String, ParseError> {
+        let mut value = self.name(what)?;
+        if *self.token() == Token::Percent {
+            self.advance();
+            value.push('%');
+        }
+        Ok(value)
+    }
+
     /// The value after a colon: a non-negative decimal with an optional `%`.
     /// The number is still a percentage when the sign is omitted.
     fn percent(&mut self) -> Result<f64, ParseError> {
@@ -167,13 +178,15 @@ impl Parser {
 
             // `word = value ;` is an attribute of the diagram.
             if matches!(self.token(), Token::Word(_)) && *self.ahead() == Token::Eq {
+                let line = self.current().line;
                 let key = self.name("an attribute name")?;
                 self.advance();
-                let value = self.name("a value")?;
+                let value = self.value("a value")?;
                 self.expect(&Token::Semi)?;
                 venn.attrs.push(Attr {
                     key,
                     value: Some(value),
+                    line,
                 });
                 continue;
             }
@@ -186,6 +199,7 @@ impl Parser {
                     return self.fail("a venn diagram has only one center statement");
                 }
                 seen_center = true;
+                venn.center.line = self.current().line;
                 self.advance();
                 if matches!(self.token(), Token::Word(_) | Token::Str(_)) {
                     venn.center.name = Some(self.name("a center name")?);
@@ -230,6 +244,7 @@ impl Parser {
                 self.advance();
                 return Ok(attrs);
             }
+            let line = self.current().line;
             let key = match self.token().clone() {
                 Token::Word(word) => {
                     self.advance();
@@ -244,11 +259,11 @@ impl Parser {
             };
             let value = if *self.token() == Token::Eq {
                 self.advance();
-                Some(self.name("an attribute value")?)
+                Some(self.value("an attribute value")?)
             } else {
                 None
             };
-            attrs.push(Attr { key, value });
+            attrs.push(Attr { key, value, line });
             match self.token() {
                 Token::Comma => {
                     self.advance();

@@ -97,8 +97,12 @@ number is not an area and not a share of the canvas. The inner circle is
    * - ``center "All" [size = 130];``
      - the inner circle's size
 
+A ``size`` attribute or diagram setting may carry the sign too:
+``size = 60%;``, ``[size = 130%]``.
+
 Sizes must be finite and greater than zero. Negative sizes, zero and
-malformed numbers are rejected with a line/column error. There is no upper
+malformed numbers are rejected with a line/column error; an invalid ``size``
+attribute or an unknown ``class`` names the line it is written on. There is no upper
 limit: a large circle grows the canvas instead of being cut off.
 
 The inner circle is always overlapped by every outer circle. The overlap is a

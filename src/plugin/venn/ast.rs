@@ -5,6 +5,8 @@
 pub struct Attr {
     pub key: String,
     pub value: Option<String>,
+    /// The line the attribute is written on (for diagnostics).
+    pub line: usize,
 }
 
 /// An outer circle: a named set with an optional size in percent.
@@ -40,6 +42,8 @@ pub fn attr_value<'a>(attrs: &'a [Attr], key: &str) -> Option<&'a str> {
 pub struct CenterDecl {
     pub name: Option<String>,
     pub attrs: Vec<Attr>,
+    /// The line of the `center` statement, or 0 when there is none.
+    pub line: usize,
 }
 
 /// A reusable `class NAME [attrs];` definition.

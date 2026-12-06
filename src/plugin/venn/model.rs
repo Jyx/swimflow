@@ -129,28 +129,50 @@ fn build_circle(
 /// A size attribute is a percentage too; a trailing `%` is accepted in case
 /// the value is written by a class or copied from a circle declaration.
 fn size_attr(attrs: &[Attr], key: &str) -> Result<Option<f64>, String> {
-    let Some(raw) = attr_value(attrs, key) else {
+    let Some(attr) = find_attr(attrs, key) else {
         return Ok(None);
     };
+    let raw = attr.value.as_deref().unwrap_or_default();
     let text = raw.trim();
     let text = text.strip_suffix('%').unwrap_or(text).trim();
     let value = text
         .parse::<f64>()
-        .map_err(|_| format!("invalid size: {raw:?}"))?;
+        .map_err(|_| at_line(attr.line, format!("invalid size: {raw:?}")))?;
     if !value.is_finite() || value <= 0.0 {
-        return Err(format!("a size must be greater than zero: {raw:?}"));
+        return Err(at_line(
+            attr.line,
+            format!("a size must be greater than zero: {raw:?}"),
+        ));
     }
     Ok(Some(value))
+}
+
+/// The last attribute `key` that has a value (the one [`attr_value`] reads).
+fn find_attr<'a>(attrs: &'a [Attr], key: &str) -> Option<&'a Attr> {
+    attrs
+        .iter()
+        .rev()
+        .find(|attr| attr.key == key && attr.value.is_some())
+}
+
+/// Prefix a model error with its source line, as the parser does.
+fn at_line(line: usize, message: String) -> String {
+    if line == 0 {
+        message
+    } else {
+        format!("line {line}: {message}")
+    }
 }
 
 /// Apply the class named by the `class` attribute, then the circle's own
 /// attributes. The circle wins because [`attr_value`] reads the list backwards.
 fn resolve_attrs(attrs: &[Attr], classes: &BTreeMap<&str, &[Attr]>) -> Result<Vec<Attr>, String> {
     let mut merged = Vec::new();
-    if let Some(class_name) = attr_value(attrs, "class") {
+    if let Some(attr) = find_attr(attrs, "class") {
+        let class_name = attr.value.as_deref().unwrap_or_default();
         let class_attrs = classes
             .get(class_name)
-            .ok_or_else(|| format!("unknown class: {class_name}"))?;
+            .ok_or_else(|| at_line(attr.line, format!("unknown class: {class_name}")))?;
         merged.extend(class_attrs.iter().cloned());
     }
     merged.extend(attrs.iter().cloned());
@@ -226,6 +248,20 @@ mod tests {
         let err = build(&ast).unwrap_err();
         assert!(err.contains("unknown class"), "{err}");
         assert!(err.contains("nope"), "{err}");
+        let ast = parse("venn {\n  A;\n  B [class = nope];\n}").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.starts_with("line 3: "), "{err}");
+    }
+
+    #[test]
+    fn a_size_attribute_may_carry_a_percent_sign() {
+        let document = model(
+            "venn { size = 60%; class big [size = 140%]; center [size = 120%]; A; B [class = big]; }",
+        );
+        let diagram = &document.diagrams[0];
+        assert_eq!(diagram.center_size, 120.0);
+        assert_eq!(diagram.circles[0].size, 60.0);
+        assert_eq!(diagram.circles[1].size, 140.0);
     }
 
     #[test]
@@ -234,8 +270,9 @@ mod tests {
         let err = build(&ast).unwrap_err();
         assert!(err.contains("invalid size"), "{err}");
 
-        let ast = parse("venn { A [size = 0]; }").unwrap();
+        let ast = parse("venn {\n  A [size = 0];\n}").unwrap();
         let err = build(&ast).unwrap_err();
         assert!(err.contains("greater than zero"), "{err}");
+        assert!(err.starts_with("line 2: "), "{err}");
     }
 }
