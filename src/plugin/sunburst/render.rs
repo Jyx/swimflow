@@ -152,7 +152,7 @@ fn draw_node(
         node.depth,
         node_id(index),
         node.depth,
-        svg::fmt(node.value as f32),
+        fmt_value(node.value),
         svg::escape_xml(&node.label),
         u8::from(node.has_children),
         svg::fmt(node.angle_start as f32),
@@ -203,7 +203,7 @@ fn draw_node(
 
     out.push_str(&format!(
         "<title>{}</title>\n</g>\n",
-        svg::escape_xml(&format!("{}: {}", node.label, svg::fmt(node.value as f32)))
+        svg::escape_xml(&format!("{}: {}", node.label, fmt_value(node.value)))
     ));
 }
 
@@ -495,6 +495,30 @@ fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
     Some(fitted)
 }
 
+/// The significant digits a value keeps in the SVG.
+const VALUE_DIGITS: i32 = 6;
+
+/// Format a node value with [`VALUE_DIGITS`] significant digits and no
+/// exponent, so a tiny value such as `0.0004` does not print as `0` and a
+/// large one keeps its integer digits. Trailing zeros are dropped.
+fn fmt_value(value: f64) -> String {
+    if !value.is_finite() || value == 0.0 {
+        return "0".to_string();
+    }
+    let magnitude = value.abs().log10().floor() as i32;
+    let decimals = (VALUE_DIGITS - 1 - magnitude).clamp(0, 15) as usize;
+    let mut text = format!("{value:.decimals$}");
+    if text.contains('.') {
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+    }
+    if text == "-0" { "0".to_string() } else { text }
+}
+
 /// A color attribute, with `none`/`transparent` meaning no paint.
 fn paint(value: Option<&str>, default: &str) -> String {
     match value {
@@ -695,6 +719,19 @@ mod tests {
         ));
         let width = fit_box_width(0.0, 0.0, 100.0, 120.0, start, end, side.0, side.1, 8.0);
         assert!(width > 10.0 && width < 20.0, "{width}");
+    }
+
+    #[test]
+    fn values_keep_their_significant_digits() {
+        assert_eq!(fmt_value(0.0004), "0.0004");
+        assert_eq!(fmt_value(0.001234567), "0.00123457");
+        assert_eq!(fmt_value(2.5), "2.5");
+        assert_eq!(fmt_value(1500.0), "1500");
+        assert_eq!(fmt_value(1234567.8), "1234568");
+        assert_eq!(fmt_value(0.0), "0");
+        let svg = svg_of("sunburst { A: .0004; B: 1; }");
+        assert!(svg.contains("data-value=\"0.0004\""), "{svg}");
+        assert!(svg.contains("<title>A: 0.0004</title>"), "{svg}");
     }
 
     #[test]

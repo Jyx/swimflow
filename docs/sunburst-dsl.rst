@@ -194,7 +194,9 @@ segment, so a label on the left or right of a thin ring is shortened sooner
 than one at the top. A segment too small for even a few characters has no
 label. Labels that do not fit are
 shortened with **``...``** (three ASCII dots, not the Unicode ellipsis); the
-full label and value are always available in an SVG ``<title>``.
+full label and value are always available in an SVG ``<title>``. Values in
+``data-value`` and the ``<title>`` keep six significant digits (trailing zeros
+dropped, no exponent), so ``.0004`` prints as ``0.0004`` rather than ``0``.
 
 In an **HTML bundle** the diagram is interactive. Clicking a segment outside
 the center makes it the center and lays its descendants out as rings around
