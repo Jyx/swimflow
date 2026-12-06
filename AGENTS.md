@@ -153,6 +153,23 @@ Rules:
 - Commit **only** when the gate is green.
 - One commit per logical change, with a short `area: summary` message.
 - Keep `Cargo.lock` committed.
+- When running the gate by hand, keep the terminal output small: `cargo test`
+  prints every passing test, which burns context/tokens. Add `-q` / `--quiet`
+  so each test is one character instead of one line, and pipe the output to a
+  file and grep for the interesting lines if a run fails, or capture it in a
+  variable and print only errors, for example:
+
+  ```console
+  $ cargo test -q >/tmp/swimflow-test.log 2>&1; \
+      grep -nE 'error|warning|FAILED|panicked|failures:' /tmp/swimflow-test.log
+  ```
+
+  ```console
+  $ out=$(cargo test -q 2>&1); \
+      printf '%s\n' "$out" | grep -nE 'error|warning|FAILED|panicked|failures:'
+  ```
+
+  The same applies to `clippy` and the other gate commands (`-q`).
 
 ## 6. How we test
 
