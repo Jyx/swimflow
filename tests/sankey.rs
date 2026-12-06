@@ -181,6 +181,86 @@ fn a_graph_without_crossings_keeps_none() {
     assert_eq!(layout::crossing_count(&layout), 0, "{layout:?}");
 }
 
+const LONG_LABELS: &str = "sankey { \
+    \"Renewable electricity generation\" -> \"Regional transmission grid\": 30; \
+    \"Imported natural gas supply\" -> \"Regional transmission grid\": 20; \
+    \"Regional transmission grid\" -> \"Residential heating and lighting\": 35; \
+    \"Regional transmission grid\" -> \"Heavy industry and manufacturing\": 15; }";
+
+fn measured_layout_of(source: &str) -> Layout {
+    let ast = parser::parse(source).expect("parse");
+    let document = model::build(&ast).expect("model");
+    let mut text = swimflow::text::TextMeasurer::default_size();
+    layout::layout_measured(&document.diagrams[0], &mut text).expect("layout")
+}
+
+#[test]
+fn end_labels_are_shown_in_full_when_the_gutter_can_grow() {
+    let svg = svg(LONG_LABELS);
+    for label in [
+        "Renewable electricity generation",
+        "Imported natural gas supply",
+        "Residential heating and lighting",
+        "Heavy industry and manufacturing",
+    ] {
+        assert!(svg.contains(&format!(">{label}</text>")), "{label}: {svg}");
+    }
+    assert!(!svg.contains("...</text>"), "{svg}");
+    let layout = measured_layout_of(LONG_LABELS);
+    assert!(layout.label_left > 110.0, "{}", layout.label_left);
+    assert!(layout.label_right > 110.0, "{}", layout.label_right);
+    usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
+fn the_gutter_is_capped_and_short_labels_keep_a_small_one() {
+    let wide = "sankey { width = 400; \
+                \"An extremely long source label that cannot fit anywhere at all\" -> B: 1; }";
+    let layout = measured_layout_of(wide);
+    assert!(
+        layout.label_left <= 400.0 * layout::MAX_GUTTER_SHARE + 1.0,
+        "{}",
+        layout.label_left
+    );
+    assert!(svg(wide).contains("...</text>"), "the label is shortened");
+
+    let short = measured_layout_of("sankey { A -> B: 1; }");
+    assert!(short.label_left < 110.0 && short.label_right < 110.0);
+    assert!(short.label_left >= layout::MIN_LABEL_SPACE);
+}
+
+#[test]
+fn the_new_labels_render_as_png_and_pdf_and_as_paths() {
+    let font = swimflow::text::FontSpec::default();
+    let svg = svg(LONG_LABELS);
+    let png = swimflow::core::formats::svg_to_png(&svg, &font, 1.0).expect("png");
+    assert_eq!(&png[1..4], b"PNG");
+    let pdf = swimflow::core::formats::svg_to_pdf(&svg, &font).expect("pdf");
+    assert!(pdf.starts_with(b"%PDF-"));
+
+    let options = RenderOptions {
+        text_as_paths: true,
+        ..RenderOptions::default()
+    };
+    let load = LoadOptions::default();
+    let overlay = Overlay::new();
+    let context = RenderContext::new(LONG_LABELS, &options, &load, &overlay);
+    let paths = SankeyPlugin.render(&context).expect("render").sections[0]
+        .svg
+        .clone();
+    assert!(!paths.contains("<text"), "{paths}");
+    usvg::Tree::from_str(&paths, &usvg::Options::default()).expect("valid SVG");
+}
+
+#[test]
+fn the_measured_layout_is_deterministic() {
+    assert_eq!(
+        measured_layout_of(LONG_LABELS),
+        measured_layout_of(LONG_LABELS)
+    );
+    assert_eq!(svg(LONG_LABELS), svg(LONG_LABELS));
+}
+
 #[test]
 fn large_values_keep_every_digit() {
     let svg = svg("sankey { A -> B: 123456789; B -> C: 1234567.125; }");

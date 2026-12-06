@@ -138,8 +138,11 @@ impl DiagramPlugin for SankeyPlugin {
             DumpKind::Model => Ok(dump_model(&document)),
             DumpKind::Geometry => {
                 let mut out = String::new();
+                let mut text = crate::text::TextMeasurer::from_spec(&context.options.font);
                 for diagram in &document.diagrams {
-                    let layout = layout::layout(diagram).map_err(PluginError::Message)?;
+                    // The same measured gutters the SVG uses.
+                    let layout = layout::layout_measured(diagram, &mut text)
+                        .map_err(PluginError::Message)?;
                     out.push_str(&format!(
                         "sankey {}\n",
                         diagram.id.as_deref().unwrap_or("-")

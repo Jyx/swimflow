@@ -223,10 +223,12 @@ through the core:
 
 Nodes are numbered ``n0``, ``n1``, … in source order; flows are ``f0``,
 ``f1``, …. The first layer's labels sit to the left of the bars, the last
-layer's to the right, and a middle layer's above (or below) its bar. Labels
-that do not fit are shortened with **``...``** (three ASCII dots, not the
-Unicode ellipsis); the full label and value are always available in an SVG
-``<title>``.
+layer's to the right, and a middle layer's above (or below) its bar. The
+left and right label gutters are sized from the widest measured label in
+the first and last layer, so those labels are shown in full; a gutter is at
+least 36 pixels and at most 30% of the canvas width. Labels that still do
+not fit are shortened with **``...``** (three ASCII dots, not the Unicode ellipsis); the full
+label and value are always available in an SVG ``<title>``.
 
 Values in ``data-value``, ``data-value-in``, ``data-value-out``, the
 ``<title>`` texts and the ``--dump`` output keep the full precision of the

@@ -30,7 +30,7 @@ const LINK_OPACITY: f64 = 0.45;
 /// Render a sankey diagram as an SVG document.
 pub fn render(diagram: &Diagram, options: &RenderOptions) -> Result<String, String> {
     let mut text = TextMeasurer::from_spec(&options.font);
-    let layout = super::layout::layout(diagram)?;
+    let layout = super::layout::layout_measured(diagram, &mut text)?;
 
     let mut out = String::new();
     svg::open_document(
@@ -311,7 +311,7 @@ fn node_label_box(
     let last_layer = layout.layer_x.len().saturating_sub(1);
     let (box_, align) = if node.layer == 0 {
         let x2 = node.x - 6.0;
-        let x1 = (node.x - layout.label_space + 4.0).max(2.0);
+        let x1 = (node.x - layout.label_left + 4.0).max(2.0);
         (
             PixelBox {
                 x1: x1 as i32,
@@ -323,7 +323,7 @@ fn node_label_box(
         )
     } else if node.layer == last_layer {
         let x1 = node.x + node.width + 6.0;
-        let x2 = (node.x + node.width + layout.label_space - 4.0).min(layout.width as f32 - 2.0);
+        let x2 = (node.x + node.width + layout.label_right - 4.0).min(layout.width as f32 - 2.0);
         (
             PixelBox {
                 x1: x1 as i32,

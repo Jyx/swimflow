@@ -7,12 +7,15 @@
 //! the value is twice as thick.
 //!
 //! The graph must be acyclic: a cycle is reported instead of being broken
-//! silently. The result is deterministic and independent of the font.
+//! silently. The result is deterministic. [`layout`] does not depend on the
+//! font; [`layout_measured`] sizes the label gutters from the measured labels
+//! with the pinned font, so it is deterministic too.
 
 use std::collections::VecDeque;
 
 use super::ast::{Attr, attr_value};
 use super::model::{Diagram, Node};
+use crate::text::TextMeasurer;
 
 /// Space around the whole drawing.
 pub const MARGIN: i32 = 24;
@@ -24,9 +27,15 @@ pub const NODE_WIDTH: f32 = 18.0;
 /// Space above and below the columns.
 pub const TOP: i32 = 32;
 pub const BOTTOM: i32 = 32;
-/// The smallest and largest label gutter on the left and right.
-const MIN_LABEL_SPACE: f32 = 36.0;
+/// The smallest label gutter on the left and right, and the largest one when
+/// the gutter does not come from measured labels.
+pub const MIN_LABEL_SPACE: f32 = 36.0;
 const MAX_LABEL_SPACE: f32 = 110.0;
+/// The largest share of the canvas width a measured gutter may take.
+pub const MAX_GUTTER_SHARE: f32 = 0.3;
+/// The room around an end label: the gap to the bar and to the canvas edge
+/// (see the renderer's label boxes).
+pub const LABEL_PADDING: f32 = 12.0;
 
 /// How the node columns line up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +69,10 @@ pub struct Layout {
     pub layer_x: Vec<f32>,
     /// The horizontal distance between two layers.
     pub layer_step: f32,
-    /// The gutter reserved for labels on the left and right.
-    pub label_space: f32,
+    /// The gutter reserved for the first column's labels, on the left.
+    pub label_left: f32,
+    /// The gutter reserved for the last column's labels, on the right.
+    pub label_right: f32,
     /// The placed nodes, in source order.
     pub nodes: Vec<NodeLayout>,
     /// The placed flows, in source order.
@@ -129,8 +140,40 @@ impl FlowLayout {
     }
 }
 
-/// Compute the geometry of a sankey diagram.
+/// Compute the geometry of a sankey diagram with the default label gutters,
+/// which do not depend on the font.
 pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
+    layout_with_gutters(diagram, None)
+}
+
+/// Compute the geometry with label gutters sized from the measured labels.
+///
+/// The first and last columns' labels sit outside the bars, so each gutter
+/// grows to the widest label it holds (plus the padding the renderer uses),
+/// at least [`MIN_LABEL_SPACE`] and at most [`MAX_GUTTER_SHARE`] of the
+/// canvas width. A label that is still too wide is shortened by the renderer.
+pub fn layout_measured(diagram: &Diagram, text: &mut TextMeasurer) -> Result<Layout, String> {
+    let first = layout(diagram)?;
+    let last_layer = first.layer_x.len().saturating_sub(1);
+    let mut left = 0.0f32;
+    let mut right = 0.0f32;
+    for node in &first.nodes {
+        if node.label.is_empty() {
+            continue;
+        }
+        let width = text.measure(&node.label, None).width + LABEL_PADDING;
+        if node.layer == 0 {
+            left = left.max(width);
+        } else if node.layer == last_layer {
+            right = right.max(width);
+        }
+    }
+    let cap = (first.width as f32 * MAX_GUTTER_SHARE).max(MIN_LABEL_SPACE);
+    let gutter = |needed: f32| needed.clamp(MIN_LABEL_SPACE, cap).ceil();
+    layout_with_gutters(diagram, Some((gutter(left), gutter(right))))
+}
+
+fn layout_with_gutters(diagram: &Diagram, gutters: Option<(f32, f32)>) -> Result<Layout, String> {
     let width = dimension(diagram, "width", DEFAULT_WIDTH);
     let height = dimension(diagram, "height", DEFAULT_HEIGHT);
 
@@ -227,7 +270,7 @@ pub fn layout(diagram: &Diagram) -> Result<Layout, String> {
     // and the flows decide the result.
     let mut best: Option<((usize, f64), Layout)> = None;
     for ordering in order_layers(&layers, &edges, &layer_of, diagram.nodes.len()) {
-        let placed = place(diagram, &ordering, width, height)?;
+        let placed = place(diagram, &ordering, width, height, gutters)?;
         let score = (crossing_count(&placed), crossing_cost(&placed));
         if best.as_ref().is_none_or(|(kept, _)| fewer(score, *kept)) {
             best = Some((score, placed));
@@ -242,6 +285,7 @@ fn place(
     layers: &[Vec<usize>],
     width: i32,
     height: i32,
+    gutters: Option<(f32, f32)>,
 ) -> Result<Layout, String> {
     let layer_count = layers.len();
     let available_height = (height - TOP - BOTTOM).max(1) as f32;
@@ -266,9 +310,10 @@ fn place(
     let height_room = (available_height - gap * (max_count - 1) as f32).max(1.0);
     let scale = height_room as f64 / max_layer_value;
 
-    let label_space = ((width as f32) * 0.12).clamp(MIN_LABEL_SPACE, MAX_LABEL_SPACE);
-    let mut left = MARGIN as f32 + label_space;
-    let mut right = width as f32 - MARGIN as f32 - label_space - NODE_WIDTH;
+    let default_space = ((width as f32) * 0.12).clamp(MIN_LABEL_SPACE, MAX_LABEL_SPACE);
+    let (label_left, label_right) = gutters.unwrap_or((default_space, default_space));
+    let mut left = MARGIN as f32 + label_left;
+    let mut right = width as f32 - MARGIN as f32 - label_right - NODE_WIDTH;
     if right <= left {
         left = (width as f32 - NODE_WIDTH) / 2.0;
         right = left;
@@ -336,7 +381,8 @@ fn place(
         height,
         layer_x,
         layer_step,
-        label_space,
+        label_left,
+        label_right,
         nodes,
         flows,
     })
