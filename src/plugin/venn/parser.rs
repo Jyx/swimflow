@@ -20,6 +20,7 @@
 //! explicit.
 
 use super::ast::{Attr, CenterDecl, Circle, ClassDef, Document, Venn};
+use super::model::check_max_size;
 use crate::plugin::treemap::parser::{ParseError, Spanned, Token, error, scan};
 
 struct Parser {
@@ -119,6 +120,9 @@ impl Parser {
         if value <= 0.0 {
             return error("a size must be greater than zero", at.line, at.column);
         }
+        if let Err(message) = check_max_size(value) {
+            return error(message, at.line, at.column);
+        }
         Ok(value)
     }
 
@@ -181,7 +185,9 @@ impl Parser {
                 let line = self.current().line;
                 let key = self.name("an attribute name")?;
                 self.advance();
+                let at = self.current().clone();
                 let value = self.value("a value")?;
+                check_size_attr(&key, &value, &at)?;
                 self.expect(&Token::Semi)?;
                 venn.attrs.push(Attr {
                     key,
@@ -259,7 +265,10 @@ impl Parser {
             };
             let value = if *self.token() == Token::Eq {
                 self.advance();
-                Some(self.value("an attribute value")?)
+                let at = self.current().clone();
+                let value = self.value("an attribute value")?;
+                check_size_attr(&key, &value, &at)?;
+                Some(value)
             } else {
                 None
             };
@@ -275,6 +284,20 @@ impl Parser {
                 }
             }
         }
+    }
+}
+
+/// A numeric `size` attribute above [`MAX_SIZE`](super::model::MAX_SIZE) is reported where it is
+/// written. Other problems with the value are left to the model.
+fn check_size_attr(key: &str, value: &str, at: &Spanned) -> Result<(), ParseError> {
+    if key != "size" {
+        return Ok(());
+    }
+    let text = value.trim();
+    let text = text.strip_suffix('%').unwrap_or(text).trim();
+    match text.parse::<f64>() {
+        Ok(number) => check_max_size(number).or_else(|message| error(message, at.line, at.column)),
+        Err(_) => Ok(()),
     }
 }
 
@@ -363,6 +386,28 @@ mod tests {
 
         let err = parse("venn { \"abc; }").unwrap_err();
         assert!(err.message.contains("unterminated string"), "{err}");
+    }
+
+    #[test]
+    fn sizes_above_the_cap_are_errors_with_a_position() {
+        assert!(parse("venn { A: 1000%; B [size = 1000]; }").is_ok());
+
+        let err = parse("venn {\n  A: 1001%;\n}").unwrap_err();
+        assert_eq!((err.line, err.column), (2, 6));
+        assert!(err.message.contains("at most 1000%"), "{err}");
+
+        let err = parse("venn {\n  A;\n  B [size = 5000%];\n}").unwrap_err();
+        assert_eq!(err.line, 3);
+        assert!(err.message.contains("at most 1000%"), "{err}");
+
+        let err = parse("venn {\n  size = 2000;\n}").unwrap_err();
+        assert_eq!(err.line, 2);
+
+        let err = parse("venn {\n  class huge [size = 1e6];\n}").unwrap_err();
+        assert_eq!(err.line, 2);
+
+        let err = parse("venn {\n  center \"All\" [size = 1500];\n}").unwrap_err();
+        assert_eq!(err.line, 2);
     }
 
     #[test]

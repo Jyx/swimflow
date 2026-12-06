@@ -9,6 +9,21 @@ use std::collections::BTreeMap;
 
 use super::ast::{self, Attr, attr_value};
 
+/// The largest size a circle may have, in percent. Beyond this the canvas
+/// gets so large that PNG/PDF conversion fails, so it is an error.
+pub const MAX_SIZE: f64 = 1000.0;
+
+/// Check a size against [`MAX_SIZE`].
+pub fn check_max_size(value: f64) -> Result<(), String> {
+    if value > MAX_SIZE {
+        return Err(format!(
+            "a size must be at most {}%: {value}%",
+            MAX_SIZE as i64
+        ));
+    }
+    Ok(())
+}
+
 /// An outer circle with its label and size resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Circle {
@@ -144,6 +159,7 @@ fn size_attr(attrs: &[Attr], key: &str) -> Result<Option<f64>, String> {
             format!("a size must be greater than zero: {raw:?}"),
         ));
     }
+    check_max_size(value)?;
     Ok(Some(value))
 }
 

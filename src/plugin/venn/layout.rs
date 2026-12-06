@@ -22,6 +22,10 @@ pub const MARGIN: i32 = 28;
 pub const BASE_RADIUS: f64 = 100.0;
 /// How much of the smaller radius an outer circle and the center overlap.
 pub const OVERLAP: f64 = 0.85;
+/// The largest `width` / `height` a diagram may request; larger values are
+/// clamped so a typo cannot produce a canvas PNG conversion cannot handle.
+pub const MAX_CANVAS: i32 = 10_000;
+
 /// Default minimum canvas size.
 pub const DEFAULT_WIDTH: i32 = 0;
 pub const DEFAULT_HEIGHT: i32 = 0;
@@ -145,6 +149,7 @@ fn dimension(diagram: &Diagram, key: &str, default: i32) -> i32 {
         .attr(key)
         .and_then(|value| value.trim().parse::<i32>().ok())
         .filter(|value| *value > 0)
+        .map(|value| value.min(MAX_CANVAS))
         .unwrap_or(default)
 }
 
@@ -227,6 +232,12 @@ mod tests {
         let sized = laid_out("venn { width = 900; height = 700; A; B; }");
         assert_eq!((sized.width, sized.height), (900, 700));
         assert!(sized.width > automatic.width && sized.height > automatic.height);
+    }
+
+    #[test]
+    fn a_huge_requested_canvas_is_clamped() {
+        let sized = laid_out("venn { width = 99999999; height = 50000; A; }");
+        assert_eq!((sized.width, sized.height), (MAX_CANVAS, MAX_CANVAS));
     }
 
     #[test]

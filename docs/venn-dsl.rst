@@ -102,8 +102,12 @@ A ``size`` attribute or diagram setting may carry the sign too:
 
 Sizes must be finite and greater than zero. Negative sizes, zero and
 malformed numbers are rejected with a line/column error; an invalid ``size``
-attribute or an unknown ``class`` names the line it is written on. There is no upper
-limit: a large circle grows the canvas instead of being cut off.
+attribute or an unknown ``class`` names the line it is written on. A size may
+be at most **1000%**, wherever it is written (after the colon, as a ``size``
+attribute on a circle, the center or a class, or as the diagram default);
+anything larger is rejected with a line/column error, because the canvas
+would grow too large to convert to PNG or PDF. Up to that cap a large circle
+grows the canvas instead of being cut off.
 
 The inner circle is always overlapped by every outer circle. The overlap is a
 fixed fraction (85%) of the smaller of the two radii, so the inner circle is
@@ -172,7 +176,8 @@ Diagram attributes:
      - default size in percent for circles without their own (default ``100``)
    * - ``width`` / ``height``
      - minimum canvas size in pixels. The canvas grows automatically to fit
-       the circles; these values only add space around them
+       the circles; these values only add space around them. Values above
+       10000 are clamped to 10000
 
 4. Theme
 --------

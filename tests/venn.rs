@@ -163,3 +163,21 @@ fn model_errors_name_the_line() {
     let err = VennPlugin.render(&context).unwrap_err().to_string();
     assert!(err.contains("line 3: unknown class: missing"), "{err}");
 }
+
+fn render_error(source: &str) -> String {
+    let options = RenderOptions::default();
+    let load = LoadOptions::default();
+    let overlay = Overlay::new();
+    let context = RenderContext::new(source, &options, &load, &overlay);
+    match VennPlugin.render(&context) {
+        Ok(_) => panic!("expected an error for {source}"),
+        Err(err) => err.to_string(),
+    }
+}
+
+#[test]
+fn a_size_above_the_cap_is_a_clear_error() {
+    let err = render_error("venn {\n  A: 100%;\n  B: 100000%;\n}\n");
+    assert!(err.contains("at most 1000%"), "{err}");
+    assert!(err.contains('3'), "{err}");
+}

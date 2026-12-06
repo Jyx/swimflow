@@ -442,7 +442,7 @@ follows the name after a colon and is a percentage;
 is optional and a bare number is still a percentage. A circle without a size
 uses the diagram attribute
 .B size
-(default 100).
+(default 100). A size may be at most 1000%; a larger one is an error.
 .B center
 declares the inner circle; without it the inner circle is labelled with the
 block name. The circle attributes are
@@ -465,7 +465,8 @@ attributes
 .B width
 and
 .B height
-only add a minimum canvas; the drawing grows automatically to fit its circles.
+only add a minimum canvas (at most 10000 pixels); the drawing grows
+automatically to fit its circles.
 Labels that do not fit are truncated with three dots. A venn diagram is static:
 it has no runtime, no toolbar and no folding, but the core zoom works on it
 like on every other diagram type.
@@ -536,7 +537,8 @@ attributes
 .B width
 and
 .B height
-only add a minimum canvas; the drawing grows automatically to fit its circles.
+only add a minimum canvas (at most 10000 pixels); the drawing grows
+automatically to fit its circles.
 Labels that do not fit are truncated with three dots. An euler diagram is
 static: it has no runtime, no toolbar and no folding, but the core zoom works
 on it like on every other diagram type.
