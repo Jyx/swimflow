@@ -276,7 +276,8 @@ Set attributes are the ones that make sense for a translucent circle:
      - text color (default black)
    * - ``bold``
      - draw the label bold (``bold = false`` turns it off, for instance on a
-       set whose class sets it)
+       set whose class sets it). The label is measured with the bold
+       outline, so it is shortened when the wider text does not fit
    * - ``linecolor``
      - outline (default black)
    * - ``style``

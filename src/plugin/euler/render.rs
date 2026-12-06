@@ -160,7 +160,8 @@ fn draw_label(
         (x, y as f32, width.max(1.0))
     };
 
-    let Some(label) = fit(text, &set.label, max_width) else {
+    let bold = is_bold(set);
+    let Some(label) = fit(text, &set.label, max_width, bold) else {
         return;
     };
     let half_height = (line_height / 2.0).ceil() as i32;
@@ -179,7 +180,7 @@ fn draw_label(
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline: href.is_some(),
-        bold: is_bold(set),
+        bold,
     };
     out.push_str(&format!(
         "<g class=\"euler-label euler-depth-{}-label\" data-for=\"{}\">\n",
@@ -289,7 +290,7 @@ fn parent_label_band(
     let last = (child_top - LABEL_INSET - line_height)
         .min(set.cy as f32 - line_height / 2.0)
         .max(first);
-    let wanted = text.measure(&set.label, None).width;
+    let wanted = text.measure(&set.label, None).width + bold_extra(is_bold(set));
     let mut top = first;
     loop {
         let width = chord_width(set, top, line_height);
@@ -312,16 +313,30 @@ fn title(set: &SetLayout) -> String {
     }
 }
 
+/// The extra width of a bold label: the outline drawn around its glyphs.
+fn bold_extra(bold: bool) -> f32 {
+    if bold {
+        svg::BOLD_STROKE.parse::<f32>().unwrap_or(0.0)
+    } else {
+        0.0
+    }
+}
+
 /// Truncate `value` with three ASCII dots so it fits `max_width`.
-fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
+///
+/// A bold label is drawn with an outline around the regular glyphs, which
+/// makes it wider by the outline width; that is measured too.
+fn fit(text: &mut TextMeasurer, value: &str, max_width: f32, bold: bool) -> Option<String> {
     if max_width < 1.0 || value.is_empty() {
         return None;
     }
-    if text.measure(value, None).width <= max_width {
+    let extra = bold_extra(bold);
+    let mut width = |value: &str| text.measure(value, None).width + extra;
+    if width(value) <= max_width {
         return Some(value.to_string());
     }
     let dots = "...";
-    if text.measure(dots, None).width > max_width {
+    if width(dots) > max_width {
         return None;
     }
     let chars: Vec<char> = value.chars().collect();
@@ -331,7 +346,7 @@ fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
         let middle = (low + high).div_ceil(2);
         let mut candidate: String = chars[..middle].iter().collect();
         candidate.push_str(dots);
-        if text.measure(&candidate, None).width <= max_width {
+        if width(&candidate) <= max_width {
             low = middle;
         } else {
             high = middle - 1;
@@ -411,7 +426,7 @@ mod tests {
 
     fn fitted(source: &str, width: f32) -> Option<String> {
         let mut text = TextMeasurer::default_size();
-        fit(&mut text, source, width)
+        fit(&mut text, source, width, false)
     }
 
     #[test]
@@ -497,6 +512,18 @@ mod tests {
             text.measure("Vertebrate animals", None).width <= width,
             "{width}"
         );
+    }
+
+    #[test]
+    fn a_bold_label_is_measured_with_its_outline() {
+        let mut text = TextMeasurer::default_size();
+        let width = text.measure("Bold label", None).width;
+        assert_eq!(
+            fit(&mut text, "Bold label", width, false).as_deref(),
+            Some("Bold label")
+        );
+        let bold = fit(&mut text, "Bold label", width, true).unwrap();
+        assert!(bold.ends_with("..."), "{bold:?}");
     }
 
     #[test]
