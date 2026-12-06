@@ -234,3 +234,64 @@ fn the_layout_and_the_svg_are_deterministic() {
     assert_eq!(layout_of(source), layout_of(source));
     assert_eq!(svg(source), svg(source));
 }
+
+/// Parse with `usvg` and re-serialize, as the activity snapshots in
+/// `tests/svg.rs` do, so the comparison ignores XML formatting.
+fn normalize(svg: &str) -> String {
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).expect("usvg parse");
+    let options = usvg::WriteOptions {
+        preserve_text: true,
+        ..usvg::WriteOptions::default()
+    };
+    tree.to_string(&options)
+}
+
+/// Every `examples/sunburst/*.sbrst` is compared to a snapshot under
+/// `tests/golden/sunburst-<name>.svg`, drawn with `--text-as-paths` so the
+/// bytes do not depend on system fonts. Regenerate with
+/// `UPDATE_GOLDEN=1 cargo test --test sunburst`.
+#[test]
+fn the_examples_match_their_golden_snapshots() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut sources: Vec<PathBuf> = std::fs::read_dir(root.join("examples/sunburst"))
+        .expect("examples/sunburst")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "sbrst"))
+        .collect();
+    sources.sort();
+    assert!(!sources.is_empty(), "no sunburst examples");
+
+    let options = RenderOptions {
+        text_as_paths: true,
+        ..RenderOptions::default()
+    };
+    let load = LoadOptions::default();
+    let overlay = Overlay::new();
+    for source_path in sources {
+        let source = std::fs::read_to_string(&source_path).expect("read example");
+        let context = RenderContext {
+            source: &source,
+            path: None,
+            options: &options,
+            mode: RenderMode::Standalone,
+            load: &load,
+            pixels: false,
+            overlay: &overlay,
+        };
+        let rendered = SunburstPlugin.render(&context).expect("render");
+        let normalized = normalize(&rendered.first().expect("a section").svg);
+        let stem = source_path.file_stem().unwrap().to_string_lossy();
+        let golden = root.join(format!("tests/golden/sunburst-{stem}.svg"));
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&golden, &normalized).expect("write golden");
+            continue;
+        }
+        let expected = std::fs::read_to_string(&golden).unwrap_or_else(|_| {
+            panic!("missing golden {} (run UPDATE_GOLDEN=1)", golden.display())
+        });
+        assert_eq!(
+            expected, normalized,
+            "SVG snapshot mismatch for {stem} (run UPDATE_GOLDEN=1 to update)"
+        );
+    }
+}
