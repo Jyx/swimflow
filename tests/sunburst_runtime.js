@@ -188,5 +188,31 @@ same('reset returns to the root', group.getAttribute('data-focus'), null);
 same('Code is visible again', hidden(code), false);
 same('reset is disabled after reset', reset.getAttribute('disabled'), '');
 
+// A label shortened in the full view gets its whole text back when a
+// drill-down gives its segment the whole ring, and the full view restores
+// the shortened text.
+const docs = node('Docs');
+const config = node('Configuration reference');
+if (!docs || !config) {
+  console.error('the fixture is missing the Docs branch');
+  process.exit(2);
+}
+const configText = () => label(config).querySelector('text').textContent;
+const shortened = configText();
+same('Configuration is shortened at first', shortened.endsWith('...'), true);
+click(docs);
+same('Configuration is visible in Docs', hidden(label(config)), false);
+same('Configuration has its whole text in Docs', configText(), 'Configuration reference');
+click(reset);
+same('Configuration is shortened again', configText(), shortened);
+
+// The choice uses the widths the renderer measured, never the browser.
+const api = sandbox.swimflowSunburst;
+same('whole text fits', api.chooseText('abc', [3, 4, 5, 6], 6).text, 'abc');
+same('a prefix fits', api.chooseText('abc', [3, 4, 5, 6], 5.5).text, 'ab...');
+same('only dots fit', api.chooseText('abc', [3, 4, 5, 6], 3).text, '...');
+same('nothing fits', api.chooseText('abc', [3, 4, 5, 6], 2), null);
+same('a space before the dots is dropped', api.chooseText('a bc', [3, 4, 5, 6, 9], 5.5).text, 'a...');
+
 if (failures > 0) process.exit(1);
 console.log('sunburst runtime OK');

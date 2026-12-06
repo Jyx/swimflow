@@ -210,7 +210,21 @@ behaviour instead of drilling in. The runtime keeps the current focus in the
 group's ``data-focus`` attribute, so a download from the live preview shows the
 same segment as the center. An SVG, PNG or PDF export of a focused view is
 drawn with that segment as its center; an HTML export keeps every node and
-opens at the focused one. Every segment is one stop of the **Tab** key (its
+opens at the focused one.
+
+Labels are refitted to the new size of their segment after a drill-down: a
+label shortened in the full view shows more of its text, or all of it, once
+its segment is wider, and is hidden when not even ``...`` fits. The browser
+never measures text for this. In a bundle every label group carries its whole
+text in ``data-text`` and, in ``data-widths``, the measured width of every
+truncation the renderer could pick (entry *i* is the first *i* characters plus
+``...``, the last entry is the whole label); the group's ``data-label-height``
+gives the label height. The runtime picks the longest entry that fits, with the
+same room rule as the renderer. A diagram drawn with ``--text-as-paths`` has
+outlined glyphs that cannot be retexted, so its labels keep the text of the
+full view and are only shown where that text fits.
+
+Every segment is one stop of the **Tab** key (its
 label is not a second one); **Enter** or **Space** acts like a click and
 **Escape** goes one level up. A focused segment is marked along its arc
 instead of with a rectangular box around the chart.

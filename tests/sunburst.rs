@@ -201,7 +201,8 @@ fn the_sunburst_runtime_drills_in_and_resets() {
     }
     let dir = common::TempDir::new("swimflow-sunburst-runtime-");
     let rendered = render(
-        "sunburst \"Disk\" { root \"Checkout\"; Code: 3 { Rust: 1; } Assets: 2 { Images: 1; } Tiny: 0.1; }",
+        "sunburst \"Disk\" { root \"Checkout\"; Code: 3 { Rust: 1; } Assets: 2 { Images: 1; } Tiny: 0.1; \
+         Docs: 0.4 { \"Configuration reference\": 1; } }",
         RenderMode::Bundle,
     );
     let section = &rendered.sections[0];

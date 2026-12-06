@@ -133,6 +133,97 @@
     }
   }
 
+  // The width a label may take in a segment, the same rule as `draw_label`
+  // in render.rs: the center gets 1.6 times its radius; a ring segment gets
+  // 95% of the widest box of the label height around the label point that
+  // stays inside the segment (`fit_box_width`), and only when that is at
+  // least 6 pixels.
+  function centerRoom(radius) {
+    return { width: Math.max(radius * 1.6, 1), visible: true };
+  }
+
+  function fitBoxWidth(cx, cy, r0, r1, start, end, x, y, height) {
+    if (!boxFits(cx, cy, r0, r1, start, end, x, y, 1, height)) return 0;
+    var low = 1;
+    var high = 2 * r1;
+    for (var i = 0; i < 30; i++) {
+      var middle = (low + high) / 2;
+      if (boxFits(cx, cy, r0, r1, start, end, x, y, middle, height)) low = middle;
+      else high = middle;
+    }
+    return low;
+  }
+
+  function ringRoom(cx, cy, r0, r1, start, end, x, y, height) {
+    var width = fitBoxWidth(cx, cy, r0, r1, start, end, x, y, height) * 0.95;
+    return { width: width, visible: width >= 6 };
+  }
+
+  // The longest truncation of the label that fits `width`, from the widths
+  // the renderer measured (`data-widths`): entry i is the first i characters
+  // plus "...", the last entry the whole text. `null` when not even "..."
+  // fits. The browser never measures text, so the choice matches render.rs.
+  function chooseText(full, widths, width) {
+    var chars = Array.from(full);
+    if (!chars.length || widths.length !== chars.length + 1) return null;
+    if (widths[chars.length] <= width) return { text: full, width: widths[chars.length] };
+    if (!(widths[0] <= width)) return null;
+    var count = 0;
+    for (var i = 1; i < chars.length; i++) if (widths[i] <= width) count = i;
+    return {
+      text: chars.slice(0, count).join('').replace(/\s+$/, '') + '...',
+      width: widths[count]
+    };
+  }
+
+  function widthsOf(label) {
+    var raw = label.getAttribute('data-widths');
+    if (!raw) return null;
+    return raw.split(' ').map(parseFloat);
+  }
+
+  // Remember the text the renderer drew, so the full view gets it back.
+  function remember(label, text) {
+    if (label.swimflowText !== undefined) return;
+    label.swimflowText = text.textContent;
+    var line = label.querySelector('line');
+    if (line) label.swimflowLine = [line.getAttribute('x1'), line.getAttribute('x2')];
+  }
+
+  function setText(label, text, value, width) {
+    text.textContent = value;
+    var line = label.querySelector('line');
+    if (!line) return;
+    var x = parseFloat(text.getAttribute('x')) || 0;
+    line.setAttribute('x1', fmt(x - width / 2));
+    line.setAttribute('x2', fmt(x + width / 2));
+  }
+
+  // Refit a label to its segment's new room. Returns whether it is shown.
+  function refit(label, room) {
+    var text = label.querySelector('text');
+    var widths = widthsOf(label);
+    var full = label.getAttribute('data-text');
+    if (!text || !widths || full === null) return true;
+    remember(label, text);
+    if (!room.visible) return false;
+    var chosen = chooseText(full, widths, room.width);
+    if (chosen === null) return false;
+    setText(label, text, chosen.text, chosen.width);
+    return true;
+  }
+
+  function unfit(label) {
+    if (!label || label.swimflowText === undefined) return;
+    var text = label.querySelector('text');
+    if (text) text.textContent = label.swimflowText;
+    var line = label.querySelector('line');
+    if (line && label.swimflowLine) {
+      line.setAttribute('x1', label.swimflowLine[0]);
+      line.setAttribute('x2', label.swimflowLine[1]);
+    }
+  }
+
   function applyPath(shape, d, full) {
     shape.setAttribute('d', d);
     if (full) shape.setAttribute('fill-rule', 'evenodd');
@@ -180,7 +271,10 @@
       var label = labelOf(group, node.id);
       // A label the renderer hid as too small stays hidden until its node is
       // the center of a drilled-down view.
-      if (label) setDisplay(label, label.getAttribute('data-hidden') !== 'true');
+      if (label) {
+        unfit(label);
+        setDisplay(label, label.getAttribute('data-hidden') !== 'true');
+      }
       var shape = shapeOf(node.el);
       if (shape) {
         if (shape.tagName.toLowerCase() === 'circle') {
@@ -255,7 +349,7 @@
         } else {
           applyPath(shape, circlePath(cx, cy, inner), false);
         }
-        setDisplay(label, true);
+        if (label) setDisplay(label, refit(label, centerRoom(inner)));
         moveLabel(label, cx, cy, node, cx, cy);
         return;
       }
@@ -269,11 +363,17 @@
       applyPath(shape, arcPath(cx, cy, r0, r1, start, end), full);
       var middle = (start + end) / 2;
       var center = point(cx, cy, (r0 + r1) / 2, middle);
-      // Show a label only where its text fits the new segment, the same
-      // test the renderer used for the full view.
-      var width = label ? number(label, 'text-width') : 0;
-      setDisplay(label, boxFits(cx, cy, r0, r1, start, end, center[0], center[1],
-        width, labelHeight));
+      // Refit the label to the new segment with the widths the renderer
+      // measured. Without them (text drawn as paths) show it only where its
+      // drawn text fits, the same test the renderer used for the full view.
+      if (label && label.getAttribute('data-widths')) {
+        setDisplay(label, refit(label, ringRoom(cx, cy, r0, r1, start, end,
+          center[0], center[1], labelHeight)));
+      } else {
+        var width = label ? number(label, 'text-width') : 0;
+        setDisplay(label, boxFits(cx, cy, r0, r1, start, end, center[0], center[1],
+          width, labelHeight));
+      }
       moveLabel(label, center[0], center[1], node, cx, cy);
     });
 
@@ -285,7 +385,8 @@
     setFocus: setFocus,
     arcPath: arcPath,
     boxFits: boxFits,
-    circlePath: circlePath
+    circlePath: circlePath,
+    chooseText: chooseText
   };
   if (typeof document === 'undefined') return;
 

@@ -308,9 +308,21 @@ fn draw_label(
         underline: href.is_some(),
         bold,
     };
+    // A bundle lets the runtime refit the label when a drill-down gives the
+    // segment another size. It cannot measure text itself, so the widths of
+    // every truncation are written out. Glyph outlines cannot be retexted.
+    let fit_data = if include_hidden && !options.text_as_paths {
+        format!(
+            " data-text=\"{}\" data-widths=\"{}\"",
+            svg::escape_xml(&node.label),
+            candidate_widths(text, &node.label, bold)
+        )
+    } else {
+        String::new()
+    };
     out.push_str(&format!(
         "<g class=\"sunburst-label sunburst-depth-{}-label\" data-for=\"{}\" \
-         data-text-width=\"{}\"{}{}>\n",
+         data-text-width=\"{}\"{}{}{fit_data}>\n",
         node.depth,
         node_id(index),
         svg::fmt(label_width(text, &label, bold)),
@@ -475,6 +487,26 @@ fn label_width(text: &mut TextMeasurer, value: &str, bold: bool) -> f32 {
     } else {
         width
     }
+}
+
+/// The widths of every label [`fit`] can produce, for the runtime: entry `i`
+/// (for `i` below the character count) is the first `i` characters followed
+/// by `...`, the last entry is the whole label. Widths are rounded up to two
+/// decimals so a candidate never looks narrower than it is.
+fn candidate_widths(text: &mut TextMeasurer, value: &str, bold: bool) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    let mut widths = Vec::with_capacity(chars.len() + 1);
+    for count in 0..chars.len() {
+        let mut candidate: String = chars[..count].iter().collect();
+        candidate.push_str("...");
+        widths.push(label_width(text, &candidate, bold));
+    }
+    widths.push(label_width(text, value, bold));
+    widths
+        .iter()
+        .map(|width| svg::fmt((width * 100.0).ceil() / 100.0))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Truncate `value` with three ASCII dots so it fits `max_width`, measured
@@ -733,6 +765,23 @@ mod tests {
         ));
         let width = fit_box_width(0.0, 0.0, 100.0, 120.0, start, end, side.0, side.1, 8.0);
         assert!(width > 10.0 && width < 20.0, "{width}");
+    }
+
+    #[test]
+    fn a_bundle_label_carries_its_text_and_the_width_of_every_truncation() {
+        let ast = parse("sunburst { root \"All\"; Food: 1; }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let bundle = render_bundle(&document.diagrams[0], &RenderOptions::default(), None);
+        let mut text = TextMeasurer::default_size();
+        let widths = candidate_widths(&mut text, "Food", false);
+        assert_eq!(widths.split(' ').count(), 5, "{widths}");
+        assert!(
+            bundle.contains(&format!("data-text=\"Food\" data-widths=\"{widths}\"")),
+            "{bundle}"
+        );
+        assert!(bundle.contains("data-label-height=\""), "{bundle}");
+        let file = render(&document.diagrams[0], &RenderOptions::default());
+        assert!(!file.contains("data-widths"), "{file}");
     }
 
     #[test]

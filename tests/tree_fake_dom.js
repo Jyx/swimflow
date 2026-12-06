@@ -15,6 +15,10 @@ class Element {
   setAttribute(name, value) { this.attrs.set(name, String(value)); }
   removeAttribute(name) { this.attrs.delete(name); }
   hasAttribute(name) { return this.attrs.has(name); }
+  // The text between the tags (trimmed), as the sunburst runtime retexts its
+  // labels.
+  get textContent() { return this.text + this.children.map((child) => child.textContent).join(''); }
+  set textContent(value) { this.text = String(value); this.children = []; }
   get firstElementChild() { return this.children[0] || null; }
   get nextElementSibling() {
     if (!this.parent) return null;
@@ -57,8 +61,11 @@ class Element {
 function parseMarkup(source) {
   const root = new Element('#document', {}, null);
   let current = root;
+  let end = 0;
   for (const match of source.matchAll(/<(\/?)([a-zA-Z]+)([^>]*?)(\/?)>/g)) {
     const [, closing, name, rest, selfClosing] = match;
+    current.text += source.slice(end, match.index).trim();
+    end = match.index + match[0].length;
     if (closing) { current = current.parent; continue; }
     const attrs = {};
     for (const a of rest.matchAll(/([\w:-]+)="([^"]*)"/g)) attrs[a[1]] = a[2];
