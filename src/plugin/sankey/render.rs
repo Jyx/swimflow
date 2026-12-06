@@ -12,7 +12,7 @@ use crate::text::TextMeasurer;
 
 use super::ast::Attr;
 use super::layout::{FlowLayout, Layout, NodeLayout};
-use super::model::Diagram;
+use super::model::{self, Diagram};
 
 /// Default node fills; the list repeats.
 const NODE_FILLS: &[&str] = &[
@@ -99,7 +99,7 @@ fn draw_flows(out: &mut String, layout: &Layout, options: &RenderOptions) {
              data-target=\"{}\" data-value=\"{}\" data-label=\"{}\">\n",
             node_id(flow.source),
             node_id(flow.target),
-            svg::fmt(flow.value as f32),
+            model::format_value(flow.value),
             svg::escape_xml(flow.attr("label").unwrap_or("")),
         ));
 
@@ -126,7 +126,7 @@ fn draw_flows(out: &mut String, layout: &Layout, options: &RenderOptions) {
             "{} -> {}: {}",
             source.label,
             target.label,
-            svg::fmt(flow.value as f32)
+            model::format_value(flow.value)
         );
         if let Some(label) = flow.attr("label").filter(|label| !label.is_empty()) {
             title.push_str(&format!(" ({label})"));
@@ -170,8 +170,8 @@ fn draw_nodes(out: &mut String, layout: &Layout, options: &RenderOptions) {
              data-x=\"{}\" data-y=\"{}\" data-w=\"{}\" data-h=\"{}\">\n",
             node_id(index),
             node.layer,
-            svg::fmt(node.value_in as f32),
-            svg::fmt(node.value_out as f32),
+            model::format_value(node.value_in),
+            model::format_value(node.value_out),
             svg::escape_xml(&node.label),
             svg::fmt(node.x),
             svg::fmt(node.y),
@@ -209,7 +209,7 @@ fn draw_nodes(out: &mut String, layout: &Layout, options: &RenderOptions) {
             svg::escape_xml(&format!(
                 "{}: {}",
                 node.label,
-                svg::fmt(node.value() as f32)
+                model::format_value(node.value())
             ))
         ));
     }

@@ -160,3 +160,13 @@ fn the_layout_and_the_svg_are_deterministic() {
     assert_eq!(layout_of(source), layout_of(source));
     assert_eq!(svg(source), svg(source));
 }
+
+#[test]
+fn large_values_keep_every_digit() {
+    let svg = svg("sankey { A -> B: 123456789; B -> C: 1234567.125; }");
+    // An f32 would have written 123456792 and 1234567.12.
+    assert!(svg.contains("data-value=\"123456789\""), "{svg}");
+    assert!(svg.contains("data-value=\"1234567.125\""), "{svg}");
+    assert!(svg.contains("A -&gt; B: 123456789</title>"), "{svg}");
+    usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+}

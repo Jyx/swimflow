@@ -221,6 +221,11 @@ that do not fit are shortened with **``...``** (three ASCII dots, not the
 Unicode ellipsis); the full label and value are always available in an SVG
 ``<title>``.
 
+Values in ``data-value``, ``data-value-in``, ``data-value-out``, the
+``<title>`` texts and the ``--dump`` output keep the full precision of the
+source: up to six decimals, trailing zeros dropped, never an exponent, so
+``123456789`` stays ``123456789``.
+
 The sankey diagram is static: it has **no runtime script and no toolbar**, and
 an HTML bundle shows it like any other section. The core zoom works on a
 sankey diagram like on every other type.

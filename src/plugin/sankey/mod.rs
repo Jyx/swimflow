@@ -151,8 +151,8 @@ impl DiagramPlugin for SankeyPlugin {
                             index,
                             node.layer,
                             node.label,
-                            svg::fmt(node.value_in as f32),
-                            svg::fmt(node.value_out as f32),
+                            model::format_value(node.value_in),
+                            model::format_value(node.value_out),
                             svg::fmt(node.x),
                             svg::fmt(node.y),
                             svg::fmt(node.width),
@@ -165,7 +165,7 @@ impl DiagramPlugin for SankeyPlugin {
                             index,
                             flow.source,
                             flow.target,
-                            svg::fmt(flow.value as f32),
+                            model::format_value(flow.value),
                             svg::fmt(flow.thickness),
                         ));
                     }

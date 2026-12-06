@@ -205,6 +205,29 @@ fn resolve_attrs(
     Ok(merged)
 }
 
+/// Format a flow or node value for the SVG data attributes, titles and
+/// dumps. The value is kept as `f64`, so large values keep every digit; up to
+/// six decimals are written and trailing zeros are dropped. The result never
+/// uses an exponent and is the same on every platform.
+pub fn format_value(value: f64) -> String {
+    if !value.is_finite() {
+        return "0".to_string();
+    }
+    let mut text = format!("{value:.6}");
+    if text.contains('.') {
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+    }
+    if text == "-0" {
+        text = "0".to_string();
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::parser::parse;
@@ -270,5 +293,15 @@ mod tests {
         let ast = parse("sankey { A -> B: 1e308; A -> C: 1e308; }").unwrap();
         let err = build(&ast).unwrap_err();
         assert!(err.contains("scale them down"), "{err}");
+    }
+
+    #[test]
+    fn values_keep_their_precision() {
+        assert_eq!(format_value(2.0), "2");
+        assert_eq!(format_value(0.5), "0.5");
+        assert_eq!(format_value(123_456_789.0), "123456789");
+        assert_eq!(format_value(9_007_199_254_740_993.0), "9007199254740992");
+        assert_eq!(format_value(1_234_567.125), "1234567.125");
+        assert_eq!(format_value(0.0000001), "0");
     }
 }
