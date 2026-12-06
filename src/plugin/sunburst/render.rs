@@ -35,13 +35,19 @@ const NODE_STROKE_WIDTH: i32 = 1;
 /// The runtime makes every segment focusable so a keyboard can drill into it;
 /// the labels are not tab stops of their own. The browser's default focus box is the bounding rectangle
 /// of the group, which cuts across the circular rings; suppress it and mark a
-/// keyboard-focused segment with a stroke along its own arc instead. A mouse
-/// click still moves the focus, but no box is drawn around the pie.
+/// keyboard-focused segment with a stroke along its own arc instead. A stroke
+/// on the segment itself would be partly covered by the neighbours drawn after
+/// it, so the runtime copies the segment's outline into the separate
+/// [`FOCUS_RING`] that sits above every segment. A mouse click still moves
+/// the focus, but no box is drawn around the pie.
 const FOCUS_CSS: &str = "<style>\
 .swimflow-sunburst .sunburst-node:focus { outline: none; }\
-.swimflow-sunburst .sunburst-node:focus-visible path,\
-.swimflow-sunburst .sunburst-node:focus-visible circle { stroke: #2563eb; stroke-width: 3px; }\
+.swimflow-sunburst .sunburst-focus-ring { fill: none; stroke: #2563eb; stroke-width: 3px; pointer-events: none; }\
 </style>\n";
+
+/// The focus outline of a bundle, hidden until a segment has keyboard focus.
+const FOCUS_RING: &str = "<path class=\"sunburst-focus-ring\" d=\"M0,0\" fill=\"none\" \
+stroke=\"#2563eb\" stroke-width=\"3\" pointer-events=\"none\" display=\"none\"/>\n";
 
 /// Render a sunburst as an SVG document.
 pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
@@ -113,6 +119,10 @@ fn render_inner(
     ));
     for (index, node) in layout.nodes.iter().enumerate() {
         draw_node(&mut out, &layout, node, index, options);
+    }
+    if mark_focus {
+        // Drawn after every segment, so no neighbour covers the outline.
+        out.push_str(FOCUS_RING);
     }
     for (index, node) in layout.nodes.iter().enumerate() {
         draw_label(
@@ -782,6 +792,19 @@ mod tests {
         assert!(bundle.contains("data-label-height=\""), "{bundle}");
         let file = render(&document.diagrams[0], &RenderOptions::default());
         assert!(!file.contains("data-widths"), "{file}");
+    }
+
+    #[test]
+    fn a_bundle_draws_the_focus_ring_above_every_segment() {
+        let ast = parse("sunburst { A: 1; B: 1; }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let bundle = render_bundle(&document.diagrams[0], &RenderOptions::default(), None);
+        let ring = bundle.find("class=\"sunburst-focus-ring\"").expect("ring");
+        let last_node = bundle.rfind("class=\"sunburst-node").unwrap();
+        let first_label = bundle.find("class=\"sunburst-label").unwrap();
+        assert!(last_node < ring && ring < first_label, "{bundle}");
+        let file = render(&document.diagrams[0], &RenderOptions::default());
+        assert!(!file.contains("sunburst-focus-ring"), "{file}");
     }
 
     #[test]

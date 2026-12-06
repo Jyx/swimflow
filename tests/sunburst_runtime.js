@@ -206,6 +206,29 @@ same('Configuration has its whole text in Docs', configText(), 'Configuration re
 click(reset);
 same('Configuration is shortened again', configText(), shortened);
 
+// The focus outline is a separate path above every segment that copies the
+// focused segment's outline, follows it through a drill-down and goes away
+// with the focus.
+const ring = group.querySelector('.sunburst-focus-ring');
+if (!ring) {
+  console.error('the fixture has no focus ring');
+  process.exit(2);
+}
+const shapeD = (element) => element.querySelector('path').getAttribute('d');
+same('the ring starts hidden', hidden(ring), true);
+const nodes = group.children.filter((child) => (child.getAttribute('class') || '').includes('sunburst-node'));
+same('the ring is drawn after every segment',
+  group.children.indexOf(ring) > group.children.indexOf(nodes[nodes.length - 1]), true);
+listeners.focusin({ target: docs });
+same('the ring is shown on focus', hidden(ring), false);
+same('the ring follows the segment', ring.getAttribute('d'), shapeD(docs));
+click(docs);
+same('the ring follows a drill-down', ring.getAttribute('d'), shapeD(docs));
+click(reset);
+same('the ring follows a reset', ring.getAttribute('d'), shapeD(docs));
+listeners.focusout({ target: docs });
+same('the ring is hidden on blur', hidden(ring), true);
+
 // The choice uses the widths the renderer measured, never the browser.
 const api = sandbox.swimflowSunburst;
 same('whole text fits', api.chooseText('abc', [3, 4, 5, 6], 6).text, 'abc');

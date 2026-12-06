@@ -224,6 +224,50 @@
     }
   }
 
+  // The focus outline is a separate path drawn above every segment, so the
+  // neighbours of a focused segment cannot cover part of it. It copies the
+  // outline of the segment that has keyboard focus.
+  function ringOf(group) {
+    return group.querySelector('.sunburst-focus-ring');
+  }
+
+  function outlineOf(shape) {
+    if (shape.tagName.toLowerCase() !== 'circle') {
+      return { d: shape.getAttribute('d') || '', rule: shape.getAttribute('fill-rule') };
+    }
+    return {
+      d: circlePath(parseFloat(shape.getAttribute('cx')) || 0,
+        parseFloat(shape.getAttribute('cy')) || 0,
+        parseFloat(shape.getAttribute('r')) || 0),
+      rule: null
+    };
+  }
+
+  function showRing(group, element) {
+    var ring = ringOf(group);
+    if (!ring) return;
+    var shape = element ? shapeOf(element) : null;
+    if (!shape || element.getAttribute('display') === 'none') {
+      hideRing(group);
+      return;
+    }
+    var outline = outlineOf(shape);
+    applyPath(ring, outline.d, outline.rule === 'evenodd');
+    ring.removeAttribute('display');
+    group.swimflowRingFor = element;
+  }
+
+  function hideRing(group) {
+    var ring = ringOf(group);
+    if (ring) ring.setAttribute('display', 'none');
+    group.swimflowRingFor = null;
+  }
+
+  // Keep the outline on its segment when a drill-down reshapes it.
+  function syncRing(group) {
+    if (group.swimflowRingFor) showRing(group, group.swimflowRingFor);
+  }
+
   function applyPath(shape, d, full) {
     shape.setAttribute('d', d);
     if (full) shape.setAttribute('fill-rule', 'evenodd');
@@ -291,6 +335,7 @@
     });
     group.removeAttribute('data-focus');
     updateButton(group, false);
+    syncRing(group);
   }
 
   function setFocus(group, id) {
@@ -379,6 +424,7 @@
 
     group.setAttribute('data-focus', focus.id);
     updateButton(group, true);
+    syncRing(group);
   }
 
   global.swimflowSunburst = {
@@ -386,7 +432,9 @@
     arcPath: arcPath,
     boxFits: boxFits,
     circlePath: circlePath,
-    chooseText: chooseText
+    chooseText: chooseText,
+    showRing: showRing,
+    hideRing: hideRing
   };
   if (typeof document === 'undefined') return;
 
@@ -460,6 +508,25 @@
       }
       if (target.closest('a')) return;
       if (activate(target) && event.preventDefault) event.preventDefault();
+    });
+
+    // Only keyboard focus gets the outline, like :focus-visible would.
+    document.addEventListener('focusin', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var node = target.closest('.sunburst-node');
+      var group = groupOf(node);
+      if (!node || !group) return;
+      var keyboard = true;
+      try { keyboard = target.matches(':focus-visible'); } catch (error) { keyboard = true; }
+      if (keyboard) showRing(group, node);
+      else hideRing(group);
+    });
+
+    document.addEventListener('focusout', function (event) {
+      var target = event.target;
+      var group = target && target.closest ? groupOf(target) : null;
+      if (group) hideRing(group);
     });
 
     document.addEventListener('keydown', function (event) {

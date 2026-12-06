@@ -227,7 +227,10 @@ full view and are only shown where that text fits.
 Every segment is one stop of the **Tab** key (its
 label is not a second one); **Enter** or **Space** acts like a click and
 **Escape** goes one level up. A focused segment is marked along its arc
-instead of with a rectangular box around the chart.
+instead of with a rectangular box around the chart. The mark is a separate
+``sunburst-focus-ring`` path drawn above every segment (and below the
+labels), so the neighbouring segments never cover part of it; it follows the
+segment through a drill-down and is hidden when the focus leaves.
 
 A standalone SVG, PNG or PDF has **no runtime script and no toolbar**, and the
 core zoom works on a sunburst diagram like on every other type.
