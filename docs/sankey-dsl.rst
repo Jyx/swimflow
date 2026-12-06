@@ -196,6 +196,8 @@ through the core:
 
 .. code-block:: text
 
+    <title>Energy</title>
+    <desc>Sankey diagram with 6 nodes and 5 flows, 100 in total.</desc>
     <g class="swimflow-sankey">
       <g class="sankey-flow" data-id="f0" data-source="n0" data-target="n1" …>
         <path d="M… C…" fill="…" fill-opacity="0.45" stroke="…"

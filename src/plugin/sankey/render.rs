@@ -47,6 +47,18 @@ pub fn render(diagram: &Diagram, options: &RenderOptions) -> Result<String, Stri
         },
     );
 
+    // A title and a short description for screen readers and file
+    // browsers; the per-node and per-flow titles carry the details.
+    out.push_str(&format!(
+        "<title>{}</title>\n<desc>{}</desc>\n",
+        svg::escape_xml(diagram.id.as_deref().unwrap_or("Sankey diagram")),
+        svg::escape_xml(&format!(
+            "Sankey diagram with {} nodes and {} flows, {} in total.",
+            layout.nodes.len(),
+            layout.flows.len(),
+            svg::fmt(diagram.total as f32)
+        )),
+    ));
     out.push_str("<g class=\"swimflow-sankey\">\n");
     draw_flows(&mut out, &layout, options);
     draw_nodes(&mut out, &layout, options);
@@ -596,6 +608,18 @@ mod tests {
         let short = fit(&mut text, "a very long label", 35.0).unwrap();
         assert!(short.ends_with("..."), "{short:?}");
         assert!(!short.contains('…'), "{short:?}");
+    }
+
+    #[test]
+    fn the_document_has_a_title_and_a_description() {
+        let svg = svg_of("sankey \"Energy & co\" { A -> B: 2; A -> C: 3; }");
+        assert!(svg.contains("<title>Energy &amp; co</title>"), "{svg}");
+        assert!(
+            svg.contains("<desc>Sankey diagram with 3 nodes and 2 flows, 5 in total.</desc>"),
+            "{svg}"
+        );
+        let svg = svg_of("sankey { A -> B: 2; }");
+        assert!(svg.contains("<title>Sankey diagram</title>"), "{svg}");
     }
 
     #[test]
