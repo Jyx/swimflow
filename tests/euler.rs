@@ -267,6 +267,102 @@ fn the_layout_and_the_svg_are_deterministic() {
     assert_eq!(svg(source), svg(source));
 }
 
+fn box_contains(outer: &SetLayout, inner: &SetLayout) -> bool {
+    (outer.cx - inner.cx).abs() + inner.half_width <= outer.half_width
+        && (outer.cy - inner.cy).abs() + inner.half_height <= outer.half_height
+}
+
+fn boxes_apart(a: &SetLayout, b: &SetLayout) -> bool {
+    (a.cx - b.cx).abs() >= a.half_width + b.half_width
+        || (a.cy - b.cy).abs() >= a.half_height + b.half_height
+}
+
+const LAYERS: &str = "euler { System [shape = rect, arrange = column] { \
+     Top [shape = rect, arrange = row] { A [shape = rect]; B [shape = rect]; C [shape = rect]; } \
+     Middle [shape = rect] { D [shape = rect]; E [shape = rect]; overlap D, E { DE; } \
+         F [shape = ellipse] { G: 40%; H: 40%; } } \
+     Bottom [shape = rect, arrange = row] { I; J [shape = ellipse]; } } }";
+
+#[test]
+fn rect_sets_hold_their_children_and_keep_siblings_apart() {
+    let layout = layout_of(LAYERS);
+    let named = |label: &str| {
+        layout
+            .sets
+            .iter()
+            .find(|set| set.label == label)
+            .unwrap_or_else(|| panic!("{label}"))
+    };
+    let system = named("System");
+    for layer in ["Top", "Middle", "Bottom"] {
+        assert!(box_contains(system, named(layer)), "{layer}");
+    }
+    // A column stacks the layers from top to bottom.
+    assert!(named("Top").cy < named("Middle").cy && named("Middle").cy < named("Bottom").cy);
+    // A row puts the parts side by side.
+    assert_eq!(named("A").cy, named("C").cy);
+    assert!(named("A").cx < named("B").cx && named("B").cx < named("C").cx);
+    for (first, second) in [
+        ("A", "B"),
+        ("B", "C"),
+        ("Top", "Middle"),
+        ("I", "J"),
+        ("E", "F"),
+    ] {
+        assert!(boxes_apart(named(first), named(second)), "{first} {second}");
+    }
+    // The rect pair shares a strip, and the region sits in it.
+    let (d, e, de) = (named("D"), named("E"), named("DE"));
+    assert!(!boxes_apart(d, e));
+    assert!(
+        box_contains(d, de) && box_contains(e, de),
+        "{d:?} {e:?} {de:?}"
+    );
+    assert!(de.region);
+}
+
+#[test]
+fn rect_sets_render_a_valid_svg_png_and_pdf() {
+    let svg = svg(LAYERS);
+    assert!(svg.contains("data-shape=\"rect\""), "{svg}");
+    assert!(svg.contains("data-shape=\"ellipse\""), "{svg}");
+    assert!(svg.contains("<ellipse"), "{svg}");
+    usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("valid SVG");
+
+    let font = swimflow::text::FontSpec::default();
+    let png = swimflow::core::formats::svg_to_png(&svg, &font, 1.0).expect("png");
+    assert_eq!(&png[1..4], b"PNG");
+    let pdf = swimflow::core::formats::svg_to_pdf(&svg, &font).expect("pdf");
+    assert!(pdf.starts_with(b"%PDF-"));
+
+    assert_eq!(layout_of(LAYERS), layout_of(LAYERS));
+    assert_eq!(svg, self::svg(LAYERS));
+}
+
+#[test]
+fn overlaps_of_unsupported_shapes_are_rejected_with_a_line() {
+    for (source, message) in [
+        (
+            "euler { A [shape = rect];\nB;\noverlap A, B { AB; } }",
+            "line 3: \"A\" and \"B\" have different shapes",
+        ),
+        (
+            "euler { A [shape = ellipse]; B [shape = ellipse];\noverlap A, B { AB; } }",
+            "line 2: \"A\" has shape = ellipse",
+        ),
+        (
+            "euler { A [shape = rect]; B [shape = rect]; C [shape = rect];\n\
+             overlap A, B { AB; } overlap B, C { BC; } overlap A, C { AC; }\n\
+             overlap A, B, C { ABC; } }",
+            "line 2:",
+        ),
+    ] {
+        let ast = parser::parse(source).expect("parse");
+        let err = model::build(&ast).expect_err("rejected");
+        assert!(err.contains(message), "{err}");
+    }
+}
+
 #[test]
 fn a_tiny_set_can_overlap_a_huge_one_or_is_told_to_grow() {
     let layout = layout_of("euler { A: 3%; B: 1000%; overlap A, B { AB; } }");

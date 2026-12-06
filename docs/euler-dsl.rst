@@ -12,7 +12,8 @@ The euler diagram DSL
    `sunburst-dsl.rst <sunburst-dsl.rst>`_ (sunburst) and
    `manifest-dsl.rst <manifest-dsl.rst>`_ (manifest).
 
-An euler diagram draws **sets as circles**. A set's children are drawn inside
+An euler diagram draws **sets as circles** (or, per set, as rounded
+rectangles and ellipses). A set's children are drawn inside
 its circle; siblings stay separate unless an ``overlap`` statement says they
 share a region (two sets, or three around a shared middle), while the outermost sets sit next to each other. It is a
 *diagram type* of its own (see
@@ -163,6 +164,40 @@ The layout is deterministic:
 * The outermost sets are placed in a row, left to right. An outermost pair
   follows the same overlap rule; otherwise the sets do not overlap.
 
+Shapes
+~~~~~~
+
+A set is a circle unless it says ``shape = rect`` (a rectangle with rounded
+corners) or ``shape = ellipse``. Any other value is kept as an unknown
+attribute and draws a circle, as before shapes existed. A rect or an ellipse
+leaf is as wide as a circle of the same size and a little flatter (60% and
+65% of its width in height).
+
+A rect or ellipse **parent** puts its children in a grid instead of on a
+ring: as many columns as the square root of the number of children, rounded
+up. ``arrange = row`` puts them in one row and ``arrange = column`` in one
+column, which is handy for layers. The parent grows until the grid fits with
+a padding and a band at the top for its label; an ellipse grows until its
+curve passes the corners of that box. Children of any shape can be mixed in
+any parent:
+
+.. code-block:: text
+
+    euler "Layers" {
+      class layer [shape = rect, arrange = row];
+      System [shape = rect, arrange = column] {
+        Presentation [class = layer] { Web; Mobile; }
+        Storage [class = layer] { Database [shape = rect]; Cache [shape = rect]; }
+      }
+    }
+
+Two **rect** siblings may overlap: they are placed side by side and share a
+strip 60% as wide as the narrower one, with the intersection label scaled to
+fit the strip. An ellipse cannot overlap, a rect can overlap only a rect, and
+a rect set can be in only one overlap group; these cases are rejected with
+the line of the ``overlap`` statement because the layout cannot draw them
+reliably.
+
 The exact placement is described, module by module, in
 `plugin-architecture.rst <plugin-architecture.rst>`_.
 
@@ -239,6 +274,8 @@ such a region without also adding regions of three that the source does not
 declare, and reporting an error is safer than drawing a different
 relationship.
 
+Shapes other than circles cannot share a three-set region (see *Shapes*).
+
 Before rendering, the geometry is checked against the relationship model.
 Declared intersections must be present as partial overlaps, declared
 disjoint pairs and unspecified pairs must not overlap accidentally, three
@@ -256,7 +293,7 @@ their mathematical intersection is empty.
 4. Attributes
 -------------
 
-Set attributes are the ones that make sense for a translucent circle:
+Set attributes are the ones that make sense for a translucent shape:
 
 .. list-table::
    :header-rows: 1
@@ -269,6 +306,12 @@ Set attributes are the ones that make sense for a translucent circle:
      - apply the attributes of a ``class NAME [attrs];`` definition
    * - ``size``
      - size in percent (the colon form is shorter; a class may set a default)
+   * - ``shape``
+     - ``rect`` (rounded rectangle) or ``ellipse``; anything else is a circle
+       (see *Shapes* above)
+   * - ``arrange``
+     - how a rect or ellipse parent places its children: ``row``,
+       ``column``, or a grid when absent
    * - ``color``
      - fill (default: lane-header yellow for outermost sets, a soft palette
        for nested sets)
@@ -292,12 +335,12 @@ Set attributes are the ones that make sense for a translucent circle:
        name
 
 The label in an overlap body uses the text attributes ``label``,
-``textcolor``, ``bold`` and ``href``. Circle attributes such as ``color``,
+``textcolor``, ``bold`` and ``href``. Shape attributes such as ``color``,
 ``linecolor`` and ``fillopacity`` have nothing to paint because the label
 has no curve.
 
-Unknown attributes are preserved. ``ref``, ``shape`` and ``edgestyle`` are not
-part of this diagram type.
+Unknown attributes are preserved. ``ref`` and ``edgestyle`` are not part of
+this diagram type.
 
 Diagram attributes:
 
@@ -369,8 +412,10 @@ through the core:
 
 Sets are numbered ``n0``, ``n1``, … in **depth-first source order**. The
 ``data-parent``, ``data-depth`` and geometry attributes make the hierarchy
-explicit. A set with children draws its label at the top of the circle; a leaf
-draws its label in the middle. An overlap region has ``data-region="true"``
+explicit. A rect is drawn as a ``<rect>`` with ``rx``/``ry`` and an ellipse
+as an ``<ellipse>``; both carry ``data-shape``, ``data-w`` and ``data-h``
+(half the width and height). A set with children draws its label at the top
+of its shape; a leaf draws its label in the middle. An overlap region has ``data-region="true"``
 and no ``<circle>`` of its own: its label marks the shared area between its
 parents.
 
@@ -389,7 +434,8 @@ top-level sets that do not overlap, each with its own nested sets, and grows
 the canvas with ``width``/``height``. ``examples/euler/pet-owners.elr`` has two
 sets with one real shared region next to a third that stays separate.
 ``examples/euler/team-work.elr`` has three sets with a labelled middle
-region:
+region. ``examples/euler/layered-architecture.elr`` nests rect layers in a
+column, with two overlapping rect parts and an ellipse group:
 
 .. code-block:: console
 
@@ -397,3 +443,4 @@ region:
    swimflow examples/euler/deployment-targets.elr --bundle targets.html --embed-font
    swimflow examples/euler/pet-owners.elr -o pet-owners.svg
    swimflow examples/euler/team-work.elr -o team-work.svg
+   swimflow examples/euler/layered-architecture.elr -o layers.svg

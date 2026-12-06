@@ -1,0 +1,34 @@
+// layered-architecture.elr -- rounded rectangles nested as layers. The
+// system stacks its layers in a column; each layer puts its parts in a
+// row. Two rect sets overlap side by side, and an ellipse holds a group.
+//
+//   swimflow examples/euler/layered-architecture.elr --bundle layers.html --embed-font
+
+euler "Layered architecture" {
+  size = 60;
+
+  class layer [shape = rect, arrange = row, bold];
+  class part [shape = rect, color = "#ffffff"];
+
+  System [shape = rect, arrange = column] {
+    Presentation [class = layer] {
+      "Web app" [class = part];
+      "Mobile app" [class = part];
+      "Admin console" [class = part];
+    }
+    Services [class = layer] {
+      Orders: 100% [class = part];
+      Billing: 100% [class = part];
+      overlap Orders, Billing { Invoices; }
+      Workers [shape = ellipse] {
+        Mail: 40%;
+        Reports: 40%;
+      }
+    }
+    Storage [class = layer] {
+      Database [class = part];
+      Cache [class = part];
+      "File store" [class = part];
+    }
+  }
+}

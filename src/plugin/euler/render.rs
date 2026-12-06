@@ -12,7 +12,7 @@ use crate::render::RenderOptions;
 use crate::text::TextMeasurer;
 
 use super::layout::SetLayout;
-use super::model::Diagram;
+use super::model::{Diagram, Shape};
 
 /// Fill of the outermost sets.
 const ROOT_FILL: &str = "#ffff99";
@@ -86,13 +86,14 @@ fn draw_shape(out: &mut String, set: &SetLayout, index: usize, options: &RenderO
     };
     out.push_str(&format!(
         "<g class=\"euler-set euler-depth-{}{kind}\" data-id=\"{id}\" data-parent=\"{parent}\" \
-         data-depth=\"{}\" data-size=\"{}\" data-x=\"{}\" data-y=\"{}\" data-r=\"{}\"{region}>\n",
+         data-depth=\"{}\" data-size=\"{}\" data-x=\"{}\" data-y=\"{}\" data-r=\"{}\"{}{region}>\n",
         set.depth,
         set.depth,
         svg::fmt(set.size as f32),
         set.cx,
         set.cy,
         set.radius,
+        shape_data(set),
     ));
 
     // An overlap body labels the shared area. It does not introduce another
@@ -112,7 +113,7 @@ fn draw_shape(out: &mut String, set: &SetLayout, index: usize, options: &RenderO
                 link_target(set)
             ));
         }
-        svg::circle(out, set.cx, set.cy, set.radius, &fill, &stroke, &extra);
+        draw_outline(out, set, &fill, &stroke, &extra);
         if href.is_some() {
             out.push_str("</a>\n");
         }
@@ -125,6 +126,40 @@ fn draw_shape(out: &mut String, set: &SetLayout, index: usize, options: &RenderO
     out.push_str("</g>\n");
 }
 
+/// The shape and its size for a set that is not a circle; nothing for a
+/// circle, whose `data-r` says it all.
+fn shape_data(set: &SetLayout) -> String {
+    if set.shape == Shape::Circle || set.region {
+        return String::new();
+    }
+    format!(
+        " data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\"",
+        set.shape.name(),
+        set.half_width,
+        set.half_height
+    )
+}
+
+fn draw_outline(out: &mut String, set: &SetLayout, fill: &str, stroke: &str, extra: &str) {
+    match set.shape {
+        Shape::Circle => svg::circle(out, set.cx, set.cy, set.radius, fill, stroke, extra),
+        Shape::Rect => {
+            let box_ = PixelBox {
+                x1: set.cx - set.half_width,
+                y1: set.cy - set.half_height,
+                x2: set.cx + set.half_width,
+                y2: set.cy + set.half_height,
+            };
+            svg::rounded_rect(out, &box_, set.corner(), fill, stroke, extra);
+        }
+        Shape::Ellipse => out.push_str(&format!(
+            "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{fill}\" \
+             stroke=\"{stroke}\"{extra}/>\n",
+            set.cx, set.cy, set.half_width, set.half_height
+        )),
+    }
+}
+
 fn draw_label(
     out: &mut String,
     text: &mut TextMeasurer,
@@ -134,11 +169,27 @@ fn draw_label(
     options: &RenderOptions,
 ) {
     let line_height = text.line_height();
+    let half_w = set.half_width as f32;
+    let half_h = set.half_height as f32;
     let (anchor_x, anchor_y, max_width) = if set.has_children {
-        // A parent's label sits at the top, in the gap the ring layout leaves
-        // free; children keep the middle of the circle.
-        let (top, width) = parent_label_band(text, set, index, sets, line_height);
-        (set.cx as f32, top + line_height / 2.0, width)
+        // A parent's label sits at the top, in the gap the layout leaves
+        // free; children keep the middle of the shape.
+        match set.shape {
+            Shape::Circle => {
+                let (top, width) = parent_label_band(text, set, index, sets, line_height);
+                (set.cx as f32, top + line_height / 2.0, width)
+            }
+            Shape::Rect | Shape::Ellipse => {
+                let top = line_height / 2.0 + 8.0;
+                let width = if set.shape == Shape::Rect {
+                    (half_w - top.min(half_w)) * 2.0
+                } else {
+                    let dy = ((half_h - top) / half_h.max(1.0)).clamp(0.0, 1.0);
+                    half_w * 2.0 * (1.0 - dy * dy).sqrt() * 0.9
+                };
+                (set.cx as f32, set.cy as f32 - half_h + top, width.max(1.0))
+            }
+        }
     } else {
         // A shared region's label may use the whole width of the shared
         // area at its line; an ordinary leaf keeps a margin to its outline.
@@ -155,7 +206,12 @@ fn draw_label(
             own.members = vec![index];
             region_span(&own, sets, line_height)
         } else {
-            (x as f32, set.radius as f32 * 1.4)
+            let width = match set.shape {
+                Shape::Circle => set.radius as f32 * 1.4,
+                Shape::Rect => (half_w - 6.0).max(1.0) * 2.0,
+                Shape::Ellipse => half_w * 1.4,
+            };
+            (x as f32, width)
         };
         (x, y as f32, width.max(1.0))
     };
@@ -212,15 +268,22 @@ fn region_span(region: &SetLayout, sets: &[SetLayout], line_height: f32) -> (f32
     let scope = sets[owner].parent;
     let (x, y) = (region.cx as f32, region.cy as f32);
     let lines = [y - line_height / 2.0, y + line_height / 2.0];
-    // The half-width of a circle at both edges of the text line, if it
+    // The half-width of a shape at both edges of the text line, if it
     // covers both.
     let half = |set: &SetLayout| {
         let r = set.radius as f32;
+        let (w, h) = (set.half_width as f32, set.half_height as f32);
         lines
             .iter()
             .map(|line| {
                 let dy = line - set.cy as f32;
-                (r * r - dy * dy).max(0.0).sqrt()
+                match set.shape {
+                    Shape::Circle => (r * r - dy * dy).max(0.0).sqrt(),
+                    // The corners are ignored: the label keeps an inset.
+                    Shape::Rect if dy.abs() <= h => w,
+                    Shape::Rect => 0.0,
+                    Shape::Ellipse => w * (1.0 - (dy / h.max(1.0)).powi(2)).max(0.0).sqrt(),
+                }
             })
             .fold(f32::INFINITY, f32::min)
     };
@@ -524,6 +587,24 @@ mod tests {
         );
         let bold = fit(&mut text, "Bold label", width, true).unwrap();
         assert!(bold.ends_with("..."), "{bold:?}");
+    }
+
+    #[test]
+    fn rect_and_ellipse_sets_are_drawn_with_their_shape() {
+        let svg =
+            svg_of("euler { A [shape = rect] { B [shape = ellipse]; C; } D [shape = ellipse]; }");
+        assert_eq!(
+            svg.matches("<rect").count() - svg_of("euler { A; }").matches("<rect").count(),
+            1,
+            "{svg}"
+        );
+        assert_eq!(svg.matches("<ellipse").count(), 2, "{svg}");
+        assert_eq!(svg.matches("<circle").count(), 1, "{svg}");
+        assert!(svg.contains("data-shape=\"rect\""), "{svg}");
+        assert!(svg.contains("rx=\"12\""), "{svg}");
+        for label in ["A", "B", "C", "D"] {
+            assert!(svg.contains(&format!(">{label}</text>")), "{label}: {svg}");
+        }
     }
 
     #[test]

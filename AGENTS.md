@@ -59,6 +59,9 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   set's children are inside its circle; siblings stay separate unless an
   `overlap A, B { Region }` statement gives sibling sets a real shared
   region; the body is only an intersection label and adds no curve.
+  `shape = rect` / `shape = ellipse` draw a set as a rounded rectangle or an
+  ellipse whose children sit in a grid (`arrange = row | column`); two rect
+  siblings may overlap, other non-circle overlaps are rejected.
   A set may belong to several two-set overlap groups. A three-set
   overlap is accepted when every pair of it has its own overlap statement;
   four or more sets in one overlap are rejected by the circle backend. `disjoint A, B;` declares an empty intersection. The

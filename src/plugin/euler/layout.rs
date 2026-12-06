@@ -6,6 +6,11 @@
 //! is the part a venn diagram cannot express: a venn draws every possible
 //! intersection, while here the source decides which intersections exist.
 //!
+//! A set may also be a rounded rectangle (`shape = rect`) or an ellipse
+//! (`shape = ellipse`). Such a parent arranges its children in a grid (or a
+//! row or a column, `arrange = row | column`) rather than on a ring, and two
+//! rect siblings may overlap side by side.
+//!
 //! The layout is deterministic and independent of the font. A parent's size
 //! in percent is a minimum: when its children need more room, the parent
 //! grows. The canvas is the bounding box of the outermost circles plus a
@@ -15,7 +20,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 
 use super::ast::{Attr, attr_value};
-use super::model::{Diagram, Disjoint, Overlap, Relationship, Set};
+use super::model::{Diagram, Disjoint, Overlap, Relationship, Set, Shape};
 
 /// Space around the whole drawing.
 pub const MARGIN: i32 = 28;
@@ -37,6 +42,14 @@ pub const PAIR_REGION: f64 = 0.85;
 /// The smallest shared width of an overlapping pair, in pixels, as long as
 /// the smaller set is large enough to keep it a partial overlap.
 pub const MIN_OVERLAP: f64 = 4.0;
+/// The half-height of a rect set as a fraction of its half-width.
+pub const RECT_HEIGHT: f64 = 0.6;
+/// The half-height of an ellipse set as a fraction of its half-width.
+pub const ELLIPSE_HEIGHT: f64 = 0.65;
+/// The corner radius of a rect set.
+pub const RECT_CORNER: i32 = 12;
+/// Extra room above the children of a rect or ellipse parent for its label.
+pub const LABEL_BAND: f64 = 26.0;
 /// Default minimum canvas size.
 pub const DEFAULT_WIDTH: i32 = 0;
 pub const DEFAULT_HEIGHT: i32 = 0;
@@ -66,6 +79,8 @@ pub struct SetLayout {
     pub parent: Option<usize>,
     /// Whether the set contains other sets. Its label then moves to the top.
     pub has_children: bool,
+    /// The closed curve the set is drawn with.
+    pub shape: Shape,
     /// Whether this set is an overlap label. It has no closed curve of its
     /// own; the shared area between its parents is the intersection.
     pub region: bool,
@@ -80,8 +95,13 @@ pub struct SetLayout {
     /// The center in the final, positive canvas coordinates.
     pub cx: i32,
     pub cy: i32,
-    /// The radius in pixels.
+    /// The radius in pixels. For a rect or an ellipse it is the larger of
+    /// the half-width and the half-height.
     pub radius: i32,
+    /// Half the width and half the height of the shape, in pixels. For a
+    /// circle both are the radius.
+    pub half_width: i32,
+    pub half_height: i32,
     /// The line the set starts on (for diagnostics).
     pub line: usize,
 }
@@ -91,12 +111,26 @@ impl SetLayout {
     pub fn attr(&self, key: &str) -> Option<&str> {
         attr_value(&self.attrs, key)
     }
+
+    /// The corner radius of a rect set.
+    pub fn corner(&self) -> i32 {
+        corner_radius(self.half_width, self.half_height)
+    }
+}
+
+/// The corner radius of a rect with the given half sizes.
+pub fn corner_radius(half_width: i32, half_height: i32) -> i32 {
+    RECT_CORNER.min(half_width).min(half_height).max(0)
 }
 
 /// A measured set, relative to its own center.
 struct Measured<'a> {
     set: &'a Set,
+    /// The radius of the smallest circle around the set's center that holds
+    /// the shape; for a circle, its radius.
     radius: f64,
+    half_w: f64,
+    half_h: f64,
     units: Vec<PlacedUnit<'a>>,
     region: bool,
 }
@@ -105,6 +139,9 @@ struct Measured<'a> {
 struct MeasuredUnit<'a> {
     /// The distance from the unit center to its farthest edge.
     extent: f64,
+    /// Half the size of a box around the unit center that holds it.
+    half_w: f64,
+    half_h: f64,
     /// The sets of the unit, relative to the unit center.
     members: Vec<Placed<'a>>,
     /// The sets that fill the shared areas of an overlap group.
@@ -139,11 +176,11 @@ pub fn layout(diagram: &Diagram) -> Layout {
     let roots = units(&diagram.sets, &diagram.overlaps);
 
     let count = roots.len();
-    let total_width: f64 = roots.iter().map(|root| 2.0 * root.extent).sum::<f64>()
+    let total_width: f64 = roots.iter().map(|root| 2.0 * root.half_w).sum::<f64>()
         + ROOT_GAP * count.saturating_sub(1) as f64;
     let max_height = roots
         .iter()
-        .map(|root| 2.0 * root.extent)
+        .map(|root| 2.0 * root.half_h)
         .fold(0.0, f64::max);
     let min_x = -total_width / 2.0;
     let max_x = total_width / 2.0;
@@ -166,9 +203,9 @@ pub fn layout(diagram: &Diagram) -> Layout {
     let mut sets = Vec::new();
     let mut x = -total_width / 2.0;
     for root in &roots {
-        let cx = x + root.extent;
+        let cx = x + root.half_w;
         emit_unit(root, 0, None, cx, 0.0, shift_x, shift_y, &mut sets);
-        x += 2.0 * root.extent + ROOT_GAP;
+        x += 2.0 * root.half_w + ROOT_GAP;
     }
 
     Layout {
@@ -220,6 +257,10 @@ fn validate_scope(
         for second in first + 1..sets.len() {
             let a = &layout.sets[scope_layout[first]];
             let b = &layout.sets[scope_layout[second]];
+            if a.shape != Shape::Circle || b.shape != Shape::Circle {
+                validate_shapes(sets, overlaps, disjoints, first, second, a, b)?;
+                continue;
+            }
             let dx = (a.cx - b.cx) as f64;
             let dy = (a.cy - b.cy) as f64;
             let distance = (dx * dx + dy * dy).sqrt();
@@ -341,7 +382,12 @@ fn validate_scope(
             let dx = (parent.cx - child.cx) as f64;
             let dy = (parent.cy - child.cy) as f64;
             let distance = (dx * dx + dy * dy).sqrt();
-            if distance + child.radius as f64 > parent.radius as f64 + 1.0 {
+            let contained = if parent.shape == Shape::Circle && child.shape == Shape::Circle {
+                distance + child.radius as f64 <= parent.radius as f64 + 1.0
+            } else {
+                contains(parent, child)
+            };
+            if !contained {
                 return Err(format!(
                     "geometry validation failed: {:?} is not contained in {:?}",
                     child_model.label, parent.label
@@ -371,6 +417,160 @@ fn size_hint(a: &SetLayout, b: &SetLayout) -> String {
          so make {:?} larger or {:?} smaller",
         small.label, small.radius, large.label, large.radius, small.label, large.label
     )
+}
+
+/// Check one pair of sibling sets when at least one is not a circle.
+fn validate_shapes(
+    sets: &[Set],
+    overlaps: &[Overlap],
+    disjoints: &[Disjoint],
+    first: usize,
+    second: usize,
+    a: &SetLayout,
+    b: &SetLayout,
+) -> Result<(), String> {
+    let separation = separation(a, b);
+    match super::model::relationship(overlaps, disjoints, first, second) {
+        Relationship::Overlap => {
+            if separation >= -1.0 {
+                return Err(format!(
+                    "geometry validation failed: declared intersection between {:?} and {:?} is missing{}",
+                    sets[first].label,
+                    sets[second].label,
+                    size_hint(a, b)
+                ));
+            }
+            if contains(a, b) || contains(b, a) {
+                return Err(format!(
+                    "geometry validation failed: declared intersection between {:?} and {:?} became containment",
+                    sets[first].label, sets[second].label
+                ));
+            }
+        }
+        Relationship::Disjoint | Relationship::Unspecified => {
+            if separation < -1.0 {
+                return Err(format!(
+                    "geometry validation failed: unintended intersection between {:?} and {:?}",
+                    sets[first].label, sets[second].label
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The number of points an outline is sampled with.
+const OUTLINE_POINTS: usize = 128;
+
+/// Points on the outline of a placed set, in order. The polygon is convex.
+fn outline(set: &SetLayout) -> Vec<[f64; 2]> {
+    let (cx, cy) = (set.cx as f64, set.cy as f64);
+    let (w, h) = (set.half_width as f64, set.half_height as f64);
+    match set.shape {
+        Shape::Circle | Shape::Ellipse => {
+            let (rx, ry) = if set.shape == Shape::Circle {
+                (set.radius as f64, set.radius as f64)
+            } else {
+                (w, h)
+            };
+            (0..OUTLINE_POINTS)
+                .map(|index| {
+                    let angle = TAU * index as f64 / OUTLINE_POINTS as f64;
+                    [cx + rx * angle.cos(), cy + ry * angle.sin()]
+                })
+                .collect()
+        }
+        Shape::Rect => {
+            let corner = set.corner() as f64;
+            let per_corner = OUTLINE_POINTS / 4;
+            let centers = [
+                [w - corner, h - corner],
+                [-(w - corner), h - corner],
+                [-(w - corner), -(h - corner)],
+                [w - corner, -(h - corner)],
+            ];
+            let mut points = Vec::with_capacity(OUTLINE_POINTS);
+            for (quarter, center) in centers.iter().enumerate() {
+                for step in 0..per_corner {
+                    let angle = PI / 2.0 * (quarter as f64 + step as f64 / (per_corner - 1) as f64);
+                    points.push([
+                        cx + center[0] + corner * angle.cos(),
+                        cy + center[1] + corner * angle.sin(),
+                    ]);
+                }
+            }
+            points
+        }
+    }
+}
+
+/// Whether the point lies inside the set, with a 1px tolerance.
+fn inside(set: &SetLayout, x: f64, y: f64) -> bool {
+    let tolerance = 1.0;
+    let dx = (x - set.cx as f64).abs();
+    let dy = (y - set.cy as f64).abs();
+    let (w, h) = (set.half_width as f64, set.half_height as f64);
+    match set.shape {
+        Shape::Circle => dx.hypot(dy) <= set.radius as f64 + tolerance,
+        Shape::Ellipse => {
+            let (rx, ry) = (w + tolerance, h + tolerance);
+            (dx / rx).powi(2) + (dy / ry).powi(2) <= 1.0
+        }
+        Shape::Rect => {
+            if dx > w + tolerance || dy > h + tolerance {
+                return false;
+            }
+            let corner = set.corner() as f64;
+            let (ex, ey) = (dx - (w - corner), dy - (h - corner));
+            ex <= 0.0 || ey <= 0.0 || ex.hypot(ey) <= corner + tolerance
+        }
+    }
+}
+
+/// Whether `outer` holds all of `inner`.
+fn contains(outer: &SetLayout, inner: &SetLayout) -> bool {
+    outline(inner)
+        .iter()
+        .all(|point| inside(outer, point[0], point[1]))
+}
+
+/// The signed distance between two convex sets along the best separating
+/// axis: positive when they are apart, minus the depth when they intersect.
+fn separation(a: &SetLayout, b: &SetLayout) -> f64 {
+    // Boxes that are apart settle it without sampling.
+    let gap_x = (a.cx - b.cx).abs() as f64 - (a.half_width + b.half_width) as f64;
+    let gap_y = (a.cy - b.cy).abs() as f64 - (a.half_height + b.half_height) as f64;
+    let boxes = gap_x.max(gap_y);
+    if boxes >= 0.0 {
+        return boxes;
+    }
+    let first = outline(a);
+    let second = outline(b);
+    let mut best = f64::NEG_INFINITY;
+    for polygon in [&first, &second] {
+        for index in 0..polygon.len() {
+            let p = polygon[index];
+            let q = polygon[(index + 1) % polygon.len()];
+            let (nx, ny) = (q[1] - p[1], p[0] - q[0]);
+            let length = nx.hypot(ny);
+            if length < 1e-9 {
+                continue;
+            }
+            let (nx, ny) = (nx / length, ny / length);
+            let project = |points: &[[f64; 2]]| {
+                points
+                    .iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), point| {
+                        let value = point[0] * nx + point[1] * ny;
+                        (low.min(value), high.max(value))
+                    })
+            };
+            let (a_low, a_high) = project(&first);
+            let (b_low, b_high) = project(&second);
+            best = best.max((b_low - a_high).max(a_low - b_high));
+        }
+    }
+    best
 }
 
 /// Measure the sets of one scope and group overlapping sets into units.
@@ -407,7 +607,11 @@ fn units<'a>(sets: &'a [Set], overlaps: &'a [Overlap]) -> Vec<MeasuredUnit<'a>> 
             let region = measure(&overlap.region);
             let second = members.pop().expect("the pair has a second member");
             let first = members.pop().expect("the pair has a first member");
-            pair_unit(first.1, second.1, region)
+            if first.1.set.shape == Shape::Rect {
+                rect_pair_unit(first.1, second.1, region)
+            } else {
+                pair_unit(first.1, second.1, region)
+            }
         } else {
             shared_component_unit(&component, overlaps, members)
         };
@@ -471,6 +675,8 @@ fn overlap_components(overlaps: &[Overlap]) -> Vec<Vec<usize>> {
 fn single_unit<'a>(node: Measured<'a>) -> MeasuredUnit<'a> {
     MeasuredUnit {
         extent: node.radius,
+        half_w: node.half_w,
+        half_h: node.half_h,
         members: vec![Placed {
             dx: 0.0,
             dy: 0.0,
@@ -515,6 +721,8 @@ fn pair_unit<'a>(
     let extent = (first_offset + first.radius).max(second_offset + second.radius);
     MeasuredUnit {
         extent,
+        half_w: extent,
+        half_h: extent,
         members: vec![
             Placed {
                 dx: -first_offset,
@@ -532,6 +740,66 @@ fn pair_unit<'a>(
             members: vec![0, 1],
             placed: Placed {
                 dx: 0.0,
+                dy: 0.0,
+                node: region,
+            },
+        }],
+        labels: Vec::new(),
+    }
+}
+
+/// Two rect sets side by side whose sides overlap, and the set that fills
+/// the shared rectangle. The shared rectangle is at the unit center.
+fn rect_pair_unit<'a>(
+    first: Measured<'a>,
+    second: Measured<'a>,
+    mut region: Measured<'a>,
+) -> MeasuredUnit<'a> {
+    let narrower = first.half_w.min(second.half_w);
+    let shared = (PAIR_OVERLAP * narrower).max(MIN_OVERLAP.min(narrower));
+    let first_dx = -(first.half_w - shared / 2.0);
+    let second_dx = second.half_w - shared / 2.0;
+    let left = first_dx - first.half_w;
+    let right = second_dx + second.half_w;
+    let middle = (left + right) / 2.0;
+
+    let corner = RECT_CORNER as f64;
+    let limit_w = (shared / 2.0 * PAIR_REGION).max(0.01);
+    let limit_h = ((first.half_h.min(second.half_h) - corner) * PAIR_REGION).max(0.01);
+    let factor = (limit_w / region.half_w.max(0.01)).min(limit_h / region.half_h.max(0.01));
+    if factor < 1.0 {
+        scale_measured(&mut region, factor);
+    }
+    region.region = true;
+
+    let half_h = first.half_h.max(second.half_h);
+    let half_w = (right - left) / 2.0;
+    let members = vec![
+        Placed {
+            dx: first_dx - middle,
+            dy: 0.0,
+            node: first,
+        },
+        Placed {
+            dx: second_dx - middle,
+            dy: 0.0,
+            node: second,
+        },
+    ];
+    let extent = members
+        .iter()
+        .map(|member| member.dx.abs() + member.node.radius)
+        .fold(0.0, f64::max);
+    MeasuredUnit {
+        extent,
+        half_w,
+        half_h,
+        members,
+        regions: vec![RegionPlaced {
+            parent: 0,
+            members: vec![0, 1],
+            placed: Placed {
+                dx: -middle,
                 dy: 0.0,
                 node: region,
             },
@@ -637,6 +905,8 @@ fn shared_component_unit<'a>(
     let extent = members_radius(&placed);
     MeasuredUnit {
         extent,
+        half_w: extent,
+        half_h: extent,
         members: placed,
         regions,
         labels,
@@ -937,6 +1207,8 @@ fn common_point(positions: &[[f64; 2]], radii: &[f64], members: &[usize]) -> ([f
 /// Scale a measured subtree so an intersection set fits its lens.
 fn scale_measured(node: &mut Measured<'_>, factor: f64) {
     node.radius *= factor;
+    node.half_w *= factor;
+    node.half_h *= factor;
     for unit in &mut node.units {
         unit.dx *= factor;
         unit.dy *= factor;
@@ -951,6 +1223,8 @@ fn scale_unit(unit: &mut MeasuredUnit<'_>, factor: f64) {
         point[1] *= factor;
         *room *= factor;
     }
+    unit.half_w *= factor;
+    unit.half_h *= factor;
     for member in &mut unit.members {
         member.dx *= factor;
         member.dy *= factor;
@@ -966,10 +1240,15 @@ fn scale_unit(unit: &mut MeasuredUnit<'_>, factor: f64) {
 /// Compute a set's own radius and the positions of its child units.
 fn measure(set: &Set) -> Measured<'_> {
     let requested = BASE_RADIUS * set.size / 100.0;
+    if set.shape != Shape::Circle {
+        return measure_box(set, requested);
+    }
     if set.children.is_empty() {
         return Measured {
             set,
             radius: requested,
+            half_w: requested,
+            half_h: requested,
             units: Vec::new(),
             region: false,
         };
@@ -986,9 +1265,110 @@ fn measure(set: &Set) -> Measured<'_> {
     Measured {
         set,
         radius,
+        half_w: radius,
+        half_h: radius,
         units: placed,
         region: false,
     }
+}
+
+/// Measure a rect or ellipse set: its children sit in a grid below the
+/// label, and the shape grows until the grid fits.
+fn measure_box(set: &Set, requested: f64) -> Measured<'_> {
+    let height = if set.shape == Shape::Rect {
+        RECT_HEIGHT
+    } else {
+        ELLIPSE_HEIGHT
+    };
+    let mut half_w = requested;
+    let mut half_h = requested * height;
+    let mut placed = Vec::new();
+    if !set.children.is_empty() {
+        let units = units(&set.children, &set.overlaps);
+        let (grid, content_w, content_h) = grid_units(units, set.attr("arrange"));
+        // The box that holds the children with padding and the label band.
+        let mut box_w = content_w + NEST_PADDING;
+        let mut box_h = content_h + NEST_PADDING + LABEL_BAND / 2.0;
+        if set.shape == Shape::Ellipse {
+            // An ellipse through the corners of a box: scale both axes by
+            // the square root of two.
+            box_w *= std::f64::consts::SQRT_2;
+            box_h *= std::f64::consts::SQRT_2;
+        }
+        half_w = half_w.max(box_w);
+        half_h = half_h.max(box_h);
+        placed = grid
+            .into_iter()
+            .map(|mut unit| {
+                unit.dy += LABEL_BAND / 2.0;
+                unit
+            })
+            .collect();
+    }
+    let radius = if set.shape == Shape::Rect {
+        half_w.hypot(half_h)
+    } else {
+        half_w.max(half_h)
+    };
+    Measured {
+        set,
+        radius,
+        half_w,
+        half_h,
+        units: placed,
+        region: false,
+    }
+}
+
+/// Put child units in a grid centered on the parent. Returns the placed
+/// units and half the width and height of the grid.
+fn grid_units<'a>(
+    units: Vec<MeasuredUnit<'a>>,
+    arrange: Option<&str>,
+) -> (Vec<PlacedUnit<'a>>, f64, f64) {
+    let n = units.len();
+    let columns = match arrange.map(str::trim) {
+        Some("row") => n,
+        Some("column") => 1,
+        _ => (1..=n).find(|columns| columns * columns >= n).unwrap_or(1),
+    }
+    .max(1);
+    let rows = n.div_ceil(columns);
+    let mut widths = vec![0.0_f64; columns];
+    let mut heights = vec![0.0_f64; rows];
+    for (index, unit) in units.iter().enumerate() {
+        let (row, column) = (index / columns, index % columns);
+        widths[column] = widths[column].max(2.0 * unit.half_w);
+        heights[row] = heights[row].max(2.0 * unit.half_h);
+    }
+    let total_w = widths.iter().sum::<f64>() + NEST_GAP * (columns - 1) as f64;
+    let total_h = heights.iter().sum::<f64>() + NEST_GAP * (rows - 1) as f64;
+    let column_x: Vec<f64> = (0..columns)
+        .map(|column| {
+            -total_w / 2.0
+                + widths[..column].iter().sum::<f64>()
+                + NEST_GAP * column as f64
+                + widths[column] / 2.0
+        })
+        .collect();
+    let row_y: Vec<f64> = (0..rows)
+        .map(|row| {
+            -total_h / 2.0
+                + heights[..row].iter().sum::<f64>()
+                + NEST_GAP * row as f64
+                + heights[row] / 2.0
+        })
+        .collect();
+    let placed = units
+        .into_iter()
+        .enumerate()
+        .map(|(index, unit)| PlacedUnit {
+            dx: column_x[index % columns],
+            dy: row_y[index / columns],
+            unit,
+        })
+        .collect();
+    (placed, total_w / 2.0, total_h / 2.0)
 }
 
 /// Put child units on a ring inside their parent.
@@ -1127,13 +1507,20 @@ fn emit(
         depth,
         parent,
         has_children: !node.units.is_empty(),
+        shape: node.set.shape,
         region: node.region,
         members: Vec::new(),
         label_at: None,
         label_room: 0,
         cx: (cx + shift_x).round() as i32,
         cy: (cy + shift_y).round() as i32,
-        radius: radius(node.radius),
+        radius: if node.set.shape == Shape::Circle {
+            radius(node.radius)
+        } else {
+            radius(node.half_w.max(node.half_h))
+        },
+        half_width: radius(node.half_w),
+        half_height: radius(node.half_h),
         line: node.set.line,
     });
     for child in &node.units {

@@ -41,6 +41,29 @@ pub enum Relationship {
     Unspecified,
 }
 
+/// The closed curve a set is drawn with (`shape` attribute).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shape {
+    /// A circle; the default.
+    #[default]
+    Circle,
+    /// A rectangle with rounded corners.
+    Rect,
+    /// An ellipse, wider than it is tall.
+    Ellipse,
+}
+
+impl Shape {
+    /// The name used in the source and in the SVG.
+    pub fn name(self) -> &'static str {
+        match self {
+            Shape::Circle => "circle",
+            Shape::Rect => "rect",
+            Shape::Ellipse => "ellipse",
+        }
+    }
+}
+
 /// A set with its label and size resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Set {
@@ -51,6 +74,8 @@ pub struct Set {
     /// The radius as a percentage of the layout's base radius for an ordinary
     /// set. For an overlap label it is a nominal label scale.
     pub size: f64,
+    /// The closed curve the set is drawn with.
+    pub shape: Shape,
     /// The attributes the renderer reads.
     pub attrs: Vec<Attr>,
     /// The sets contained in this one, in source order.
@@ -158,6 +183,7 @@ fn build_set(
     let label = attr_value(&attrs, "label")
         .map(str::to_string)
         .unwrap_or_else(|| set.name.clone());
+    let shape = shape_attr(&attrs);
     let children: Vec<Set> = set
         .children
         .iter()
@@ -169,6 +195,7 @@ fn build_set(
         name: set.name.clone(),
         label,
         size,
+        shape,
         attrs,
         children,
         overlaps,
@@ -222,6 +249,44 @@ fn resolve_overlaps(
             return Err(format!(
                 "line {}: these sets already share a region declared on line {}",
                 overlap.line, previous.line
+            ));
+        }
+        let first_shape = sets[members[0]].shape;
+        for &index in &members {
+            if sets[index].shape == Shape::Ellipse {
+                return Err(format!(
+                    "line {}: {:?} has shape = ellipse; only circle and rect sets can \
+                     overlap, and only with a set of the same shape",
+                    overlap.line, sets[index].name
+                ));
+            }
+            if sets[index].shape != first_shape {
+                return Err(format!(
+                    "line {}: {:?} and {:?} have different shapes; an overlap needs \
+                     circle sets only or two rect sets",
+                    overlap.line, sets[members[0]].name, sets[index].name
+                ));
+            }
+        }
+        if first_shape == Shape::Rect && members.len() > 2 {
+            return Err(format!(
+                "line {}: only two rect sets can share a region; a {}-way overlap \
+                 needs circle sets",
+                overlap.line,
+                members.len()
+            ));
+        }
+        if first_shape == Shape::Rect
+            && let Some(shared) = members.iter().find(|&&index| {
+                overlaps
+                    .iter()
+                    .any(|other: &Overlap| other.members.contains(&index))
+            })
+        {
+            return Err(format!(
+                "line {}: the rect set {:?} is already in another overlap; a rect set \
+                 can overlap only one other set",
+                overlap.line, sets[*shared].name
             ));
         }
         let region = build_set(&overlap.region, classes, default_size)?;
@@ -354,6 +419,18 @@ fn size_attr(attrs: &[Attr], key: &str) -> Result<Option<f64>, String> {
         return Err(format!("a size must be greater than zero: {raw:?}"));
     }
     Ok(Some(value))
+}
+
+/// The `shape` attribute: `rect`, `ellipse`, or a circle for anything else.
+///
+/// The attribute was ignored before shapes existed, so another value is kept
+/// as an unknown attribute and draws the default circle, as it always did.
+fn shape_attr(attrs: &[Attr]) -> Shape {
+    match attr_value(attrs, "shape").map(str::trim) {
+        Some("rect") => Shape::Rect,
+        Some("ellipse") => Shape::Ellipse,
+        _ => Shape::Circle,
+    }
 }
 
 /// Apply the class named by the `class` attribute, then the set's own
@@ -510,6 +587,56 @@ mod tests {
         let ast = parse("euler { A; B; overlap A, B { AB; } disjoint A, B; }").unwrap();
         let err = build(&ast).unwrap_err();
         assert!(err.contains("both overlapping and disjoint"), "{err}");
+    }
+
+    #[test]
+    fn the_shape_attribute_defaults_to_a_circle() {
+        let document = model(
+            "euler { class box [shape = rect]; A; B [shape = rect]; C [shape = ellipse]; D [class = box]; }",
+        );
+        let shapes: Vec<Shape> = document.diagrams[0]
+            .sets
+            .iter()
+            .map(|set| set.shape)
+            .collect();
+        assert_eq!(
+            shapes,
+            [Shape::Circle, Shape::Rect, Shape::Ellipse, Shape::Rect]
+        );
+
+        // Before shapes existed the attribute was ignored, so an unknown
+        // value still draws a circle rather than failing.
+        let document = model("euler { A [shape = star]; }");
+        assert_eq!(document.diagrams[0].sets[0].shape, Shape::Circle);
+        assert_eq!(document.diagrams[0].sets[0].attr("shape"), Some("star"));
+    }
+
+    #[test]
+    fn overlaps_of_other_shapes_are_limited() {
+        let ok = "euler { A [shape = rect]; B [shape = rect]; overlap A, B { AB; } }";
+        assert!(build(&parse(ok).unwrap()).is_ok());
+
+        let mixed = "euler { A [shape = rect]; B;\n overlap A, B { AB; } }";
+        let err = build(&parse(mixed).unwrap()).unwrap_err();
+        assert!(
+            err.contains("line 2:") && err.contains("different shapes"),
+            "{err}"
+        );
+
+        let ellipse = "euler { A [shape = ellipse]; B [shape = ellipse]; overlap A, B { AB; } }";
+        let err = build(&parse(ellipse).unwrap()).unwrap_err();
+        assert!(
+            err.contains("line 1:") && err.contains("shape = ellipse"),
+            "{err}"
+        );
+
+        let chain = "euler { A [shape = rect]; B [shape = rect]; C [shape = rect];\n \
+                     overlap A, B { AB; }\n overlap B, C { BC; } }";
+        let err = build(&parse(chain).unwrap()).unwrap_err();
+        assert!(
+            err.contains("line 3:") && err.contains("already in another overlap"),
+            "{err}"
+        );
     }
 
     #[test]

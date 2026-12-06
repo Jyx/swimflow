@@ -148,6 +148,10 @@ The activity diagrams, in ``activity/``:
    * - ``euler/team-work.elr``
      - three teams with work in common and a part shared by all three
      - ``overlap A, B, C { All; }`` with every pair declared, ``class`` colors
+   * - ``euler/layered-architecture.elr``
+     - a system drawn as stacked layers of parts
+     - ``shape = rect`` / ``ellipse``, ``arrange = row`` / ``column``, a rect
+       overlap
    * - ``sankey/energy-flow.skey``
      - primary energy converted into carriers and uses
      - flows with values, ``class`` colors, several layers
@@ -346,7 +350,11 @@ stays visible.
 
 Node attributes: ``label``, ``class``, ``size``, ``color``, ``fillopacity``
 (``opacity`` is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``,
-``href`` and ``target = _blank``. ``class NAME [attrs];`` defines reusable
+``href`` and ``target = _blank``. ``shape = rect`` draws a set as a rounded
+rectangle and ``shape = ellipse`` as an ellipse; such a parent puts its
+children in a grid, or in one row or column with ``arrange = row`` /
+``arrange = column``. Two rect siblings may overlap side by side; an ellipse
+cannot overlap. ``class NAME [attrs];`` defines reusable
 attributes; apply them with ``[class = NAME]`` and override individual values
 on the circle. Diagram attributes ``size`` (default) and ``width``/``height``
 (minimum canvas) are also supported. Labels that do not fit are shortened with
@@ -367,6 +375,7 @@ as the other types:
    swimflow examples/euler/animal-classes.elr --bundle animals.html --embed-font
    swimflow examples/euler/pet-owners.elr                # overlapping sets
    swimflow examples/euler/team-work.elr                 # a middle region of three
+   swimflow examples/euler/layered-architecture.elr      # rect and ellipse sets
 
 .. include:: euler/animal-classes.elr
    :literal:

@@ -449,6 +449,8 @@ block name. The circle attributes are
 .BR label ,
 .BR class ,
 .BR size ,
+.BR shape ,
+.BR arrange ,
 .BR color ,
 .BR fillopacity
 (or
@@ -487,7 +489,17 @@ euler "Animal classes" {
 }
 .fi
 .PP
-An euler diagram draws sets as circles. A set with a braced body contains the
+An euler diagram draws sets as circles; a set with
+.B shape = rect
+is a rounded rectangle and one with
+.B shape = ellipse
+an ellipse. Such a parent puts its children in a grid, or in one row or
+column with
+.B arrange = row
+or
+.BR "arrange = column" .
+Two rect siblings may overlap side by side; an ellipse cannot overlap, and a
+rect overlaps only one other rect. A set with a braced body contains the
 sets inside it; those children do not overlap each other unless an
 .B overlap A, B { Region }
 statement gives sibling sets a real shared region. Three sets may share a
