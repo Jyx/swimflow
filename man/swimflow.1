@@ -489,19 +489,29 @@ euler "Animal classes" {
 An euler diagram draws sets as circles. A set with a braced body contains the
 sets inside it; those children do not overlap each other unless an
 .B overlap A, B { Region }
-statement gives a pair a real shared region. The set in the braces labels that
-lens and is the intersection itself, so the relation is never empty. The
-outermost sets sit next to each other and follow the same rule. Unlike a venn
-diagram it shows the containment, separation and overlap the source declares,
-not every possible intersection. The names in
+statement gives sibling sets a real shared region. The syntax accepts more
+than two names, but the current circle geometry backend rejects a single
+multi-way atomic region because it would introduce pairwise-only regions.
+The content in the braces labels the shared area; it does not add another
+set or boundary. The outermost sets sit next to each other and follow the
+same rule. Unlike a venn diagram it shows the containment,
+separation and overlap the source declares, not every possible intersection.
+The names in
 .B overlap
-must be direct siblings and a set can overlap only one sibling in a scope. A
-leaf ends in
+must be direct siblings. A set may belong to more than one overlap group in a
+scope, which gives it several distinct intersections. The statement
+.BR "disjoint A, B;" ,
+explicitly declares an empty intersection. Pairs with no relationship
+statement have no declared mathematical relationship, even though the
+default layout keeps them apart. A leaf ends in
 .BR ; .
-A set's size follows its name after a colon and is a percentage;
+A set's size follows its name after a colon and is a percentage of the
+scope's 100%-radius unit, not an area or a parent- or universe-relative
+share;
 .B %
-is optional and a bare number is still a percentage. A set without a size uses
-the diagram attribute
+is optional and a bare number is still a percentage. In an overlap body the
+percentage is the nominal intersection radius relative to the same base unit;
+it adds no curve and does not change the parent radii. A set without a size uses the diagram attribute
 .B size
 (default 100). A parent's size is a minimum: it grows until its children fit.
 The set attributes are

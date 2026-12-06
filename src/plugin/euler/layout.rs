@@ -1,7 +1,7 @@
 //! Layout: the euler diagram -> pixel geometry.
 //!
 //! An euler diagram is **nested circles**. A set's children are drawn inside
-//! its circle; siblings stay separate unless an `overlap A, B { ... }`
+//! its circle; siblings stay separate unless an `overlap A, B, ... { ... }`
 //! statement says they share a region named by the set in its body. The outermost sets sit next to each other. That
 //! is the part a venn diagram cannot express: a venn draws every possible
 //! intersection, while here the source decides which intersections exist.
@@ -11,10 +11,11 @@
 //! grows. The canvas is the bounding box of the outermost circles plus a
 //! margin, or the requested `width`/`height` when those are larger.
 
+use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 
 use super::ast::{Attr, attr_value};
-use super::model::{Diagram, Overlap, Set};
+use super::model::{Diagram, Disjoint, Overlap, Relationship, Set};
 
 /// Space around the whole drawing.
 pub const MARGIN: i32 = 28;
@@ -59,8 +60,8 @@ pub struct SetLayout {
     pub parent: Option<usize>,
     /// Whether the set contains other sets. Its label then moves to the top.
     pub has_children: bool,
-    /// Whether this set is an overlap region. A region is the lens itself,
-    /// so it is labelled but has no circle of its own.
+    /// Whether this set is an overlap label. It has no closed curve of its
+    /// own; the shared area between its parents is the intersection.
     pub region: bool,
     /// The center in the final, positive canvas coordinates.
     pub cx: i32,
@@ -86,14 +87,14 @@ struct Measured<'a> {
     region: bool,
 }
 
-/// A child unit: one set, or a pair that shares a region.
+/// A child unit: one set, or a group that shares a region.
 struct MeasuredUnit<'a> {
     /// The distance from the unit center to its farthest edge.
     extent: f64,
     /// The sets of the unit, relative to the unit center.
     members: Vec<Placed<'a>>,
-    /// The set that fills an overlap pair's lens, if this unit is a pair.
-    region: Option<Placed<'a>>,
+    /// The sets that fill the shared areas of an overlap group.
+    regions: Vec<RegionPlaced<'a>>,
 }
 
 struct Placed<'a> {
@@ -106,6 +107,12 @@ struct PlacedUnit<'a> {
     dx: f64,
     dy: f64,
     unit: MeasuredUnit<'a>,
+}
+
+/// A shared region and the member whose hierarchy owns it.
+struct RegionPlaced<'a> {
+    parent: usize,
+    placed: Placed<'a>,
 }
 
 /// Compute the geometry of an euler diagram.
@@ -152,38 +159,214 @@ pub fn layout(diagram: &Diagram) -> Layout {
     }
 }
 
-/// Measure the sets of one scope and group overlapping pairs into units.
-fn units<'a>(sets: &'a [Set], overlaps: &'a [Overlap]) -> Vec<MeasuredUnit<'a>> {
-    let measured: Vec<Measured<'a>> = sets.iter().map(measure).collect();
-    let mut partner = vec![None::<usize>; measured.len()];
-    let mut region = vec![None::<&'a Set>; measured.len()];
-    for overlap in overlaps {
-        partner[overlap.a] = Some(overlap.b);
-        partner[overlap.b] = Some(overlap.a);
-        region[overlap.a] = Some(&overlap.region);
-        region[overlap.b] = Some(&overlap.region);
+/// Validate the generated geometry against the relationship model.
+///
+/// The current geometry backend uses circles. This check keeps the backend
+/// honest: declared intersections must be partial overlaps, declared and
+/// unspecified disjoint pairs must stay apart, and nested sets must remain
+/// inside their parents.
+pub fn validate(diagram: &Diagram, layout: &Layout) -> Result<(), String> {
+    validate_scope(
+        &diagram.sets,
+        &diagram.overlaps,
+        &diagram.disjoints,
+        layout,
+        None,
+    )
+}
+
+fn validate_scope(
+    sets: &[Set],
+    overlaps: &[Overlap],
+    disjoints: &[Disjoint],
+    layout: &Layout,
+    layout_parent: Option<usize>,
+) -> Result<(), String> {
+    let scope_layout: Vec<usize> = layout
+        .sets
+        .iter()
+        .enumerate()
+        .filter(|(_, set)| !set.region && set.parent == layout_parent)
+        .map(|(index, _)| index)
+        .collect();
+    if scope_layout.len() != sets.len() {
+        return Err(format!(
+            "geometry validation failed: expected {} sets in the scope, found {}",
+            sets.len(),
+            scope_layout.len()
+        ));
     }
 
-    let mut used = vec![false; measured.len()];
+    for first in 0..sets.len() {
+        for second in first + 1..sets.len() {
+            let a = &layout.sets[scope_layout[first]];
+            let b = &layout.sets[scope_layout[second]];
+            let dx = (a.cx - b.cx) as f64;
+            let dy = (a.cy - b.cy) as f64;
+            let distance = (dx * dx + dy * dy).sqrt();
+            let sum = (a.radius + b.radius) as f64;
+            let difference = (a.radius - b.radius).abs() as f64;
+            match super::model::relationship(overlaps, disjoints, first, second) {
+                Relationship::Overlap => {
+                    if distance >= sum - 1.0 {
+                        return Err(format!(
+                            "geometry validation failed: declared intersection between {:?} and {:?} is missing",
+                            sets[first].label, sets[second].label
+                        ));
+                    }
+                    if distance <= difference + 1.0 {
+                        return Err(format!(
+                            "geometry validation failed: declared intersection between {:?} and {:?} became containment",
+                            sets[first].label, sets[second].label
+                        ));
+                    }
+                }
+                Relationship::Disjoint | Relationship::Unspecified => {
+                    if distance < sum - 1.0 {
+                        return Err(format!(
+                            "geometry validation failed: unintended intersection between {:?} and {:?}",
+                            sets[first].label, sets[second].label
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    for (model_index, model_set) in sets.iter().enumerate() {
+        let parent_index = scope_layout[model_index];
+        let parent = &layout.sets[parent_index];
+        let child_layout: Vec<usize> = layout
+            .sets
+            .iter()
+            .enumerate()
+            .filter(|(_, set)| !set.region && set.parent == Some(parent_index))
+            .map(|(index, _)| index)
+            .collect();
+        if child_layout.len() != model_set.children.len() {
+            return Err(format!(
+                "geometry validation failed: expected {} children of {:?}, found {}",
+                model_set.children.len(),
+                model_set.label,
+                child_layout.len()
+            ));
+        }
+        for (child_model, child_index) in model_set.children.iter().zip(&child_layout) {
+            let child = &layout.sets[*child_index];
+            let dx = (parent.cx - child.cx) as f64;
+            let dy = (parent.cy - child.cy) as f64;
+            let distance = (dx * dx + dy * dy).sqrt();
+            if distance + child.radius as f64 > parent.radius as f64 + 1.0 {
+                return Err(format!(
+                    "geometry validation failed: {:?} is not contained in {:?}",
+                    child_model.label, parent.label
+                ));
+            }
+        }
+        validate_scope(
+            &model_set.children,
+            &model_set.overlaps,
+            &model_set.disjoints,
+            layout,
+            Some(parent_index),
+        )?;
+    }
+    Ok(())
+}
+
+/// Measure the sets of one scope and group overlapping sets into units.
+///
+/// Overlap statements that share a set form one component. This lets a set
+/// have several distinct intersections while keeping unrelated sets apart.
+fn units<'a>(sets: &'a [Set], overlaps: &'a [Overlap]) -> Vec<MeasuredUnit<'a>> {
+    let measured: Vec<Measured<'a>> = sets.iter().map(measure).collect();
+    let components = overlap_components(overlaps);
     let mut slots: Vec<Option<Measured<'a>>> = measured.into_iter().map(Some).collect();
+    let mut unit_at: Vec<Option<MeasuredUnit<'a>>> = (0..slots.len()).map(|_| None).collect();
+    let mut consumed = vec![false; slots.len()];
+
+    for component in components {
+        let mut member_indices: Vec<usize> = component
+            .iter()
+            .flat_map(|&group| &overlaps[group].members)
+            .copied()
+            .collect();
+        member_indices.sort_unstable();
+        member_indices.dedup();
+        let first = member_indices
+            .iter()
+            .copied()
+            .min()
+            .expect("an overlap component has members");
+        let mut members = Vec::with_capacity(member_indices.len());
+        for &index in &member_indices {
+            consumed[index] = true;
+            members.push((index, slots[index].take().expect("the member is free")));
+        }
+        let unit = if component.len() == 1 && overlaps[component[0]].members.len() == 2 {
+            let overlap = &overlaps[component[0]];
+            let region = measure(&overlap.region);
+            let second = members.pop().expect("the pair has a second member");
+            let first = members.pop().expect("the pair has a first member");
+            pair_unit(first.1, second.1, region)
+        } else {
+            shared_component_unit(&component, overlaps, members)
+        };
+        unit_at[first] = Some(unit);
+    }
+
     let mut units = Vec::new();
     for index in 0..slots.len() {
-        if used[index] {
-            continue;
-        }
-        used[index] = true;
-        let first = slots[index].take().expect("the first member is free");
-        match partner[index] {
-            Some(other) => {
-                used[other] = true;
-                let second = slots[other].take().expect("the partner is free");
-                let region = region[index].expect("the pair has a region");
-                units.push(pair_unit(first, second, measure(region)));
-            }
-            None => units.push(single_unit(first)),
+        if let Some(unit) = unit_at[index].take() {
+            units.push(unit);
+        } else if !consumed[index] {
+            let node = slots[index].take().expect("the set is free");
+            units.push(single_unit(node));
         }
     }
     units
+}
+
+/// Find connected overlap groups. Two groups belong to the same component when
+/// they name a set in common.
+fn overlap_components(overlaps: &[Overlap]) -> Vec<Vec<usize>> {
+    let mut parent: Vec<usize> = (0..overlaps.len()).collect();
+    fn root(parent: &mut [usize], mut index: usize) -> usize {
+        while parent[index] != index {
+            index = parent[index];
+        }
+        index
+    }
+    let mut first_group = BTreeMap::new();
+    for (group, overlap) in overlaps.iter().enumerate() {
+        for &member in &overlap.members {
+            if let Some(&previous) = first_group.get(&member) {
+                let a = root(&mut parent, group);
+                let b = root(&mut parent, previous);
+                if a != b {
+                    parent[b] = a;
+                }
+            } else {
+                first_group.insert(member, group);
+            }
+        }
+    }
+
+    let mut by_root: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for group in 0..overlaps.len() {
+        let root = root(&mut parent, group);
+        by_root.entry(root).or_default().push(group);
+    }
+    let mut components: Vec<Vec<usize>> = by_root.into_values().collect();
+    components.sort_by_key(|component| {
+        component
+            .iter()
+            .flat_map(|&group| &overlaps[group].members)
+            .copied()
+            .min()
+            .unwrap_or(usize::MAX)
+    });
+    components
 }
 
 fn single_unit<'a>(node: Measured<'a>) -> MeasuredUnit<'a> {
@@ -194,7 +377,7 @@ fn single_unit<'a>(node: Measured<'a>) -> MeasuredUnit<'a> {
             dy: 0.0,
             node,
         }],
-        region: None,
+        regions: Vec::new(),
     }
 }
 
@@ -208,11 +391,19 @@ fn pair_unit<'a>(
 ) -> MeasuredUnit<'a> {
     let shared = PAIR_OVERLAP * first.radius.min(second.radius);
     let distance = (first.radius + second.radius - shared).max(1.0);
-    let half = distance / 2.0;
 
-    // The largest circle centered in the lens is bounded by the smaller
-    // circle. Shrink the intersection set (and its own children) to fit it.
-    let free = (first.radius.min(second.radius) - half).max(1.0);
+    // Put the shared area at the unit center. The circles need not have
+    // equal radii, so their center offsets can differ.
+    let first_low = (distance - second.radius).max(0.0);
+    let first_high = first.radius.min(distance);
+    let first_offset = ((first_low + first_high) / 2.0).clamp(first_low, first_high);
+    let second_offset = distance - first_offset;
+
+    // The largest circle centered in the lens is bounded by both members.
+    // Shrink the intersection set (and its own children) to fit it.
+    let free = (first.radius - first_offset)
+        .min(second.radius - second_offset)
+        .max(0.01);
     let limit = free * PAIR_REGION;
     if region.radius > limit {
         let factor = limit / region.radius;
@@ -220,27 +411,200 @@ fn pair_unit<'a>(
     }
     region.region = true;
 
-    let extent = half + first.radius.max(second.radius);
+    let extent = (first_offset + first.radius).max(second_offset + second.radius);
     MeasuredUnit {
         extent,
         members: vec![
             Placed {
-                dx: -half,
+                dx: -first_offset,
                 dy: 0.0,
                 node: first,
             },
             Placed {
-                dx: half,
+                dx: second_offset,
                 dy: 0.0,
                 node: second,
             },
         ],
-        region: Some(Placed {
-            dx: 0.0,
-            dy: 0.0,
-            node: region,
-        }),
+        regions: vec![RegionPlaced {
+            parent: 0,
+            placed: Placed {
+                dx: 0.0,
+                dy: 0.0,
+                node: region,
+            },
+        }],
     }
+}
+
+fn members_radius(members: &[Placed<'_>]) -> f64 {
+    members
+        .iter()
+        .map(|member| (member.dx * member.dx + member.dy * member.dy).sqrt() + member.node.radius)
+        .fold(0.0, f64::max)
+}
+
+/// Lay out a component whose overlap statements share one or more sets.
+///
+/// The solver keeps declared intersections partial, keeps all other pairs
+/// disjoint, and uses the same pair distance for every scope. It is a
+/// deterministic relaxation rather than a random force-directed layout.
+fn shared_component_unit<'a>(
+    component: &[usize],
+    overlaps: &'a [Overlap],
+    members: Vec<(usize, Measured<'a>)>,
+) -> MeasuredUnit<'a> {
+    let local_of: BTreeMap<usize, usize> = members
+        .iter()
+        .enumerate()
+        .map(|(local, (global, _))| (*global, local))
+        .collect();
+    let radii: Vec<f64> = members.iter().map(|(_, member)| member.radius).collect();
+    let mut intersects = vec![vec![false; members.len()]; members.len()];
+    for &group in component {
+        for &first in &overlaps[group].members {
+            for &second in &overlaps[group].members {
+                intersects[local_of[&first]][local_of[&second]] = true;
+            }
+        }
+    }
+
+    let positions = solve_component(&radii, &intersects);
+    let origin_x = positions.iter().map(|point| point[0]).sum::<f64>() / positions.len() as f64;
+    let origin_y = positions.iter().map(|point| point[1]).sum::<f64>() / positions.len() as f64;
+
+    let mut regions = Vec::new();
+    for &group in component {
+        let local_members: Vec<usize> = overlaps[group]
+            .members
+            .iter()
+            .map(|member| local_of[member])
+            .collect();
+        let (point, clearance) = common_point(&positions, &radii, &local_members);
+        let mut region = measure(&overlaps[group].region);
+        let limit = clearance.max(0.01) * PAIR_REGION;
+        if region.radius > limit {
+            let factor = limit / region.radius;
+            scale_measured(&mut region, factor);
+        }
+        region.region = true;
+        regions.push(RegionPlaced {
+            parent: local_of[&overlaps[group].members[0]],
+            placed: Placed {
+                dx: point[0] - origin_x,
+                dy: point[1] - origin_y,
+                node: region,
+            },
+        });
+    }
+
+    let placed: Vec<Placed<'a>> = members
+        .into_iter()
+        .enumerate()
+        .map(|(local, (_, node))| Placed {
+            dx: positions[local][0] - origin_x,
+            dy: positions[local][1] - origin_y,
+            node,
+        })
+        .collect();
+    let extent = members_radius(&placed);
+    MeasuredUnit {
+        extent,
+        members: placed,
+        regions,
+    }
+}
+
+/// Find circle centers that satisfy the declared intersection graph.
+fn solve_component(radii: &[f64], intersects: &[Vec<bool>]) -> Vec<[f64; 2]> {
+    let count = radii.len();
+    let scale = radii.iter().copied().fold(0.0, f64::max).max(1.0) * 2.15;
+    let mut positions: Vec<[f64; 2]> = (0..count)
+        .map(|index| {
+            let angle = TAU * index as f64 / count as f64;
+            [scale * angle.cos(), scale * angle.sin()]
+        })
+        .collect();
+
+    for _ in 0..2_500 {
+        let mut forces = vec![[0.0, 0.0]; count];
+        for first in 0..count {
+            for second in first + 1..count {
+                let dx = positions[first][0] - positions[second][0];
+                let dy = positions[first][1] - positions[second][1];
+                let distance = (dx * dx + dy * dy).sqrt().max(0.001);
+                let target = if intersects[first][second] {
+                    let difference = (radii[first] - radii[second]).abs() + 1.0;
+                    (0.65 * (radii[first] + radii[second])).max(difference)
+                } else {
+                    radii[first] + radii[second] + ROOT_GAP
+                };
+                let correction = -0.08 * (distance - target);
+                let first_weight = 1.0 / radii[first].max(1.0);
+                let second_weight = 1.0 / radii[second].max(1.0);
+                forces[first][0] += correction * dx / distance * first_weight;
+                forces[first][1] += correction * dy / distance * first_weight;
+                forces[second][0] -= correction * dx / distance * second_weight;
+                forces[second][1] -= correction * dy / distance * second_weight;
+            }
+        }
+        for (position, force) in positions.iter_mut().zip(forces) {
+            position[0] += force[0];
+            position[1] += force[1];
+        }
+    }
+    positions
+}
+
+/// Find a point in the common area of a group and the radius available there.
+fn common_point(positions: &[[f64; 2]], radii: &[f64], members: &[usize]) -> ([f64; 2], f64) {
+    let mut point = [0.0, 0.0];
+    for &member in members {
+        point[0] += positions[member][0] / members.len() as f64;
+        point[1] += positions[member][1] / members.len() as f64;
+    }
+
+    // Maximize the clearance from the point to the nearest circle boundary.
+    // A soft minimum gives a stable direction while several circles have
+    // similar clearances, then sharpens toward the limiting member.
+    for step in 0..2_000 {
+        let temperature = 10.0 * 0.995_f64.powi(step);
+        let clearances: Vec<f64> = members
+            .iter()
+            .map(|&member| {
+                let dx = point[0] - positions[member][0];
+                let dy = point[1] - positions[member][1];
+                radii[member] - (dx * dx + dy * dy).sqrt()
+            })
+            .collect();
+        let maximum = clearances.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let weights: Vec<f64> = clearances
+            .iter()
+            .map(|&clearance| ((maximum - clearance) / temperature).exp())
+            .collect();
+        let weight_sum = weights.iter().sum::<f64>().max(0.001);
+        let mut direction = [0.0, 0.0];
+        for ((&member, _), &weight) in members.iter().zip(&clearances).zip(&weights) {
+            let dx = point[0] - positions[member][0];
+            let dy = point[1] - positions[member][1];
+            let distance = (dx * dx + dy * dy).sqrt().max(0.001);
+            let weight = weight / weight_sum;
+            direction[0] -= dx / distance * weight;
+            direction[1] -= dy / distance * weight;
+        }
+        point[0] += direction[0] * 0.08;
+        point[1] += direction[1] * 0.08;
+    }
+
+    let clearance = members
+        .iter()
+        .map(|&member| {
+            let dx = positions[member][0] - point[0];
+            let dy = positions[member][1] - point[1];
+            radii[member] - (dx * dx + dy * dy).sqrt()
+        })
+        .fold(f64::INFINITY, f64::min);
+    (point, clearance)
 }
 
 /// Scale a measured subtree so an intersection set fits its lens.
@@ -260,10 +624,10 @@ fn scale_unit(unit: &mut MeasuredUnit<'_>, factor: f64) {
         member.dy *= factor;
         scale_measured(&mut member.node, factor);
     }
-    if let Some(region) = &mut unit.region {
-        region.dx *= factor;
-        region.dy *= factor;
-        scale_measured(&mut region.node, factor);
+    for region in &mut unit.regions {
+        region.placed.dx *= factor;
+        region.placed.dy *= factor;
+        scale_measured(&mut region.placed.node, factor);
     }
 }
 
@@ -360,13 +724,13 @@ fn emit_unit(
             out,
         );
     }
-    if let Some(region) = &unit.region {
+    for region in &unit.regions {
         emit(
-            &region.node,
+            &region.placed.node,
             depth + 1,
-            Some(first),
-            cx + region.dx,
-            cy + region.dy,
+            Some(first + region.parent),
+            cx + region.placed.dx,
+            cy + region.placed.dy,
             shift_x,
             shift_y,
             out,
@@ -558,6 +922,17 @@ mod tests {
         let large = laid_out("euler { A: 200%; B; }");
         assert_eq!(small.sets[0].radius * 4, large.sets[0].radius);
         assert_eq!(small.sets[1].radius, large.sets[1].radius);
+    }
+
+    #[test]
+    fn geometry_validation_detects_a_missing_declared_intersection() {
+        let ast = parse("euler { A: 70%; B: 70%; overlap A, B { Both; } }").unwrap();
+        let document = model::build(&ast).unwrap();
+        let mut layout = layout(&document.diagrams[0]);
+        assert!(validate(&document.diagrams[0], &layout).is_ok());
+        layout.sets[1].cx += 1_000;
+        let err = validate(&document.diagrams[0], &layout).unwrap_err();
+        assert!(err.contains("declared intersection"), "{err}");
     }
 
     #[test]

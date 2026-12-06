@@ -2,7 +2,7 @@
 //!
 //! An euler diagram draws **sets as circles**: a set's children are drawn
 //! inside its circle, siblings stay separate unless an `overlap` statement
-//! gives a pair a shared region, and the outermost sets sit next to each
+//! gives them a shared region, and the outermost sets sit next to each
 //! other. Unlike a venn diagram it does not show every possible intersection;
 //! it shows the relationships the source actually declares (containment,
 //! shared regions and separation). It uses the same font handling, palette
@@ -130,7 +130,7 @@ impl DiagramPlugin for EulerPlugin {
                 options.embed_font = false;
                 options.nodoctype = true;
             }
-            let svg = render::render(diagram, &options);
+            let svg = render::render(diagram, &options).map_err(PluginError::Message)?;
             sections.push(Section::new(key, id, svg));
         }
 
@@ -169,8 +169,24 @@ impl DiagramPlugin for EulerPlugin {
                     }
                     for overlap in &diagram.overlaps {
                         out.push_str(&format!(
-                            "  overlap {:?}, {:?}\n",
-                            diagram.sets[overlap.a].label, diagram.sets[overlap.b].label
+                            "  overlap {}\n",
+                            overlap
+                                .members
+                                .iter()
+                                .map(|&index| format!("{:?}", diagram.sets[index].label))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ));
+                    }
+                    for disjoint in &diagram.disjoints {
+                        out.push_str(&format!(
+                            "  disjoint {}\n",
+                            disjoint
+                                .members
+                                .iter()
+                                .map(|&index| format!("{:?}", diagram.sets[index].label))
+                                .collect::<Vec<_>>()
+                                .join(", ")
                         ));
                     }
                 }
@@ -193,10 +209,26 @@ fn dump_model(document: &model::Document) -> String {
         }
         for overlap in &set.overlaps {
             out.push_str(&format!(
-                "{}overlap {:?}, {:?}\n",
+                "{}overlap {}\n",
                 "  ".repeat(depth + 1),
-                set.children[overlap.a].label,
-                set.children[overlap.b].label
+                overlap
+                    .members
+                    .iter()
+                    .map(|&index| format!("{:?}", set.children[index].label))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        for disjoint in &set.disjoints {
+            out.push_str(&format!(
+                "{}disjoint {}\n",
+                "  ".repeat(depth + 1),
+                disjoint
+                    .members
+                    .iter()
+                    .map(|&index| format!("{:?}", set.children[index].label))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
     }
@@ -209,8 +241,24 @@ fn dump_model(document: &model::Document) -> String {
         }
         for overlap in &diagram.overlaps {
             out.push_str(&format!(
-                "  overlap {:?}, {:?}\n",
-                diagram.sets[overlap.a].label, diagram.sets[overlap.b].label
+                "  overlap {}\n",
+                overlap
+                    .members
+                    .iter()
+                    .map(|&index| format!("{:?}", diagram.sets[index].label))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        for disjoint in &diagram.disjoints {
+            out.push_str(&format!(
+                "  disjoint {}\n",
+                disjoint
+                    .members
+                    .iter()
+                    .map(|&index| format!("{:?}", diagram.sets[index].label))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
     }

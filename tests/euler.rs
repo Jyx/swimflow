@@ -112,6 +112,67 @@ fn overlapping_sets_share_a_lens_and_other_siblings_stay_apart() {
 }
 
 #[test]
+fn an_intersection_percentage_scales_only_the_label() {
+    let large = layout_of("euler { A: 70%; B: 70%; overlap A, B { Both: 100%; } }");
+    let small = layout_of("euler { A: 70%; B: 70%; overlap A, B { Both: 10%; } }");
+    assert_eq!(large.sets[0].radius, small.sets[0].radius);
+    assert_eq!(large.sets[1].radius, small.sets[1].radius);
+    assert!(large.sets[2].radius > small.sets[2].radius);
+}
+
+#[test]
+fn an_explicit_disjoint_relationship_is_recorded_and_kept_apart() {
+    let source = "euler { A: 70%; B: 70%; disjoint A, B; }";
+    let ast = parser::parse(source).expect("parse");
+    let document = model::build(&ast).expect("model");
+    assert_eq!(
+        document.diagrams[0].relationship(0, 1),
+        model::Relationship::Disjoint
+    );
+    let layout = layout_of(source);
+    let a = &layout.sets[0];
+    let b = &layout.sets[1];
+    assert!(distance(a, b) > (a.radius + b.radius) as f64, "{a:?} {b:?}");
+}
+
+#[test]
+fn an_overlap_region_stays_inside_unequal_circles() {
+    let layout = layout_of("euler { A: 100%; B: 20%; overlap A, B { Both; } }");
+    let a = &layout.sets[0];
+    let b = &layout.sets[1];
+    let both = &layout.sets[2];
+    assert!(contains(a, both), "{a:?} {both:?}");
+    assert!(contains(b, both), "{b:?} {both:?}");
+}
+
+#[test]
+fn a_set_can_intersect_two_disjoint_neighbours() {
+    let layout =
+        layout_of("euler { A: 70%; B: 70%; C: 70%; overlap A, B { AB; } overlap B, C { BC; } }");
+    let a = &layout.sets[0];
+    let b = &layout.sets[1];
+    let c = &layout.sets[2];
+    assert!(overlaps(a, b), "{a:?} {b:?}");
+    assert!(overlaps(b, c), "{b:?} {c:?}");
+    assert!(
+        distance(a, c) > (a.radius + c.radius) as f64,
+        "undeclared intersection was introduced: {a:?} {c:?}"
+    );
+}
+
+#[test]
+fn a_multi_way_atomic_overlap_is_reported_instead_of_drawn_incorrectly() {
+    let source = "euler { A: 70%; B: 70%; C: 45%; overlap A, B, C { Both: 100%; } }";
+    let ast = parser::parse(source).expect("parse");
+    let err = model::build(&ast).expect_err("unsupported geometry");
+    assert!(
+        err.contains("cannot be represented by circle curves"),
+        "{err}"
+    );
+    assert!(err.contains("pairwise-only regions"), "{err}");
+}
+
+#[test]
 fn outermost_sets_are_drawn_next_to_each_other() {
     let layout = layout_of("euler { Cloud: 100%; On-prem: 80%; Edge: 50%; }");
     let roots: Vec<_> = layout.sets.iter().filter(|set| set.depth == 0).collect();

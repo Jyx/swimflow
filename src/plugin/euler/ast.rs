@@ -7,15 +7,24 @@ pub struct Attr {
     pub value: Option<String>,
 }
 
-/// An `overlap A, B { ... }` statement: two sibling sets and the set that
-/// fills their shared region.
+/// An `overlap A, B, ... { ... }` statement: sibling sets and the label for
+/// their shared region.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Overlap {
-    pub a: String,
-    pub b: String,
-    /// The set drawn in the lens. It is what makes the intersection a real
-    /// relation rather than an empty region.
+    /// The sibling sets that share the region, in source order.
+    pub members: Vec<String>,
+    /// The label description for the shared region. It is not a separate
+    /// set and does not create a closed curve.
     pub region: Set,
+    /// The line the statement starts on (for diagnostics).
+    pub line: usize,
+}
+
+/// A `disjoint A, B` statement: sibling sets whose intersection is empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Disjoint {
+    /// The sibling sets that are explicitly disjoint, in source order.
+    pub members: Vec<String>,
     /// The line the statement starts on (for diagnostics).
     pub line: usize,
 }
@@ -25,16 +34,20 @@ pub struct Overlap {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Set {
     pub name: String,
-    /// The percentage after the name (`Mammals: 80%;`). `None` means the
-    /// diagram default (or 100%).
+    /// The percentage after the name (`Mammals: 80%;`). For an ordinary set
+    /// this is its radius relative to the scope's 100%-radius unit. In an
+    /// overlap body it is the label scale, not another set's radius.
+    /// `None` means the diagram default (or 100%).
     pub size: Option<f64>,
     pub attrs: Vec<Attr>,
     /// The sets contained in this one, in source order. They are drawn
-    /// inside the parent circle and are disjoint unless an `overlap`
+    /// inside the parent circle and are kept apart unless an `overlap`
     /// statement says otherwise.
     pub children: Vec<Set>,
-    /// The overlapping pairs among the children, in source order.
+    /// The overlapping groups among the children, in source order.
     pub overlaps: Vec<Overlap>,
+    /// The explicitly disjoint groups among the children, in source order.
+    pub disjoints: Vec<Disjoint>,
     /// The line the set starts on (for diagnostics).
     pub line: usize,
 }
@@ -76,8 +89,11 @@ pub struct Euler {
     /// The outermost sets, in source order. They are drawn next to each
     /// other and do not overlap unless an `overlap` statement says so.
     pub sets: Vec<Set>,
-    /// The overlapping pairs among the outermost sets, in source order.
+    /// The overlapping groups among the outermost sets, in source order.
     pub overlaps: Vec<Overlap>,
+    /// The explicitly disjoint groups among the outermost sets, in source
+    /// order.
+    pub disjoints: Vec<Disjoint>,
 }
 
 /// A parsed file: one or more euler diagrams.

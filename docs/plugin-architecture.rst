@@ -234,8 +234,11 @@ documented in `venn-dsl.rst <venn-dsl.rst>`_.
 
 The sixth plugin: nested sets drawn as circles (``.elr`` files). A set's
 children are inside its circle; siblings are separate unless an
-``overlap A, B { Region }`` statement gives a pair a real shared region, named
-by the set in the body. The outermost sets sit next to each other.
+``overlap A, B, ... { Region }`` statement gives a group of sets a real shared
+region. The body is an intersection label and adds no curve. A set may
+belong to several two-set groups; a single multi-way atomic overlap is
+rejected by the circle backend. ``disjoint A, B;`` explicitly records an
+empty intersection. The outermost sets sit next to each other.
 
 .. list-table::
    :header-rows: 1
@@ -246,11 +249,13 @@ by the set in the body. The outermost sets sit next to each other.
      - the syntax tree and a recursive-descent parser over the treemap scanner
        (``Animals { Mammals; }``, ``Name: 80%;``, ``class``)
    * - ``model.rs``
-     - labels, classes and sizes resolved; the diagram sets a default size
+     - labels, classes and sizes resolved; overlap, disjoint and unspecified
+       relationships distinguished; the diagram sets a default size
    * - ``layout.rs``
-     - a nested-circle layout: sibling units on a ring inside their parent
-       (an overlapping pair is one unit with a lens), the parent grown until
-       they fit, outermost sets in a row
+     - a nested-circle layout: sibling units on a ring inside their parent,
+       overlap groups with shared regions, deterministic constraint layout
+       for groups that share a set, the parent grown until they fit, and
+       outermost sets in a row
    * - ``render.rs``
      - the geometry → SVG with ``core::svg``; translucent fills, top labels
        for parents, labels and links

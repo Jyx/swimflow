@@ -9,16 +9,36 @@ use std::collections::BTreeMap;
 
 use super::ast::{self, Attr, attr_value};
 
-/// An overlapping pair, as indices into the surrounding set list.
+/// An overlapping group, as indices into the surrounding set list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Overlap {
-    pub a: usize,
-    pub b: usize,
-    /// The set drawn in the shared region. Its presence is what makes the
-    /// intersection a real relation instead of an empty lens.
+    /// The sets that share the region.
+    pub members: Vec<usize>,
+    /// The label description for the shared region. It is not a separate set
+    /// and does not create a closed curve.
     pub region: Set,
     /// The line the statement starts on (for diagnostics).
     pub line: usize,
+}
+
+/// An explicitly disjoint group, as indices into the surrounding set list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Disjoint {
+    /// The sets whose intersection is explicitly empty.
+    pub members: Vec<usize>,
+    /// The line the statement starts on (for diagnostics).
+    pub line: usize,
+}
+
+/// The declared relationship between two sets in one scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Relationship {
+    /// The source explicitly declares a non-empty intersection.
+    Overlap,
+    /// The source explicitly declares an empty intersection.
+    Disjoint,
+    /// The source does not establish a relationship between the sets.
+    Unspecified,
 }
 
 /// A set with its label and size resolved.
@@ -28,14 +48,17 @@ pub struct Set {
     pub name: String,
     /// The text drawn instead of the name (`label` attribute).
     pub label: String,
-    /// The radius as a percentage of the layout's base radius.
+    /// The radius as a percentage of the layout's base radius for an ordinary
+    /// set. For an overlap label it is a nominal label scale.
     pub size: f64,
     /// The attributes the renderer reads.
     pub attrs: Vec<Attr>,
     /// The sets contained in this one, in source order.
     pub children: Vec<Set>,
-    /// The overlapping pairs among the children, in source order.
+    /// The overlapping groups among the children, in source order.
     pub overlaps: Vec<Overlap>,
+    /// The explicitly disjoint groups among the children, in source order.
+    pub disjoints: Vec<Disjoint>,
     /// The line the set starts on (for diagnostics).
     pub line: usize,
 }
@@ -44,6 +67,11 @@ impl Set {
     /// The value of the attribute `key`, if it has one.
     pub fn attr(&self, key: &str) -> Option<&str> {
         attr_value(&self.attrs, key)
+    }
+
+    /// The declared relationship between two direct children.
+    pub fn relationship(&self, first: usize, second: usize) -> Relationship {
+        relationship(&self.overlaps, &self.disjoints, first, second)
     }
 }
 
@@ -56,14 +84,22 @@ pub struct Diagram {
     pub attrs: Vec<Attr>,
     /// The outermost sets, in source order.
     pub sets: Vec<Set>,
-    /// The overlapping pairs among the outermost sets, in source order.
+    /// The overlapping groups among the outermost sets, in source order.
     pub overlaps: Vec<Overlap>,
+    /// The explicitly disjoint groups among the outermost sets, in source
+    /// order.
+    pub disjoints: Vec<Disjoint>,
 }
 
 impl Diagram {
     /// The value of the diagram attribute `key`, if it has one.
     pub fn attr(&self, key: &str) -> Option<&str> {
         attr_value(&self.attrs, key)
+    }
+
+    /// The declared relationship between two outermost sets.
+    pub fn relationship(&self, first: usize, second: usize) -> Relationship {
+        relationship(&self.overlaps, &self.disjoints, first, second)
     }
 }
 
@@ -94,11 +130,13 @@ pub fn build(ast: &ast::Document) -> Result<Document, String> {
             .map(|set| build_set(set, &classes, default_size))
             .collect::<Result<_, _>>()?;
         let overlaps = resolve_overlaps(&euler.overlaps, &sets, &classes, default_size)?;
+        let disjoints = resolve_disjoints(&euler.disjoints, &sets, &overlaps)?;
         diagrams.push(Diagram {
             id: euler.id.clone(),
             attrs: euler.attrs.clone(),
             sets,
             overlaps,
+            disjoints,
         });
     }
     Ok(Document { diagrams })
@@ -123,6 +161,7 @@ fn build_set(
         .map(|child| build_set(child, classes, default_size))
         .collect::<Result<_, _>>()?;
     let overlaps = resolve_overlaps(&set.overlaps, &children, classes, default_size)?;
+    let disjoints = resolve_disjoints(&set.disjoints, &children, &overlaps)?;
     Ok(Set {
         name: set.name.clone(),
         label,
@@ -130,52 +169,117 @@ fn build_set(
         attrs,
         children,
         overlaps,
+        disjoints,
         line: set.line,
     })
 }
 
-/// Resolve `overlap A, B { ... }` names to indices in `sets` and build the
-/// set that fills the shared region.
+/// Resolve `overlap A, B, ... { ... }` names to indices in `sets` and build
+/// the label description for the shared region.
 ///
-/// A set can overlap only one sibling, so each overlap is a standalone pair.
-/// That keeps the drawing honest: the pair shares a region, and every other
-/// sibling stays separate.
+/// A set may belong to more than one overlap group. Each group names its own
+/// shared region; unrelated pairs have no declared relationship.
 fn resolve_overlaps(
     ast: &[ast::Overlap],
     sets: &[Set],
     classes: &BTreeMap<&str, &[Attr]>,
     default_size: f64,
 ) -> Result<Vec<Overlap>, String> {
-    let mut used = vec![None::<usize>; sets.len()];
     let mut overlaps = Vec::new();
     for overlap in ast {
-        let a = index_of(sets, &overlap.a, overlap.line)?;
-        let b = index_of(sets, &overlap.b, overlap.line)?;
-        if a == b {
-            return Err(format!(
-                "line {}: a set cannot overlap itself: {:?}",
-                overlap.line, overlap.a
-            ));
-        }
-        for index in [a, b] {
-            if let Some(other) = used[index] {
+        let members: Vec<usize> = overlap
+            .members
+            .iter()
+            .map(|name| index_of(sets, name, overlap.line))
+            .collect::<Result<_, _>>()?;
+        for (position, &index) in members.iter().enumerate() {
+            if members[..position].contains(&index) {
                 return Err(format!(
-                    "line {}: a set can overlap only one sibling: {:?} already overlaps {:?}",
-                    overlap.line, sets[index].name, sets[other].name
+                    "line {}: a set cannot overlap itself: {:?}",
+                    overlap.line, sets[index].name
                 ));
             }
         }
-        used[a] = Some(b);
-        used[b] = Some(a);
+        if members.len() > 2 {
+            return Err(format!(
+                "line {}: a {}-way overlap with one shared region cannot be represented \
+                 by circle curves without adding pairwise-only regions; use separate \
+                 overlap statements for distinct pairwise regions",
+                overlap.line,
+                members.len()
+            ));
+        }
         let region = build_set(&overlap.region, classes, default_size)?;
         overlaps.push(Overlap {
-            a,
-            b,
+            members,
             region,
             line: overlap.line,
         });
     }
     Ok(overlaps)
+}
+
+/// Resolve explicit disjoint statements and reject contradictory overlaps.
+fn resolve_disjoints(
+    ast: &[ast::Disjoint],
+    sets: &[Set],
+    overlaps: &[Overlap],
+) -> Result<Vec<Disjoint>, String> {
+    let mut disjoints = Vec::new();
+    for disjoint in ast {
+        let members: Vec<usize> = disjoint
+            .members
+            .iter()
+            .map(|name| index_of(sets, name, disjoint.line))
+            .collect::<Result<_, _>>()?;
+        for (position, &index) in members.iter().enumerate() {
+            if members[..position].contains(&index) {
+                return Err(format!(
+                    "line {}: a set cannot be disjoint from itself: {:?}",
+                    disjoint.line, sets[index].name
+                ));
+            }
+        }
+        for first in 0..members.len() {
+            for second in first + 1..members.len() {
+                if relationship(overlaps, &[], members[first], members[second])
+                    == Relationship::Overlap
+                {
+                    return Err(format!(
+                        "line {}: {:?} and {:?} cannot be both overlapping and disjoint",
+                        disjoint.line, sets[members[first]].name, sets[members[second]].name
+                    ));
+                }
+            }
+        }
+        disjoints.push(Disjoint {
+            members,
+            line: disjoint.line,
+        });
+    }
+    Ok(disjoints)
+}
+
+/// The declared relationship between two sets in one scope.
+pub(crate) fn relationship(
+    overlaps: &[Overlap],
+    disjoints: &[Disjoint],
+    first: usize,
+    second: usize,
+) -> Relationship {
+    if overlaps
+        .iter()
+        .any(|overlap| overlap.members.contains(&first) && overlap.members.contains(&second))
+    {
+        Relationship::Overlap
+    } else if disjoints
+        .iter()
+        .any(|disjoint| disjoint.members.contains(&first) && disjoint.members.contains(&second))
+    {
+        Relationship::Disjoint
+    } else {
+        Relationship::Unspecified
+    }
 }
 
 /// The index of the direct child called `name`, or an error when it is
@@ -288,13 +392,23 @@ mod tests {
         let document = model("euler { A; B; C; overlap A, C { Both; } }");
         let diagram = &document.diagrams[0];
         assert_eq!(diagram.overlaps.len(), 1);
-        assert_eq!((diagram.overlaps[0].a, diagram.overlaps[0].b), (0, 2));
+        assert_eq!(diagram.overlaps[0].members, [0, 2]);
         assert_eq!(diagram.overlaps[0].region.label, "Both");
 
         let document = model("euler { Root { A; B; overlap B, A { Both: 20%; } } }");
-        assert_eq!(document.diagrams[0].sets[0].overlaps[0].a, 1);
-        assert_eq!(document.diagrams[0].sets[0].overlaps[0].b, 0);
+        assert_eq!(document.diagrams[0].sets[0].overlaps[0].members, [1, 0]);
         assert_eq!(document.diagrams[0].sets[0].overlaps[0].region.size, 20.0);
+    }
+
+    #[test]
+    fn a_multi_way_atomic_overlap_is_rejected_by_the_circle_backend() {
+        let ast = parse("euler { A; B; C; overlap A, B, C { All; } }").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(
+            err.contains("cannot be represented by circle curves"),
+            "{err}"
+        );
+        assert!(err.contains("pairwise-only regions"), "{err}");
     }
 
     #[test]
@@ -310,10 +424,12 @@ mod tests {
     }
 
     #[test]
-    fn a_set_can_overlap_only_one_sibling() {
-        let ast = parse("euler { A; B; C; overlap A, B { AB; } overlap A, C { AC; } }").unwrap();
-        let err = build(&ast).unwrap_err();
-        assert!(err.contains("only one sibling"), "{err}");
+    fn a_set_can_have_more_than_one_overlap_group() {
+        let document = model("euler { A; B; C; overlap A, B { AB; } overlap B, C { BC; } }");
+        let diagram = &document.diagrams[0];
+        assert_eq!(diagram.overlaps.len(), 2);
+        assert_eq!(diagram.overlaps[0].members, [0, 1]);
+        assert_eq!(diagram.overlaps[1].members, [1, 2]);
     }
 
     #[test]
@@ -321,6 +437,22 @@ mod tests {
         let ast = parse("euler { A; A; overlap A, B { Both; } B; }").unwrap();
         let err = build(&ast).unwrap_err();
         assert!(err.contains("used more than once"), "{err}");
+    }
+
+    #[test]
+    fn explicit_relationships_are_distinct_from_unspecified_pairs() {
+        let document = model("euler { A; B; C; overlap A, B { AB; } disjoint A, C; }");
+        let diagram = &document.diagrams[0];
+        assert_eq!(diagram.relationship(0, 1), Relationship::Overlap);
+        assert_eq!(diagram.relationship(0, 2), Relationship::Disjoint);
+        assert_eq!(diagram.relationship(1, 2), Relationship::Unspecified);
+    }
+
+    #[test]
+    fn contradictory_relationships_are_rejected() {
+        let ast = parse("euler { A; B; overlap A, B { AB; } disjoint A, B; }").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.contains("both overlapping and disjoint"), "{err}");
     }
 
     #[test]

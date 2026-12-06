@@ -670,6 +670,25 @@ fn a_broken_euler_file_reports_its_position() {
 }
 
 #[test]
+fn an_unrepresentable_multi_way_euler_overlap_is_rejected() {
+    let dir = temp_dir("euler-multi-way");
+    let input = dir.join("bad.elr");
+    std::fs::write(
+        &input,
+        "euler {\n  A: 70%;\n  B: 70%;\n  C: 45%;\n  overlap A, B, C { Both; }\n}\n",
+    )
+    .unwrap();
+    let output = Command::new(bin()).arg(&input).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("cannot be represented by circle curves"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("pairwise-only regions"), "{stderr}");
+}
+
+#[test]
 fn a_broken_venn_file_reports_its_position() {
     let dir = temp_dir("venn-broken");
     let input = dir.join("bad.venn");

@@ -229,7 +229,7 @@ body.splitting iframe { pointer-events: none; }
       relations: []
     },
     euler: {
-      keywords: { euler: true, class: true },
+      keywords: { euler: true, class: true, overlap: true, overlaps: true, disjoint: true },
       relations: []
     },
     sankey: {

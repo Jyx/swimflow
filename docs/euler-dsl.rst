@@ -37,10 +37,12 @@ few real intersections.
     euler     := 'euler' [name] '{' statement* '}'
     statement := 'class' name [attrs] ';'
                | word '=' value ';'
-               | 'overlap' name ',' name '{' set '}' [ ';' ]
+               | 'overlap' name ( ',' name )+ '{' set '}' [ ';' ]
+               | 'disjoint' name ( ',' name )+ ';'
                | set
     set       := name [ ':' number [ '%' ] ] [attrs] ( ';' | '{' scope* '}' )
-    scope     := set | 'overlap' name ',' name '{' set '}' [ ';' ]
+    scope     := set | 'overlap' name ( ',' name )+ '{' set '}' [ ';' ]
+               | 'disjoint' name ( ',' name )+ ';'
     attrs     := '[' [ attr ( ',' attr )* ] ']'
     attr      := word [ '=' value ]
 
@@ -53,12 +55,20 @@ few real intersections.
 * A set with a braced body contains the sets inside it:
   ``Animals { Mammals { Dogs; Cats; } Birds; }``. A set that ends in ``;`` is
   a leaf.
-* Inside a block, ``overlap A, B { Region }`` makes two **direct siblings**
-  share a region and puts the set ``Region`` in that lens:
-  ``overlap "Cat owners", "Dog owners" { Both; }``. ``overlaps`` is accepted
-  as an alias. The names must be distinct direct children of that block; a
-  set may overlap only one sibling in a scope. The body is required: an
-  overlap without a set in it would be an empty relation.
+* Inside a block, ``overlap A, B { Label }`` makes two **direct siblings**
+  share a region and labels that region:
+  ``overlap "Cat owners", "Dog owners" { Both; }``. The syntax also accepts
+  more than two siblings, but the current circle geometry backend rejects a
+  single multi-way atomic region because circles would add pairwise-only
+  regions. ``overlaps`` is accepted as an alias. The names must
+  be distinct direct children of that block. A set may belong to more than one
+  overlap group in a scope, so it can have several distinct intersections.
+  The body describes an intersection label; it does not create another set.
+* ``disjoint A, B;`` explicitly declares that two direct siblings have an
+  empty intersection. Several names may be listed. A pair named in neither an
+  ``overlap`` nor a ``disjoint`` statement has no declared relationship; the
+  layout keeps it apart by default but does not treat that placement as a
+  mathematical claim.
 * Sizes follow the name after a **colon** and are percentages:
   ``Mammals: 80%;``, ``Birds: 45;``, ``Fish;``. The ``%`` is optional; a bare
   number is still a percentage. It is the only value separator; ``=`` stays
@@ -91,9 +101,12 @@ A small example:
 2. Sizes
 --------
 
-Every set has a **size in percent**. ``100%`` is the base radius; the number is
-not an area and not a share of the canvas. A set without a size uses the
-diagram's ``size`` (or ``100``):
+For an ordinary set, the percentage after its name is a **set-radius size**.
+``100%`` is the base radius of the current scope; the number is not an area,
+not a parent-relative percentage and not a percentage of the canvas or an
+implicit universe. Nested sets use the same base unit, although their parent
+may grow to contain them. A set without a size uses the diagram's ``size``
+(or ``100``):
 
 .. list-table::
    :header-rows: 1
@@ -110,6 +123,19 @@ diagram's ``size`` (or ``100``):
      - the default for every set without its own size
    * - ``Mammals [size = 80];``
      - the size attribute form
+
+The percentage in an overlap body is an **intersection-radius size** relative
+to the same scope base unit. It gives the intersection label a nominal
+radius and is clamped to the common area available between the parent
+curves. It does not create a curve, change the parent radii or mean that the
+intersection is 100% of either parent.
+
+All numeric percentages therefore use one reference: the scope's 100%-radius
+unit. What differs is the object being measured: a set curve or an
+intersection label. The DSL does not currently have parent-relative or
+universe-relative size forms. Those meanings are never inferred from a
+plain percentage. A future syntax would have to name its reference
+explicitly.
 
 Sizes must be finite and greater than zero. Negative sizes, zero and malformed
 numbers are rejected with a line/column error.
@@ -129,8 +155,8 @@ The layout is deterministic:
   to the farthest child extent plus a padding, whichever is larger.
 * Two sets named by ``overlap A, B { ... }`` are treated as one unit in that
   ring: their circles are placed side by side with a **lens**. The lens is
-  60% of the smaller radius, and the region set is scaled to fit inside it.
-  Units that do not overlap stay separate.
+  60% of the smaller radius, and the intersection label is scaled to fit
+  inside it. Units that do not overlap stay separate.
 * The outermost sets are placed in a row, left to right. An outermost pair
   follows the same overlap rule; otherwise the sets do not overlap.
 
@@ -140,11 +166,14 @@ The exact placement is described, module by module, in
 3. Overlaps
 -----------
 
-Nesting says that one set is contained in another. ``overlap A, B { Region }``
+Nesting says that one set is contained in another. ``overlap A, B { Label }``
 says that two sibling sets have members in common without either containing
-the other, and that ``Region`` is the set of those common members. That is the
-relation a venn diagram always draws and an euler diagram draws only when the
-source asks for it:
+the other. The body is a label for that shared area, not another set. The
+syntax may name more than two siblings, meaning that all of them contain the
+same region. The current circle backend reports that relationship as
+unsupported instead of drawing pairwise-only regions that the source did not
+declare. That is the relation a venn diagram always draws and an euler
+diagram draws only when the source asks for it:
 
 .. code-block:: text
 
@@ -154,25 +183,44 @@ source asks for it:
       overlap "Cat owners", "Dog owners" {
         Both;
       }
-
       "Bird owners": 45%;
     }
 
 The statement belongs to the block whose children it names. It can appear
-before or after the declarations, and a parent grows if the pair needs more
-room. The body is a normal set: its label is drawn in the lens, and it may have
-attributes and nested sets of its own. It is not drawn as another circle,
-because the lens **is** that set. The two parent circles provide its outline.
+before or after the declarations, and a parent grows if the group needs more
+room. The body describes the intersection label and may use text attributes.
+It does not add a closed curve or another set to the diagram.
 
-A set may take part in at most one overlap per scope; overlapping pairs are
-independent, so a third set named by another statement remains separate. An
-unknown name, a self-overlap, a repeated pair and an ambiguous name are
-reported as errors with the line of the statement.
+A set may take part in several overlap groups per scope. Groups that share a
+set are laid out together, while unrelated groups remain separate. An unknown
+name, a self-overlap, a repeated member and an ambiguous name are reported as
+errors with the line of the statement. Declaring the same pair as both
+overlapping and disjoint is also an error.
 
-The pair is drawn at ``r_a + r_b - 0.6 * min(r_a, r_b)`` center distance. The
-region set is scaled to at most 85% of the free lens radius, so its label stays
-inside the shared area. There is no automatic third intersection; each declared
-pair is laid out on its own.
+For two sets, the pair is drawn at ``r_a + r_b - 0.6 * min(r_a, r_b)``
+center distance. When groups share a set, a deterministic constraint layout
+keeps the declared intersections partial and keeps undeclared pairs apart
+without declaring them mathematically disjoint. The intersection label is
+scaled to at most 85% of the free common radius, so it stays inside the shared
+area. There is no automatic third intersection: each declared group is laid
+out on its own.
+
+A single overlap naming more than two sets is rejected by the circle backend.
+A non-convex, multi-component geometry backend can represent that
+relationship without introducing pairwise-only regions; until such a backend
+exists, reporting an error is safer than drawing a different relationship.
+
+Before rendering, the geometry is checked against the relationship model.
+Declared intersections must be present as partial overlaps, declared
+disjoint pairs and unspecified pairs must not overlap accidentally, and
+nested sets must remain inside their parents. A geometry that fails any of
+these checks is reported as an error.
+
+``disjoint A, B;`` records an explicitly empty intersection. It is useful in
+models that distinguish “known to be empty” from “not specified”. Unspecified
+pairs are kept apart by the default layout so the drawing does not invent an
+intersection, but only an explicit ``disjoint`` statement establishes that
+their mathematical intersection is empty.
 
 4. Attributes
 -------------
@@ -211,9 +259,10 @@ Set attributes are the ones that make sense for a translucent circle:
      - where an ``href`` opens, as in HTML: ``_blank``, ``_self``, or a window
        name
 
-The set in an overlap body labels the lens, so its text attributes
-(``label``, ``textcolor``, ``bold`` and ``href``) apply. It has no circle of
-its own, so ``color``, ``linecolor`` and ``fillopacity`` have nothing to paint.
+The label in an overlap body uses the text attributes ``label``,
+``textcolor``, ``bold`` and ``href``. Circle attributes such as ``color``,
+``linecolor`` and ``fillopacity`` have nothing to paint because the label
+has no curve.
 
 Unknown attributes are preserved. ``ref``, ``shape`` and ``edgestyle`` are not
 part of this diagram type.
@@ -289,8 +338,9 @@ through the core:
 Sets are numbered ``n0``, ``n1``, … in **depth-first source order**. The
 ``data-parent``, ``data-depth`` and geometry attributes make the hierarchy
 explicit. A set with children draws its label at the top of the circle; a leaf
-draws its label in the middle. An overlap region has ``data-region="true"`` and
-no ``<circle>`` of its own: its label marks the lens between its two parents.
+draws its label in the middle. An overlap region has ``data-region="true"``
+and no ``<circle>`` of its own: its label marks the shared area between its
+parents.
 
 The euler diagram is static: it has **no runtime script and no toolbar**, and
 an HTML bundle shows it like any other section. The core zoom works on an euler
@@ -305,7 +355,7 @@ size are always available in an SVG ``<title>``.
 reusable ``class`` colors. ``examples/euler/deployment-targets.elr`` shows two
 top-level sets that do not overlap, each with its own nested sets, and grows
 the canvas with ``width``/``height``. ``examples/euler/pet-owners.elr`` has two
-sets with a real shared region next to a third that stays separate:
+sets with one real shared region next to a third that stays separate:
 
 .. code-block:: console
 

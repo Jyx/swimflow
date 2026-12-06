@@ -115,13 +115,15 @@ check(vennOut.includes('<span class="tok-keyword">center</span>'), 'the venn cen
 check(vennOut.includes('<span class="tok-number">100</span>'), 'venn sizes are numbers');
 check(vennOut.includes('<span class="tok-op">%</span>'), 'the venn percent sign is an operator');
 check(!vennOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for venn diagrams');
-// The euler grammar knows its block and the shared class keyword.
+// The euler grammar knows its block, class and relationship keywords.
 const eulerOut = highlight(
-  'euler "Animals" {\n  class warm [color = "red"];\n  Animals { Mammals: 80%; Birds; }\n}',
+  'euler "Animals" {\n  class warm [color = "red"];\n  A: 80%; B: 60%; overlap A, B { Both; } disjoint A, C; C; }',
   'euler'
 );
 check(eulerOut.includes('<span class="tok-keyword">euler</span>'), 'the euler keyword is highlighted');
 check(eulerOut.includes('<span class="tok-keyword">class</span>'), 'the euler class keyword is highlighted');
+check(eulerOut.includes('<span class="tok-keyword">overlap</span>'), 'the euler overlap keyword is highlighted');
+check(eulerOut.includes('<span class="tok-keyword">disjoint</span>'), 'the euler disjoint keyword is highlighted');
 check(!eulerOut.includes('<span class="tok-keyword">center</span>'), 'the euler grammar does not know the venn center');
 check(!eulerOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for euler diagrams');
 // The sankey grammar knows its block and the flow arrow.

@@ -57,8 +57,12 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   like the activity diagram's classes. Static: no runtime or toolbar.
 * **Euler** (`.elr`, `src/plugin/euler/`): nested sets drawn as circles. A
   set's children are inside its circle; siblings stay separate unless an
-  `overlap A, B { Region }` statement gives a pair a real shared region,
-  named by the set in the body. The outermost sets sit next to each other. A parent grows until its children fit. `class
+  `overlap A, B { Region }` statement gives sibling sets a real shared
+  region; the body is only an intersection label and adds no curve.
+  A set may belong to several two-set overlap groups. A single multi-way
+  atomic overlap is rejected by the circle backend rather than adding
+  pairwise-only regions. `disjoint A, B;` declares an empty intersection. The
+  outermost sets sit next to each other. A parent grows until its children fit. `class
   NAME [attrs];` and `[class = NAME]` work like the venn diagram's classes.
   Static: no runtime or toolbar.
 * **Sankey** (`.skey`, `src/plugin/sankey/`): flows `source -> target: value`

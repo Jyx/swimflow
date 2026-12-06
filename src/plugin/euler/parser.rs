@@ -8,10 +8,12 @@
 //! euler    := 'euler' [name] '{' statement* '}'
 //! statement:= 'class' name [attrs] ';'
 //!           | word '=' value ';'
-//!           | 'overlap' name ',' name '{' set '}' [ ';' ]
+//!           | 'overlap' name ( ',' name )+ '{' set '}' [ ';' ]
+//!           | 'disjoint' name ( ',' name )+ ';'
 //!           | set
 //! set      := name [ ':' number [ '%' ] ] [attrs] ( ';' | '{' scope* '}' )
-//! scope    := set | 'overlap' name ',' name '{' set '}' [ ';' ]
+//! scope    := set | 'overlap' name ( ',' name )+ '{' set '}' [ ';' ]
+//!           | 'disjoint' name ( ',' name )+ ';'
 //! attrs    := '[' [ attr ( ',' attr )* ] ']'
 //! attr     := word [ '=' value ]
 //! ```
@@ -19,14 +21,18 @@
 //! A set with a braced body contains the sets inside it. A set that ends in
 //! `;` is a leaf. The optional percentage after a colon is a size, just as in
 //! the venn DSL; the `%` only makes the intent explicit. Inside a block, an
-//! `overlap A, B { ... }` statement makes two sibling sets share a region and
-//! puts the named set in that region.
+//! `overlap A, B { ... }` statement makes sibling sets share a region and puts
+//! the named set in that region. The syntax accepts more than two sets; the
+//! geometry backend validates whether those relationships are representable.
 
-use super::ast::{Attr, ClassDef, Document, Euler, Overlap, Set};
+use super::ast::{Attr, ClassDef, Disjoint, Document, Euler, Overlap, Set};
 use crate::plugin::treemap::parser::{ParseError, Spanned, Token, error, scan};
 
 /// How deeply sets may nest.
 const MAX_DEPTH: usize = 200;
+
+/// The sets and relationship statements found in one braced scope.
+type Scope = (Vec<Set>, Vec<Overlap>, Vec<Disjoint>);
 
 struct Parser {
     tokens: Vec<Spanned>,
@@ -145,6 +151,7 @@ impl Parser {
             classes: Vec::new(),
             sets: Vec::new(),
             overlaps: Vec::new(),
+            disjoints: Vec::new(),
         };
 
         loop {
@@ -182,10 +189,14 @@ impl Parser {
                 continue;
             }
 
-            // `overlap A, B { ... }` makes two sibling sets share a region.
+            // `overlap A, B, ... { ... }` makes sibling sets share a region.
             // A set called "overlap" is written with a size or attributes.
             if self.is_overlap_statement() {
                 euler.overlaps.push(self.overlap(1)?);
+                continue;
+            }
+            if self.is_disjoint_statement() {
+                euler.disjoints.push(self.disjoint()?);
                 continue;
             }
 
@@ -198,38 +209,69 @@ impl Parser {
             && matches!(self.ahead(), Token::Word(_) | Token::Str(_))
     }
 
+    fn is_disjoint_statement(&self) -> bool {
+        self.is_word("disjoint") && matches!(self.ahead(), Token::Word(_) | Token::Str(_))
+    }
+
     /// The overlap statements and sets up to the closing brace (which is
     /// consumed).
-    fn scope(&mut self, depth: usize) -> Result<(Vec<Set>, Vec<Overlap>), ParseError> {
+    fn scope(&mut self, depth: usize) -> Result<Scope, ParseError> {
         let mut sets = Vec::new();
         let mut overlaps = Vec::new();
+        let mut disjoints = Vec::new();
         loop {
             match self.token() {
                 Token::RBrace => {
                     self.advance();
-                    return Ok((sets, overlaps));
+                    return Ok((sets, overlaps, disjoints));
                 }
                 Token::Eof => return self.fail("expected '}', found the end of the file"),
                 _ if self.is_overlap_statement() => overlaps.push(self.overlap(depth)?),
+                _ if self.is_disjoint_statement() => disjoints.push(self.disjoint()?),
                 _ => sets.push(self.set(depth)?),
             }
         }
     }
 
-    /// `overlap A, B { Region } ;` (the keyword is consumed).
+    /// `overlap A, B, ... { Region } ;` (the keyword is consumed).
     fn overlap(&mut self, depth: usize) -> Result<Overlap, ParseError> {
         let line = self.current().line;
         self.advance();
-        let a = self.name("a set name")?;
+        let first = self.name("a set name")?;
         self.expect(&Token::Comma)?;
-        let b = self.name("a set name")?;
+        let second = self.name("a set name")?;
+        let mut members = vec![first, second];
+        while *self.token() == Token::Comma {
+            self.advance();
+            members.push(self.name("a set name")?);
+        }
         self.expect(&Token::LBrace)?;
         let region = self.set(depth)?;
         self.expect(&Token::RBrace)?;
         if *self.token() == Token::Semi {
             self.advance();
         }
-        Ok(Overlap { a, b, region, line })
+        Ok(Overlap {
+            members,
+            region,
+            line,
+        })
+    }
+
+    /// `disjoint A, B, ... ;` (the keyword is consumed).
+    fn disjoint(&mut self) -> Result<Disjoint, ParseError> {
+        let line = self.current().line;
+        self.advance();
+        let first = self.name("a set name")?;
+        self.expect(&Token::Comma)?;
+        let second = self.name("a set name")?;
+        let mut members = vec![first, second];
+        while *self.token() == Token::Comma {
+            self.advance();
+            members.push(self.name("a set name")?);
+        }
+        self.expect(&Token::Semi)?;
+        Ok(Disjoint { members, line })
     }
 
     fn set(&mut self, depth: usize) -> Result<Set, ParseError> {
@@ -245,10 +287,10 @@ impl Parser {
             None
         };
         let attrs = self.attrs()?;
-        let (children, overlaps) = match self.token() {
+        let (children, overlaps, disjoints) = match self.token() {
             Token::Semi => {
                 self.advance();
-                (Vec::new(), Vec::new())
+                (Vec::new(), Vec::new(), Vec::new())
             }
             Token::LBrace => {
                 self.advance();
@@ -265,6 +307,7 @@ impl Parser {
             attrs,
             children,
             overlaps,
+            disjoints,
             line,
         })
     }
@@ -369,11 +412,31 @@ mod tests {
         .unwrap();
         let euler = &document.eulers[0];
         assert_eq!(euler.overlaps.len(), 1);
-        assert_eq!(euler.overlaps[0].a, "Root");
-        assert_eq!(euler.overlaps[0].b, "Other");
+        assert_eq!(euler.overlaps[0].members, ["Root", "Other"]);
         assert_eq!(euler.sets[0].overlaps.len(), 1);
-        assert_eq!(euler.sets[0].overlaps[0].a, "A");
-        assert_eq!(euler.sets[0].overlaps[0].b, "B");
+        assert_eq!(euler.sets[0].overlaps[0].members, ["A", "B"]);
+    }
+
+    #[test]
+    fn an_overlap_can_have_more_than_two_members() {
+        let document = parse("euler { A; B; C; overlap A, B, C { All; } }").unwrap();
+        let euler = &document.eulers[0];
+        assert_eq!(euler.overlaps[0].members, ["A", "B", "C"]);
+    }
+
+    #[test]
+    fn an_overlap_needs_at_least_two_members() {
+        let err = parse("euler { A; overlap A { Both; } }").unwrap_err();
+        assert!(err.message.contains("expected ','"), "{err}");
+    }
+
+    #[test]
+    fn disjoint_statements_belong_to_their_scope() {
+        let document =
+            parse("euler { Root { A; B; disjoint A, B; } disjoint Root, Other; Other; }").unwrap();
+        let euler = &document.eulers[0];
+        assert_eq!(euler.disjoints[0].members, ["Root", "Other"]);
+        assert_eq!(euler.sets[0].disjoints[0].members, ["A", "B"]);
     }
 
     #[test]

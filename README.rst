@@ -171,7 +171,7 @@ Euler
 ~~~~~
 
 An euler diagram draws nested sets: a child is inside its parent, siblings are
-separate unless a pair is declared to overlap, and a shared region is real.
+separate unless a group is declared to overlap, and a shared region is real.
 That is the part a venn diagram cannot express. From
 ``examples/euler/animal-classes.elr``:
 
@@ -181,8 +181,8 @@ That is the part a venn diagram cannot express. From
    :end-line: 22
 
 ``examples/euler/pet-owners.elr`` adds a real shared region with
-``overlap "Cat owners", "Dog owners" { Both; }`` while a third set stays
-separate. The body names the set in the lens, so the intersection is not an
+``overlap "Cat owners", "Dog owners" { Both; }``. The body labels the shared
+area without adding another set or boundary, so the intersection is not an
 empty relation. An euler diagram never draws an intersection the source did
 not ask for. The complete grammar is in `docs/euler-dsl.rst
 <docs/euler-dsl.rst>`_.

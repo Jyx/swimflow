@@ -144,7 +144,7 @@ The activity diagrams, in ``activity/``:
      - top-level sets side by side, nested children, ``width``/``height``
    * - ``euler/pet-owners.elr``
      - cat and dog owners share a region, bird owners do not
-     - ``overlap A, B { Both; }``, a named lens, a separate sibling
+     - ``overlap A, B { Both; }``, an intersection label, a separate sibling
    * - ``sankey/energy-flow.skey``
      - primary energy converted into carriers and uses
      - flows with values, ``class`` colors, several layers
@@ -354,8 +354,9 @@ Euler diagrams
 --------------
 
 The ``euler/`` directory holds euler diagrams: nested circles that show which
-sets contain which, which pairs share a region, and which sets are separate. They use the ``.elr``
-extension and the same fonts, palette and output formats as the other types:
+sets contain which, which groups share a region, and which sets are separate.
+They use the ``.elr`` extension and the same fonts, palette and output formats
+as the other types:
 
 .. code-block:: console
 
@@ -372,14 +373,21 @@ A set's children are written inside a braced body, so ``Animals { Mammals;
 Birds; }`` draws two separate circles inside ``Animals``. A child may nest
 further; the parent grows until its children fit. A leaf ends in ``;``. A set's
 size follows its name after a colon and is a percentage: ``Mammals: 80%;``.
-The ``%`` is optional; a bare number is still a percentage. A set without a
-size uses the diagram's ``size = …;`` (or 100%). The outermost sets sit next to
+The ``%`` is optional; a bare number is still a percentage. For an ordinary
+set it is a radius relative to the scope's 100%-radius unit, not an area or a
+parent- or universe-relative share. In an overlap body it is the nominal
+intersection radius relative to the same base unit; it does not create a
+curve or change the parent radii. A set without a size uses the diagram's ``size = …;`` (or 100%). The
+outermost sets sit next to
 each other and do not overlap unless the source says so. Unlike a venn diagram,
 an euler diagram does not draw every possible intersection: it draws the
-containment, separation and shared regions the source declares. A pair is made
-to overlap with ``overlap "Cat owners", "Dog owners" { Both; }``; the body names
-the set in the lens, so the shared region is not empty, and every other sibling
-stays separate.
+containment, separation and shared regions the source declares. Sibling sets
+are made to overlap with ``overlap "Cat owners", "Dog owners" { Both; }``; the
+body labels the shared area without adding another set or boundary, so the
+intersection is not empty. Every other sibling stays separate. A set may
+belong to more than one overlap group, which lets it intersect several
+neighbours without making those neighbours intersect. Use
+``disjoint A, B;`` to explicitly declare an empty intersection.
 
 Set attributes: ``label``, ``class``, ``size``, ``color``, ``fillopacity``
 (``opacity`` is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``,

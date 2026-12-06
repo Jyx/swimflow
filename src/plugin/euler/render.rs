@@ -29,9 +29,10 @@ const ROOT_OPACITY: f64 = 0.5;
 const NESTED_OPACITY: f64 = 0.45;
 
 /// Render an euler diagram as an SVG document.
-pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
+pub fn render(diagram: &Diagram, options: &RenderOptions) -> Result<String, String> {
     let mut text = TextMeasurer::from_spec(&options.font);
     let layout = super::layout::layout(diagram);
+    super::layout::validate(diagram, &layout)?;
 
     let mut out = String::new();
     svg::open_document(
@@ -58,7 +59,7 @@ pub fn render(diagram: &Diagram, options: &RenderOptions) -> String {
     out.push_str("</g>\n");
 
     svg::close_document(&mut out);
-    out
+    Ok(out)
 }
 
 /// The id of a set in the SVG (`n0`, `n1`, …).
@@ -94,8 +95,8 @@ fn draw_shape(out: &mut String, set: &SetLayout, index: usize, options: &RenderO
         set.radius,
     ));
 
-    // A region is the lens itself, not another circle inside it. Its label
-    // marks the shared area; the two parent circles draw the outline.
+    // An overlap body labels the shared area. It does not introduce another
+    // closed curve or another set boundary.
     if !set.region {
         let fill = paint(set.attr("color"), default_fill(set.depth));
         let stroke = paint(set.attr("linecolor"), CIRCLE_LINE);
@@ -141,10 +142,13 @@ fn draw_label(
             (set.radius as f32 * 1.6).max(1.0),
         )
     } else {
+        // Give a shared region's label a little more room than an ordinary
+        // leaf while keeping it centred.
+        let width_factor = if set.region { 2.0 } else { 1.4 };
         (
             set.cx as f32,
             set.cy as f32,
-            (set.radius as f32 * 1.4).max(1.0),
+            (set.radius as f32 * width_factor).max(1.0),
         )
     };
 
@@ -294,7 +298,7 @@ mod tests {
     fn svg_of(source: &str) -> String {
         let ast = parse(source).unwrap();
         let document = model::build(&ast).unwrap();
-        render(&document.diagrams[0], &RenderOptions::default())
+        render(&document.diagrams[0], &RenderOptions::default()).unwrap()
     }
 
     fn fitted(source: &str, width: f32) -> Option<String> {
@@ -350,7 +354,11 @@ mod tests {
             no_external: true,
             ..RenderOptions::default()
         };
-        assert!(!render(&document.diagrams[0], &options).contains("<a "));
+        assert!(
+            !render(&document.diagrams[0], &options)
+                .unwrap()
+                .contains("<a ")
+        );
     }
 
     #[test]
