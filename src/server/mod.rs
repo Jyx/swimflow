@@ -1024,8 +1024,8 @@ mod tests {
         let response = handle(&config(&dir), &request("GET", "/", &[], b""));
         assert_eq!(response.status, 200);
         let html = body(&response);
-        assert!(html.contains("id=\"format\""), "{html}");
-        assert!(html.contains("<option value=\"png\">"), "{html}");
+        assert!(html.contains("id=\"format-menu\""), "{html}");
+        assert!(html.contains("data-format=\"png\""), "{html}");
         assert!(html.contains("downloadExport"), "{html}");
         assert!(html.contains("/api/export"), "{html}");
     }

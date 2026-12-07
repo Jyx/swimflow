@@ -979,10 +979,12 @@ next to the rendered HTML bundle (drill-down links work). Editing the source
 re-renders after the debounce delay. The server never writes to the source
 files: the
 .B Download
-button (or Ctrl+S) exports the current editor contents to a new file.
+button above the preview exports the current editor contents to a new file,
+in the format chosen from the menu next to it (the choice is kept in the
+browser); Ctrl+S always exports the source.
 The
 .B Expand
-button makes the rendered diagram fill the window below the toolbar, hiding
+button above the preview makes the rendered diagram fill the window below the header, hiding
 the file list and editor; press Escape or
 .B Restore
 to bring them back.
@@ -994,7 +996,7 @@ adds a level after
 or a sequence frame keyword, and a closing bracket at the start of a line moves
 back a level. Tab and Shift+Tab indent and outdent the selected lines. The
 .B Re\-indent
-button re-indents the whole source from its brackets. The
+button in the editor's toolbar re-indents the whole source from its brackets. The
 .B A\-
 and
 .B A+

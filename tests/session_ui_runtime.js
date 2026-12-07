@@ -84,6 +84,8 @@ class Element {
       if (selector === 'a[data-session]') return el.tagName === 'A' && el.getAttribute('data-session') !== null;
       if (selector === 'button[data-remove]') return el.tagName === 'BUTTON' && el.getAttribute('data-remove') !== null;
       if (selector === '.type-tab') return el.classList.contains('type-tab');
+      if (selector === '[data-format]') return el.getAttribute('data-format') !== null;
+      if (selector === '.export') return el.classList.contains('export');
       return false;
     };
     let node = this;
@@ -98,6 +100,8 @@ class Element {
         if (selector === 'a[data-session]' && child.tagName === 'A' && child.getAttribute('data-session') !== null) out.push(child);
         if (selector === 'li.file' && child.classList.contains('file')) out.push(child);
         if (selector === '.type-tab' && child.classList.contains('type-tab')) out.push(child);
+        if (selector === '[data-format]' && child.getAttribute('data-format') !== null) out.push(child);
+        if (selector === '[aria-checked="true"]' && child.getAttribute('aria-checked') === 'true') out.push(child);
         walk(child);
       }
     };
@@ -108,7 +112,7 @@ class Element {
 }
 
 const ids = ['tree', 'session-tree', 'session', 'filter', 'source', 'highlight', 'preview',
-  'status', 'path', 'download', 'reindent', 'font-smaller', 'font-larger', 'format', 'format-source', 'new', 'import', 'import-folder',
+  'status', 'path', 'download', 'reindent', 'font-smaller', 'font-larger', 'format-button', 'format-menu', 'format-label', 'format-source', 'new', 'import', 'import-folder',
   'divider', 'preview-toggle', 'type-tabs', 'tree-activity', 'tree-sequence'];
 const elements = {};
 for (const id of ids) elements[id] = new Element('div', id);
@@ -117,6 +121,17 @@ elements.tree = new Element('nav', 'tree');
 elements['type-tabs'] = new Element('div', 'type-tabs');
 elements['tree-activity'] = new Element('nav', 'tree-activity');
 elements['tree-sequence'] = new Element('nav', 'tree-sequence');
+
+// The export format menu: the source item plus one item per output format.
+elements['format-source'].setAttribute('data-format', 'diag');
+elements['format-source'].textContent = '.diag source';
+elements['format-menu'].appendChild(elements['format-source']);
+for (const [format, label] of [['svg', 'SVG'], ['png', 'PNG'], ['pdf', 'PDF'], ['html', 'HTML bundle']]) {
+  const item = new Element('button');
+  item.setAttribute('data-format', format);
+  item.textContent = label;
+  elements['format-menu'].appendChild(item);
+}
 
 // The served tree holds one diagram per type.
 function treeLink(panel, path) {
@@ -244,6 +259,21 @@ check(
   'the preview collapses again'
 );
 
+// --- the export menu ------------------------------------------------------
+check(elements['format-label'].textContent === 'SVG', 'the export button defaults to SVG: ' + elements['format-label'].textContent);
+elements['format-button'].dispatch('click');
+check(!elements['format-menu'].hidden, 'the format menu opens');
+const pngItem = elements['format-menu'].children.find((item) => item.getAttribute('data-format') === 'png');
+pngItem.dispatch('click');
+check(elements['format-menu'].hidden, 'choosing a format closes the menu');
+check(elements['format-label'].textContent === 'PNG', 'the export button shows the chosen format: ' + elements['format-label'].textContent);
+check(pngItem.getAttribute('aria-checked') === 'true', 'the chosen format is ticked');
+check(!calls.some((call) => call.url.indexOf('/api/export?') === 0), 'choosing a format does not download');
+elements.download.disabled = false;
+elements.download.dispatch('click');
+check(calls.some((call) => call.url.indexOf('/api/export?') === 0 && call.url.indexOf('format=png') > 0),
+  'the export button downloads the chosen format: ' + calls.map((c) => c.url).join(', '));
+
 // --- create ---------------------------------------------------------------
 elements.new.dispatch('click');
 check(names().length === 1, 'a new file appears in the session list');
@@ -288,8 +318,8 @@ async function main() {
     'the sequence file of the new tab is loaded: ' + calls.map((c) => c.url).join(', ')
   );
   check(
-    elements['format-source'].value === 'seq',
-    'the source export follows the type: ' + elements['format-source'].value
+    elements['format-source'].getAttribute('data-format') === 'seq',
+    'the source export follows the type: ' + elements['format-source'].getAttribute('data-format')
   );
   check(
     elements['import'].getAttribute('accept').indexOf('.seq') >= 0,

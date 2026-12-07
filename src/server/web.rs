@@ -54,19 +54,9 @@ body { font-family: var(--font-ui); font-size: var(--ui); color: var(--text); ba
 .status { margin-left: auto; display: inline-flex; align-items: center; justify-content: flex-end; gap: .35rem; min-width: 10ch; font-size: var(--ui); color: var(--faint); white-space: nowrap; }
 .status:not(:empty)::before { content: ""; width: .4rem; height: .4rem; flex: none; border-radius: 50%; background: currentColor; opacity: .7; }
 .status.bad { color: var(--danger); }
-.actions { display: flex; gap: .5rem; align-items: center; }
-.font-size { display: inline-flex; }
-.font-size button { padding: 0 .5rem; }
-.font-size button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.font-size button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; }
 button, .button { appearance: none; display: inline-flex; align-items: center; justify-content: center; font: inherit; font-size: var(--ui); line-height: 1.2; height: 2rem; padding: 0 .7rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color .12s, border-color .12s, color .12s; }
 button:disabled { opacity: .45; cursor: default; }
 button:hover:not(:disabled), .button:hover { background: var(--surface-alt); }
-#download:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
-#download:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; }
-#download:disabled { background: var(--surface); color: inherit; }
-.actions select { font: inherit; font-size: var(--ui); height: 2rem; padding: 0 .5rem; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: inherit; cursor: pointer; }
-.actions select:hover { background: var(--surface-alt); }
 :where(button, .button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .layout { flex: 1; display: grid; grid-template-columns: 260px 1fr; min-height: 0; }
 .sidebar { border-right: 1px solid var(--line); background: var(--surface); overflow: auto; padding: .625rem; min-height: 0; }
@@ -83,10 +73,39 @@ button:hover:not(:disabled), .button:hover { background: var(--surface-alt); }
 .type-tab:focus-visible { outline-offset: -2px; }
 .sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border-color: transparent; background: transparent; color: var(--muted); font-size: 1rem; }
 .sidebar-toggle:hover:not(:disabled) { background: var(--surface-alt); color: var(--text); }
-.preview-toggle { border-color: transparent; background: transparent; color: var(--muted); }
-.preview-toggle:hover:not(:disabled) { background: var(--surface-alt); color: var(--text); }
+/* The pane toolbars: one quiet strip per pane, with the controls that act
+   on that pane. Buttons are borderless until hovered; groups are split by
+   thin separators. */
+.toolbar { display: flex; align-items: center; gap: .25rem; flex: none; min-height: 2.5rem; padding: .25rem .5rem; }
+/* The toolbars must not clip (no overflow) so the format menu can hang
+   below them, above the preview iframe. */
+.preview-pane > .toolbar { position: relative; z-index: 30; }
+.editor-pane > .toolbar { background: var(--surface); border-bottom: 1px solid var(--line); }
+.preview-pane > .toolbar { padding: 0 0 .5rem; }
+.toolbar-title { font-size: var(--ui-small); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); padding-left: .25rem; }
+.toolbar .spacer { flex: 1; }
+.toolbar .sep { width: 1px; align-self: stretch; margin: .35rem .25rem; background: var(--line); }
+.toolbar .group { display: inline-flex; }
+.tool { gap: .35rem; height: 1.85rem; padding: 0 .55rem; border-color: transparent; background: transparent; color: var(--muted); }
+.tool:hover:not(:disabled) { background: var(--surface-alt); color: var(--text); }
+.tool .icon { font-size: 1.05em; line-height: 1; }
+.preview-toggle::before { content: "\2922"; font-size: 1.05em; line-height: 1; }
 .preview-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); }
-.preview-toggle[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-strong); }
+.preview-toggle[aria-pressed="true"]::before { content: "\2921"; }
+.export { position: relative; display: inline-flex; }
+.export-main, .export-more { height: 1.85rem; border-color: var(--accent); background: var(--accent); color: #fff; }
+.export-main { gap: .3rem; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.export-more { width: 1.85rem; padding: 0; border-left-color: rgba(255, 255, 255, .35); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.export-more::after { content: ""; width: .35rem; height: .35rem; margin-top: -.2rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.export-main:hover:not(:disabled), .export-more:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; border-left-color: rgba(255, 255, 255, .35); }
+.export-main:disabled { background: var(--surface); border-color: var(--line-strong); color: inherit; }
+.export-main:disabled + .export-more { background: var(--surface); border-color: var(--line-strong); color: var(--muted); }
+.format-menu { position: absolute; z-index: 1000; top: calc(100% + .25rem); right: 0; display: flex; flex-direction: column; gap: 1px; min-width: 10rem; padding: .25rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.format-menu[hidden] { display: none; }
+.format-menu button { justify-content: flex-start; gap: .5rem; height: 2rem; border: 0; border-radius: calc(var(--radius) - 2px); background: transparent; }
+.format-menu button::before { content: ""; width: .9rem; text-align: center; }
+.format-menu button[aria-checked="true"] { color: var(--accent-strong); font-weight: 600; }
+.format-menu button[aria-checked="true"]::before { content: "\2713"; }
 body.no-sidebar .layout { grid-template-columns: 1fr; }
 body.no-sidebar .sidebar { display: none; }
 body.preview-expanded .layout { grid-template-columns: 1fr; grid-template-rows: 1fr; }
@@ -95,6 +114,7 @@ body.preview-expanded .panes { grid-template-columns: 1fr; grid-template-rows: 1
 body.preview-expanded .editor-pane,
 body.preview-expanded .divider { display: none; }
 body.preview-expanded .preview-pane { padding: 0; }
+body.preview-expanded .preview-pane > .toolbar { padding: .25rem .5rem; background: var(--surface); border-bottom: 1px solid var(--line); }
 body.preview-expanded #preview { border: 0; border-radius: 0; box-shadow: none; }
 .sidebar input[type="search"] { width: 100%; padding: .35rem .5rem; border: 1px solid var(--line-strong); border-radius: var(--radius); font: inherit; background: var(--surface); margin-bottom: .5rem; }
 .sidebar input[type="search"]:focus { border-color: var(--accent); outline: 2px solid var(--accent-soft); outline-offset: 0; }
@@ -117,7 +137,7 @@ li.file.session-file > a { flex: 1; min-width: 0; overflow: hidden; text-overflo
 li.file.session-file > .remove { padding: 0 .3rem; font-size: var(--ui); line-height: 1.3; color: var(--ghost); border-color: transparent; background: transparent; }
 li.file.session-file > .remove:hover { color: var(--danger); background: #fef2f2; }
 .panes { display: grid; grid-template-columns: var(--split, 45%) 9px 1fr; min-height: 0; }
-.editor-pane, .preview-pane { min-width: 0; min-height: 0; display: flex; }
+.editor-pane, .preview-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .preview-pane { padding: .75rem; background: var(--bg); }
 .divider { position: relative; touch-action: none; cursor: col-resize; background: transparent; border: 0; padding: 0; }
 .divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; transform: translateX(-50%); background: var(--line); }
@@ -165,22 +185,6 @@ body.splitting iframe { pointer-events: none; }
   </div>
   <span class="path" id="path" title="Served directory">__ROOT__</span>
   <span class="status" id="status" aria-live="polite"></span>
-  <span class="actions">
-    <span class="font-size" role="group" aria-label="Editor font size">
-      <button type="button" id="font-smaller" title="Smaller editor text (Ctrl+-)" aria-label="Smaller editor text">A&minus;</button>
-      <button type="button" id="font-larger" title="Larger editor text (Ctrl++, Ctrl+0 resets)" aria-label="Larger editor text">A+</button>
-    </span>
-    <button type="button" id="reindent" disabled title="Re-indent the whole source from its brackets">Re-indent</button>
-    <button type="button" id="preview-toggle" class="preview-toggle" aria-controls="preview" aria-pressed="false" title="Expand the rendered preview to the window">Expand</button>
-    <select id="format" aria-label="Export format" title="Export format">
-      <option id="format-source" value="diag">.diag source</option>
-      <option value="svg" selected>SVG</option>
-      <option value="png">PNG</option>
-      <option value="pdf">PDF</option>
-      <option value="html">HTML bundle</option>
-    </select>
-    <button type="button" id="download" disabled title="Export the current buffer in the selected format (Ctrl+S exports .diag)">Download</button>
-  </span>
 </header>
 <div class="layout">
   <aside class="sidebar" id="sidebar" aria-label="Diagram files">
@@ -200,6 +204,14 @@ body.splitting iframe { pointer-events: none; }
   </aside>
   <main class="panes">
     <section class="editor-pane" aria-label="Diagram source">
+      <div class="toolbar" role="toolbar" aria-label="Editor">
+        <span class="group" role="group" aria-label="Editor font size">
+          <button type="button" class="tool" id="font-smaller" title="Smaller editor text (Ctrl+-)" aria-label="Smaller editor text">A&minus;</button>
+          <button type="button" class="tool" id="font-larger" title="Larger editor text (Ctrl++, Ctrl+0 resets)" aria-label="Larger editor text">A+</button>
+        </span>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="tool" id="reindent" disabled title="Re-indent the whole source from its brackets"><span class="icon" aria-hidden="true">&#8677;</span>Re-indent</button>
+      </div>
       <div class="editor">
         <pre id="highlight" aria-hidden="true"></pre>
         <textarea id="source" spellcheck="false" placeholder="Select a .diag file&hellip;" disabled aria-label="Diagram source"></textarea>
@@ -207,6 +219,22 @@ body.splitting iframe { pointer-events: none; }
     </section>
     <div class="divider" id="divider" role="separator" aria-orientation="vertical" aria-label="Resize editor and preview" title="Drag to resize (double-click to reset)" tabindex="0"></div>
     <section class="preview-pane" aria-label="Rendered diagram">
+      <div class="toolbar" role="toolbar" aria-label="Preview">
+        <span class="toolbar-title">Preview</span>
+        <span class="spacer"></span>
+        <button type="button" class="tool preview-toggle" id="preview-toggle" aria-controls="preview" aria-pressed="false" aria-label="Expand preview" title="Expand the rendered preview to the window">Expand</button>
+        <span class="sep" aria-hidden="true"></span>
+        <div class="export">
+          <button type="button" class="export-main" id="download" disabled title="Export the current buffer (Ctrl+S exports the source)">Download <span id="format-label">SVG</span></button><button type="button" class="export-more" id="format-button" aria-haspopup="menu" aria-expanded="false" aria-controls="format-menu" aria-label="Choose the export format" title="Choose the export format"></button>
+          <div class="format-menu" id="format-menu" role="menu" aria-label="Export format" hidden>
+            <button type="button" role="menuitemradio" id="format-source" data-format="diag" aria-checked="false">.diag source</button>
+            <button type="button" role="menuitemradio" data-format="svg" aria-checked="true">SVG</button>
+            <button type="button" role="menuitemradio" data-format="png" aria-checked="false">PNG</button>
+            <button type="button" role="menuitemradio" data-format="pdf" aria-checked="false">PDF</button>
+            <button type="button" role="menuitemradio" data-format="html" aria-checked="false">HTML bundle</button>
+          </div>
+        </div>
+      </div>
       <iframe id="preview" title="Rendered diagram preview"></iframe>
     </section>
   </main>
@@ -783,7 +811,14 @@ body.splitting iframe { pointer-events: none; }
   // The bar shows the path relative to the served directory; the absolute
   // path stays available as a tooltip.
   var rootLabel = config.root.replace(/\/+$/, '').split('/').pop() || config.root;
-  var formatSelect = document.getElementById('format');
+  var formatButton = document.getElementById('format-button');
+  var formatMenu = document.getElementById('format-menu');
+  var formatLabel = document.getElementById('format-label');
+  // The chosen export format: 'source' stands for the source of the type
+  // that is open (.diag, .seq, …), so the choice survives a type switch.
+  var FORMAT_KEY = 'swimflow.format';
+  var exportFormat = 'svg';
+  try { exportFormat = localStorage.getItem(FORMAT_KEY) || 'svg'; } catch (error) { /* ignore */ }
   var newButton = document.getElementById('new');
   var importInput = document.getElementById('import');
   var importFolderInput = document.getElementById('import-folder');
@@ -902,15 +937,31 @@ body.splitting iframe { pointer-events: none; }
     return info ? info.source : 'diag';
   }
 
+  function chosenFormat() {
+    return exportFormat === 'source' ? sourceFormat() : exportFormat;
+  }
+
+  // Show the chosen format on the export button and tick it in the menu.
   function updateFormatOptions() {
     var info = activeInfo();
-    if (!info) return;
     var option = document.getElementById('format-source');
-    if (option) {
-      option.value = info.source;
+    if (option && info) {
+      option.setAttribute('data-format', info.source);
       option.textContent = '.' + info.source + ' source';
     }
+    if (!formatMenu) return;
+    var items = formatMenu.querySelectorAll('[data-format]');
+    var known = exportFormat === 'source';
+    for (var i = 0; i < items.length; i++) {
+      var isSource = items[i].id === 'format-source';
+      var on = isSource ? exportFormat === 'source' : items[i].getAttribute('data-format') === exportFormat;
+      if (on) known = true;
+      items[i].setAttribute('aria-checked', on ? 'true' : 'false');
+      if (on && formatLabel) formatLabel.textContent = isSource ? '.' + sourceFormat() : items[i].textContent.replace(' bundle', '');
+    }
+    if (!known) { exportFormat = 'svg'; updateFormatOptions(); }
   }
+
 
   function setPath(path, isSession) {
     if (!path) {
@@ -1542,7 +1593,59 @@ body.splitting iframe { pointer-events: none; }
     scheduleRender();
   });
   source.addEventListener('scroll', syncHighlightScroll);
-  download.addEventListener('click', function () { downloadExport(formatSelect.value); });
+  download.addEventListener('click', function () { downloadExport(chosenFormat()); });
+
+  // The format menu next to the export button: choosing a format only makes
+  // it the button's default; the button itself downloads.
+  function formatMenuOpen() { return !!formatButton && formatButton.getAttribute('aria-expanded') === 'true'; }
+  function openFormatMenu(open) {
+    if (!formatButton || !formatMenu) return;
+    formatButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+    formatMenu.hidden = !open;
+    if (!open) return;
+    var checked = formatMenu.querySelector('[aria-checked="true"]');
+    if (checked && checked.focus) checked.focus();
+  }
+  if (formatButton && formatMenu) {
+    formatButton.addEventListener('click', function (event) {
+      event.preventDefault();
+      openFormatMenu(!formatMenuOpen());
+    });
+    formatMenu.addEventListener('click', function (event) {
+      var target = event.target;
+      var item = target && target.closest ? target.closest('[data-format]') : null;
+      if (!item) return;
+      event.preventDefault();
+      exportFormat = item.id === 'format-source' ? 'source' : item.getAttribute('data-format');
+      try { localStorage.setItem(FORMAT_KEY, exportFormat); } catch (error) { /* ignore */ }
+      updateFormatOptions();
+      openFormatMenu(false);
+      if (download.focus) download.focus();
+    });
+    formatMenu.addEventListener('keydown', function (event) {
+      var items = formatMenu.querySelectorAll('[data-format]');
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (event.stopPropagation) event.stopPropagation();
+        openFormatMenu(false);
+        if (formatButton.focus) formatButton.focus();
+        return;
+      }
+      var down = event.key === 'ArrowDown';
+      if (!down && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      var index = 0;
+      for (var i = 0; i < items.length; i++) if (document.activeElement === items[i]) index = i;
+      var next = items[(index + (down ? 1 : items.length - 1)) % items.length];
+      if (next && next.focus) next.focus();
+    });
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!formatMenuOpen() || !target || !target.closest) return;
+      if (!target.closest('.export')) openFormatMenu(false);
+    });
+  }
+  updateFormatOptions();
 
   divider.addEventListener('pointerdown', function (event) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;

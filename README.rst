@@ -256,12 +256,14 @@ Live preview
 as an editable browser workspace. It lists the files, shows the selected
 source next to its rendered output and re-renders after a short pause. Every
 diagram type gets its own tab. Edits stay in browser session buffers; the
-server never writes to the source files. **Download** exports the current view
-in the chosen format. **Expand** (or Escape to restore) lets the rendered
-diagram fill the window below the toolbar, hiding the file list and editor.
+server never writes to the source files. Each pane has its own toolbar. The
+preview's **Download** button exports the current view; the arrow next to it
+picks the format (source, SVG, PNG, PDF or HTML bundle) for the button,
+and the browser remembers it. **Expand** (or Escape to restore) lets the rendered
+diagram fill the window below the header, hiding the file list and editor.
 The editor indents as you type (Enter keeps the indentation and adds a level
 after ``{``, ``[`` or a sequence frame; Tab / Shift+Tab indent and outdent the
-selected lines), **Re-indent** tidies the whole source, and **A−** / **A+**
+selected lines). In the editor's toolbar, **Re-indent** tidies the whole source, and **A−** / **A+**
 (or Ctrl/Cmd with ``+``, ``-`` and ``0``) change the editor font size.
 
 .. code-block:: console
