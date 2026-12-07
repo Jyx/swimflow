@@ -66,9 +66,15 @@ button:hover:not(:disabled), .button:hover { background: var(--surface-alt); }
 :where(button, .button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .layout { flex: 1; display: grid; grid-template-columns: 260px 1fr; min-height: 0; }
 .sidebar { border-right: 1px solid var(--line); background: var(--surface); overflow: auto; padding: .625rem; min-height: 0; }
-.type-tabs { display: flex; gap: .125rem; min-width: 0; margin-left: .25rem; padding-left: .5rem; border-left: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-.type-tab { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding: 0 .7rem; border: 0; border-radius: var(--radius); background: transparent; font-size: var(--ui); font-weight: 500; line-height: 1; color: var(--faint); white-space: nowrap; }
-.type-tab:hover:not(:disabled) { background: var(--surface-alt); color: var(--text); }
+.type-picker { position: relative; margin-left: .25rem; padding-left: .5rem; border-left: 1px solid var(--line); }
+.type-button { gap: .4rem; border-color: transparent; background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.type-button:hover:not(:disabled) { background: var(--selection); }
+.type-button::after { content: ""; width: .4rem; height: .4rem; margin-top: -.2rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.type-button[aria-expanded="true"]::after { margin-top: .2rem; transform: rotate(225deg); }
+.type-tabs { position: absolute; z-index: 20; top: calc(100% + .25rem); left: .5rem; display: flex; flex-direction: column; gap: 1px; min-width: 11rem; max-height: calc(100vh - 4rem); padding: .25rem; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.type-tabs[hidden] { display: none; }
+.type-tab { display: flex; align-items: center; justify-content: flex-start; height: 2rem; padding: 0 .7rem; border: 0; border-radius: calc(var(--radius) - 2px); background: transparent; font-size: var(--ui); font-weight: 500; line-height: 1; color: var(--text); text-align: left; white-space: nowrap; }
+.type-tab:hover:not(:disabled) { background: var(--surface-alt); }
 .type-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; box-shadow: none; }
 .type-tab:focus-visible { outline-offset: -2px; }
 .sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border-color: transparent; background: transparent; color: var(--muted); font-size: 1rem; }
@@ -135,7 +141,8 @@ body.splitting iframe { pointer-events: none; }
   .panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   .bar { flex-wrap: wrap; }
   .path { display: none; }
-  .type-tabs { margin-left: 0; padding-left: 0; border-left: 0; }
+  .type-picker { margin-left: 0; padding-left: 0; border-left: 0; }
+  .type-tabs { left: 0; }
   .divider { display: none; }
   .editor-pane { border-bottom: 1px solid var(--line); }
   .preview-pane { padding: .5rem; }
@@ -146,7 +153,10 @@ body.splitting iframe { pointer-events: none; }
 <header class="bar">
   <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="Show or hide the file list" title="Show or hide the file list (Ctrl+B)">&#9776;</button>
   <span class="brand">swimflow</span>
-  <div class="type-tabs" id="type-tabs" role="tablist" aria-label="Diagram type">__TABS__</div>
+  <div class="type-picker">
+    <button type="button" class="type-button" id="type-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="type-tabs" aria-label="Diagram type" title="Diagram type"><span id="type-label"></span></button>
+    <div class="type-tabs" id="type-tabs" role="listbox" aria-label="Diagram type" hidden>__TABS__</div>
+  </div>
   <span class="path" id="path" title="Served directory">__ROOT__</span>
   <span class="status" id="status" aria-live="polite"></span>
   <span class="actions">
@@ -519,6 +529,8 @@ body.splitting iframe { pointer-events: none; }
     types: __TYPES_JSON__
   };
   var typeTabs = document.getElementById('type-tabs');
+  var typeButton = document.getElementById('type-button');
+  var typeLabel = document.getElementById('type-label');
   var sessionTree = document.getElementById('session-tree');
   var sessionBox = document.getElementById('session');
   var filter = document.getElementById('filter');
@@ -621,6 +633,7 @@ body.splitting iframe { pointer-events: none; }
       for (var i = 0; i < tabs.length; i++) {
         var selected = tabs[i].getAttribute('data-type') === name;
         tabs[i].setAttribute('aria-selected', selected ? 'true' : 'false');
+        if (selected && typeLabel) typeLabel.textContent = tabs[i].textContent;
       }
     }
 
@@ -1115,12 +1128,45 @@ body.splitting iframe { pointer-events: none; }
 
   // --- events ------------------------------------------------------------
 
+  // The type picker: a button that shows the current type and opens the list
+  // of all of them, so the bar stays short however many types there are.
+  function typeMenuOpen() { return !!typeButton && typeButton.getAttribute('aria-expanded') === 'true'; }
+
+  function openTypeMenu(open, focusSelected) {
+    if (!typeButton) return;
+    typeButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+    typeTabs.hidden = !open;
+    if (!open) return;
+    var tabs = typeTabs.querySelectorAll('.type-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      if (focusSelected && tabs[i].getAttribute('data-type') === activeType && tabs[i].focus) tabs[i].focus();
+    }
+  }
+
+  if (typeButton) {
+    typeButton.addEventListener('click', function (event) {
+      event.preventDefault();
+      openTypeMenu(!typeMenuOpen(), true);
+    });
+    typeButton.addEventListener('keydown', function (event) {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      openTypeMenu(true, true);
+    });
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!typeMenuOpen() || !target || !target.closest) return;
+      if (!target.closest('.type-picker')) openTypeMenu(false);
+    });
+  }
+
   // The type tabs.
   typeTabs.addEventListener('click', function (event) {
     var target = event.target;
     var tab = target && target.closest ? target.closest('.type-tab') : null;
     if (!tab) return;
     event.preventDefault();
+    openTypeMenu(false);
     var name = tab.getAttribute('data-type');
     if (!name || name === activeType) return;
     setType(name);
@@ -1130,18 +1176,28 @@ body.splitting iframe { pointer-events: none; }
     if (first) load(first.getAttribute('data-path'), false);
   });
 
+  // Arrow keys move through the list (the choice is made with Enter or a
+  // click); Escape closes it and gives the focus back to the button.
   typeTabs.addEventListener('keydown', function (event) {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      openTypeMenu(false);
+      if (typeButton && typeButton.focus) typeButton.focus();
+      return;
+    }
+    var down = event.key === 'ArrowDown' || event.key === 'ArrowRight';
+    var up = event.key === 'ArrowUp' || event.key === 'ArrowLeft';
+    if (!down && !up) return;
     var tabs = typeTabs.querySelectorAll('.type-tab');
     if (!tabs.length) return;
     var index = 0;
     for (var i = 0; i < tabs.length; i++) {
-      if (tabs[i].getAttribute('data-type') === activeType) index = i;
+      if (document.activeElement === tabs[i]) index = i;
+      else if (!document.activeElement && tabs[i].getAttribute('data-type') === activeType) index = i;
     }
-    var next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : (index - 1 + tabs.length) % tabs.length;
+    var next = down ? (index + 1) % tabs.length : (index - 1 + tabs.length) % tabs.length;
     event.preventDefault();
     tabs[next].focus();
-    tabs[next].dispatchEvent(new MouseEvent('click'));
   });
 
   document.getElementById('tree').addEventListener('click', function (event) {
@@ -1395,17 +1451,17 @@ body.splitting iframe { pointer-events: none; }
 </html>
 "##;
 
-/// Render the type tabs of the sidebar.
+/// Render the entries of the type picker in the bar.
 ///
-/// One tab per diagram type; the first one is selected by default. The
-/// client switches the file tree, the syntax highlighting and the export
+/// One entry per diagram type, in a list that a button opens; the first one
+/// is selected by default. The client switches the file tree, the syntax highlighting and the export
 /// formats when a tab is chosen.
 pub fn render_tabs(types: &[TypeInfo]) -> String {
     let mut out = String::new();
     for (index, info) in types.iter().enumerate() {
         let selected = if index == 0 { "true" } else { "false" };
         out.push_str(&format!(
-            "<button type=\"button\" class=\"type-tab\" role=\"tab\" \
+            "<button type=\"button\" class=\"type-tab\" role=\"option\" \
              id=\"type-tab-{name}\" aria-controls=\"tree-{name}\" data-type=\"{name}\" \
              aria-selected=\"{selected}\" title=\"{title}\">{label}</button>",
             name = html_escape(info.name),
@@ -1471,6 +1527,8 @@ mod tests {
         assert!(html.contains(">Sankey</button>"), "{html}");
         assert!(html.contains(">Sunburst</button>"), "{html}");
         assert!(html.contains(">Manifest</button>"), "{html}");
+        assert!(html.contains("data-type=\"gantt\""), "{html}");
+        assert!(html.contains(">Gantt</button>"), "{html}");
         // The tab bar is for navigation; the file extensions only add noise.
         assert!(!html.contains("type-ext"), "{html}");
         assert!(!html.contains(".diag"), "{html}");
