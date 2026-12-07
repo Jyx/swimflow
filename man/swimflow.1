@@ -987,6 +987,20 @@ the file list and editor; press Escape or
 .B Restore
 to bring them back.
 .PP
+The editor indents as you type: Enter keeps the indentation of the line and
+adds a level after
+.BR { ,
+.B [
+or a sequence frame keyword, and a closing bracket at the start of a line moves
+back a level. Tab and Shift+Tab indent and outdent the selected lines. The
+.B Re\-indent
+button re-indents the whole source from its brackets. The
+.B A\-
+and
+.B A+
+buttons, or Ctrl/Cmd with +, \- and 0 in the editor, change the editor font
+size; the size is kept in the browser.
+.PP
 The sidebar has one tab per diagram type. The tab selects the files that are
 listed, the syntax highlighting, the starter template of a new file and the
 export formats; everything else works the same for every type.

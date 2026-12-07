@@ -179,6 +179,35 @@ fn syntax_highlighter_tokenizes_the_dsl() {
 }
 
 #[test]
+fn editor_auto_indents_the_source() {
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("node not installed; skipping indent runtime test");
+        return;
+    }
+
+    let dir = temp_dir("indent-node");
+    let addr = spawn(&dir, None);
+    let shell = http(addr, "GET", "/", "");
+    let path = dir.join("shell.html");
+    std::fs::write(&path, &shell).expect("write shell");
+
+    let harness = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/indent_runtime.js");
+    let output = Command::new("node")
+        .arg(&harness)
+        .arg(&path)
+        .output()
+        .expect("run node");
+    let _ = std::fs::remove_file(&path);
+
+    assert!(
+        output.status.success(),
+        "indent harness failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
 fn serves_the_embedded_font_as_an_asset() {
     let dir = temp_dir("font");
     let addr = spawn(&dir, None);

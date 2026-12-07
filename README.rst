@@ -259,6 +259,10 @@ diagram type gets its own tab. Edits stay in browser session buffers; the
 server never writes to the source files. **Download** exports the current view
 in the chosen format. **Expand** (or Escape to restore) lets the rendered
 diagram fill the window below the toolbar, hiding the file list and editor.
+The editor indents as you type (Enter keeps the indentation and adds a level
+after ``{``, ``[`` or a sequence frame; Tab / Shift+Tab indent and outdent the
+selected lines), **Re-indent** tidies the whole source, and **A−** / **A+**
+(or Ctrl/Cmd with ``+``, ``-`` and ``0``) change the editor font size.
 
 .. code-block:: console
 

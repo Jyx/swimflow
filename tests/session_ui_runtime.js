@@ -108,7 +108,7 @@ class Element {
 }
 
 const ids = ['tree', 'session-tree', 'session', 'filter', 'source', 'highlight', 'preview',
-  'status', 'path', 'download', 'format', 'format-source', 'new', 'import', 'import-folder',
+  'status', 'path', 'download', 'reindent', 'font-smaller', 'font-larger', 'format', 'format-source', 'new', 'import', 'import-folder',
   'divider', 'preview-toggle', 'type-tabs', 'tree-activity', 'tree-sequence'];
 const elements = {};
 for (const id of ids) elements[id] = new Element('div', id);
@@ -138,6 +138,7 @@ for (const type of ['activity', 'sequence']) {
 }
 
 const document = {
+  documentElement: new Element('html'),
   getElementById: (id) => elements[id] || null,
   querySelector: (selector) => (selector === '.panes' ? elements.panes : null),
   querySelectorAll: () => [],

@@ -55,6 +55,10 @@ body { font-family: var(--font-ui); font-size: var(--ui); color: var(--text); ba
 .status:not(:empty)::before { content: ""; width: .4rem; height: .4rem; flex: none; border-radius: 50%; background: currentColor; opacity: .7; }
 .status.bad { color: var(--danger); }
 .actions { display: flex; gap: .5rem; align-items: center; }
+.font-size { display: inline-flex; }
+.font-size button { padding: 0 .5rem; }
+.font-size button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.font-size button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; }
 button, .button { appearance: none; display: inline-flex; align-items: center; justify-content: center; font: inherit; font-size: var(--ui); line-height: 1.2; height: 2rem; padding: 0 .7rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color .12s, border-color .12s, color .12s; }
 button:disabled { opacity: .45; cursor: default; }
 button:hover:not(:disabled), .button:hover { background: var(--surface-alt); }
@@ -122,7 +126,7 @@ li.file.session-file > .remove:hover { color: var(--danger); background: #fef2f2
 body.splitting { cursor: col-resize; user-select: none; }
 body.splitting iframe { pointer-events: none; }
 .editor { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--surface-sunken); }
-#source, #highlight { position: absolute; inset: 0; margin: 0; border: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--ui); line-height: 1.55; tab-size: 2; font-variant-ligatures: none; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
+#source, #highlight { position: absolute; inset: 0; margin: 0; border: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--editor-font, var(--ui)); line-height: 1.55; tab-size: 2; font-variant-ligatures: none; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
 #highlight { overflow: hidden; pointer-events: none; color: var(--text); }
 #source { overflow: auto; resize: none; outline: none; background: transparent; color: transparent; caret-color: var(--accent); z-index: 1; }
 #source::placeholder { color: var(--ghost); }
@@ -160,6 +164,11 @@ body.splitting iframe { pointer-events: none; }
   <span class="path" id="path" title="Served directory">__ROOT__</span>
   <span class="status" id="status" aria-live="polite"></span>
   <span class="actions">
+    <span class="font-size" role="group" aria-label="Editor font size">
+      <button type="button" id="font-smaller" title="Smaller editor text (Ctrl+-)" aria-label="Smaller editor text">A&minus;</button>
+      <button type="button" id="font-larger" title="Larger editor text (Ctrl++, Ctrl+0 resets)" aria-label="Larger editor text">A+</button>
+    </span>
+    <button type="button" id="reindent" disabled title="Re-indent the whole source from its brackets">Re-indent</button>
     <button type="button" id="preview-toggle" class="preview-toggle" aria-controls="preview" aria-pressed="false" title="Expand the rendered preview to the window">Expand</button>
     <select id="format" aria-label="Export format" title="Export format">
       <option id="format-source" value="diag">.diag source</option>
@@ -370,6 +379,234 @@ body.splitting iframe { pointer-events: none; }
 })(window);
 </script>
 <script>
+// Auto-indentation for the editor. Pure text in, text out: every function
+// takes the source and the selection and returns the new source and
+// selection (or null when the key should behave as usual), so the Node
+// regression harness can exercise it without a DOM.
+// See `tests/indent_runtime.js`.
+(function (global) {
+  'use strict';
+  var UNIT = '  ';
+  var OPENERS = '{[(';
+  var CLOSERS = '}])';
+  // Sequence frames may be opened by a keyword and closed with `end`
+  // instead of braces (see docs/sequence-dsl.rst).
+  var FRAMES = {
+    sequence: {
+      open: { loop: true, opt: true, par: true, alt: true, critical: true, 'break': true },
+      mid: { 'else': true, and: true },
+      close: { end: true }
+    }
+  };
+
+  function lineStart(text, pos) { return text.lastIndexOf('\n', pos - 1) + 1; }
+  function lineEnd(text, pos) {
+    var end = text.indexOf('\n', pos);
+    return end < 0 ? text.length : end;
+  }
+  function leading(line) { return /^[ \t]*/.exec(line)[0]; }
+  function firstWord(line) {
+    var match = /^\s*([A-Za-z_]+)\b/.exec(line);
+    return match ? match[1] : '';
+  }
+  function outdent(indent) {
+    if (indent.slice(-UNIT.length) === UNIT) return indent.slice(0, -UNIT.length);
+    if (indent.slice(-1) === '\t') return indent.slice(0, -1);
+    return indent.replace(/ {1,2}$/, '');
+  }
+
+  // Does this line open a keyword frame (`loop "x"` without a brace)?
+  function opensFrame(line, frames) {
+    if (!frames) return false;
+    var word = firstWord(line);
+    if (frames.mid[word]) return true;
+    return !!frames.open[word] && line.indexOf('{') < 0;
+  }
+
+  // The text of a line with comments and strings blanked out, so brackets
+  // inside them are not counted. `state` carries an open block comment or
+  // triple-quoted string across lines.
+  function code(line, state) {
+    var out = '';
+    var i = 0;
+    while (i < line.length) {
+      if (state.inside) {
+        var close = line.indexOf(state.inside, i);
+        if (close < 0) return out;
+        i = close + state.inside.length;
+        state.inside = null;
+        continue;
+      }
+      var c = line[i];
+      var two = line.substr(i, 2);
+      if (c === '#' || two === '//') return out;
+      if (two === '/*') { state.inside = '*/'; i += 2; continue; }
+      if (c === '"' || c === "'") {
+        if (line.substr(i, 3) === c + c + c) { state.inside = c + c + c; i += 3; continue; }
+        var j = i + 1;
+        while (j < line.length && !(line[j] === c && line[j - 1] !== '\\')) j++;
+        i = j + 1;
+        out += '""';
+        continue;
+      }
+      out += c;
+      i++;
+    }
+    return out;
+  }
+
+  function lastCode(line) {
+    var stripped = code(line, {}).replace(/\s+$/, '');
+    return stripped.slice(-1);
+  }
+
+  // Enter: keep the indentation, add a level after an opening bracket, and
+  // put the cursor on its own line between a `{` and its `}`.
+  function enter(text, start, end, type) {
+    var ls = lineStart(text, start);
+    var before = text.slice(ls, start);
+    var indent = leading(before);
+    var le = lineEnd(text, end);
+    var after = text.slice(end, le);
+    var skip = leading(after).length;
+    var rest = after.slice(skip);
+    var last = lastCode(before);
+    var opens = OPENERS.indexOf(last) >= 0 || opensFrame(before, FRAMES[type]);
+    var insert;
+    var caret;
+    if (opens) {
+      var inner = indent + UNIT;
+      insert = '\n' + inner;
+      caret = start + insert.length;
+      var opener = OPENERS.indexOf(last);
+      if (opener >= 0 && rest[0] === CLOSERS[opener]) insert += '\n' + indent;
+    } else {
+      insert = '\n' + indent;
+      caret = start + insert.length;
+    }
+    return {
+      text: text.slice(0, start) + insert + text.slice(end + skip),
+      start: caret,
+      end: caret
+    };
+  }
+
+  // A closing bracket typed as the first thing on a line moves the line one
+  // level out, so it lines up with the line that opened the block.
+  function close(text, start, end, ch) {
+    if (start !== end) return null;
+    var ls = lineStart(text, start);
+    var before = text.slice(ls, start);
+    if (!before.length || /\S/.test(before)) return null;
+    var indent = outdent(before);
+    var caret = ls + indent.length + 1;
+    return { text: text.slice(0, ls) + indent + ch + text.slice(start), start: caret, end: caret };
+  }
+
+  // The first character of each line the selection touches. A selection
+  // that ends at the start of a line does not include that line.
+  function selectedLines(text, start, end) {
+    var stop = end > start && text[end - 1] === '\n' ? end - 1 : end;
+    var lines = [];
+    var pos = lineStart(text, start);
+    for (;;) {
+      lines.push(pos);
+      var next = text.indexOf('\n', pos);
+      if (next < 0 || next >= stop) break;
+      pos = next + 1;
+    }
+    return lines;
+  }
+
+  // Tab: two spaces at the cursor, or one level more on every selected line.
+  function tab(text, start, end) {
+    if (text.slice(start, end).indexOf('\n') < 0) {
+      var caret = start + UNIT.length;
+      return { text: text.slice(0, start) + UNIT + text.slice(end), start: caret, end: caret };
+    }
+    return shiftLines(text, start, end, 1);
+  }
+
+  // Shift+Tab: one level less on every line the selection touches.
+  function untab(text, start, end) {
+    return shiftLines(text, start, end, -1);
+  }
+
+  function shiftLines(text, start, end, direction) {
+    var lines = selectedLines(text, start, end);
+    var out = '';
+    var from = 0;
+    var newStart = start;
+    var newEnd = end;
+    var shift = 0;
+    for (var k = 0; k < lines.length; k++) {
+      var ls = lines[k];
+      var line = text.slice(ls, lineEnd(text, ls));
+      out += text.slice(from, ls);
+      from = ls;
+      var delta;
+      if (direction > 0) {
+        if (!line.length) continue;
+        out += UNIT;
+        delta = UNIT.length;
+      } else {
+        var indent = leading(line);
+        var removed = indent.length - outdent(indent).length;
+        from = ls + removed;
+        delta = -removed;
+      }
+      if (k === 0) {
+        // A selection that starts at the line start keeps the whole line.
+        if (!(direction > 0 && start === ls && start !== end)) newStart = Math.max(ls, start + delta);
+      }
+      if (ls <= end) newEnd = Math.max(ls + shift, newEnd + delta);
+      shift += delta;
+    }
+    out += text.slice(from);
+    return { text: out, start: newStart, end: Math.max(newEnd, newStart) };
+  }
+
+  // Re-indent the whole source from its brackets (and, for a sequence, its
+  // keyword frames). Lines inside block comments and triple-quoted strings
+  // are left as they are; blank lines lose their whitespace.
+  function reindent(text, type) {
+    var frames = FRAMES[type];
+    var lines = text.split('\n');
+    var state = { inside: null };
+    var depth = 0;
+    var out = [];
+    for (var k = 0; k < lines.length; k++) {
+      var line = lines[k];
+      var kept = !!state.inside;
+      var body = kept ? line : line.replace(/^[ \t]+/, '').replace(/[ \t]+$/, '');
+      var stripped = code(body, state);
+      var level = depth;
+      var lead = /^[\]})]*/.exec(stripped)[0].length;
+      var word = kept ? "" : firstWord(body);
+      if (frames && (frames.close[word] || frames.mid[word])) level -= 1;
+      level = Math.max(0, level - lead);
+      for (var i = 0; i < stripped.length; i++) {
+        if (OPENERS.indexOf(stripped[i]) >= 0) depth++;
+        else if (CLOSERS.indexOf(stripped[i]) >= 0) depth = Math.max(0, depth - 1);
+      }
+      if (frames && frames.close[word]) depth = Math.max(0, depth - 1);
+      if (frames && frames.open[word] && stripped.indexOf('{') < 0) depth++;
+      if (kept) out.push(line);
+      else out.push(body.length ? new Array(level + 1).join(UNIT) + body : '');
+    }
+    return out.join('\n');
+  }
+
+  global.swimflowIndent = {
+    enter: enter,
+    close: close,
+    tab: tab,
+    untab: untab,
+    reindent: reindent
+  };
+})(window);
+</script>
+<script>
 // Session buffers: files that live only in this browser session.
 //
 // They are imported from the user's disk or created from scratch; the server
@@ -535,6 +772,7 @@ body.splitting iframe { pointer-events: none; }
   var sessionBox = document.getElementById('session');
   var filter = document.getElementById('filter');
   var source = document.getElementById('source');
+  var reindentButton = document.getElementById('reindent');
   var highlight = document.getElementById('highlight');
   var preview = document.getElementById('preview');
   var status = document.getElementById('status');
@@ -689,6 +927,7 @@ body.splitting iframe { pointer-events: none; }
     source.value = '';
     source.disabled = true;
     download.disabled = true;
+    reindentButton.disabled = true;
     preview.srcdoc = '';
     lastRendered = null;
     setPath(null);
@@ -839,6 +1078,7 @@ body.splitting iframe { pointer-events: none; }
   function afterLoad() {
     source.disabled = false;
     download.disabled = false;
+    reindentButton.disabled = false;
     updateHighlight();
     lastRendered = null;
     history.replaceState(null, '', hashFor(current, currentIsSession));
@@ -1399,15 +1639,109 @@ body.splitting iframe { pointer-events: none; }
     } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       event.preventDefault();
       renderNow();
-    } else if (event.key === 'Tab' && event.target === source) {
-      event.preventDefault();
-      var start = source.selectionStart;
-      var end = source.selectionEnd;
-      source.value = source.value.slice(0, start) + '  ' + source.value.slice(end);
-      source.selectionStart = source.selectionEnd = start + 2;
-      updateHighlight();
-      scheduleRender();
     }
+  });
+
+  // Replace the textarea's text with `next`, touching only the part that
+  // changed. `insertText` keeps the browser's undo history and fires the
+  // `input` event that re-highlights, syncs the session and re-renders.
+  function applyEdit(next, start, end) {
+    var text = source.value;
+    if (next !== text) {
+      var head = 0;
+      var limit = Math.min(text.length, next.length);
+      while (head < limit && text[head] === next[head]) head++;
+      var tail = 0;
+      while (tail < limit - head &&
+             text[text.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+      var inserted = next.slice(head, next.length - tail);
+      source.focus();
+      source.setSelectionRange(head, text.length - tail);
+      var done = false;
+      try { done = document.execCommand('insertText', false, inserted); } catch (error) { done = false; }
+      if (!done || source.value !== next) {
+        source.value = next;
+        source.dispatchEvent(new Event('input'));
+      }
+    }
+    source.setSelectionRange(start, end);
+  }
+
+  source.addEventListener('keydown', function (event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    var indent = window.swimflowIndent;
+    var text = source.value;
+    var start = source.selectionStart;
+    var end = source.selectionEnd;
+    var edit = null;
+    if (event.key === 'Tab') {
+      edit = event.shiftKey ? indent.untab(text, start, end) : indent.tab(text, start, end);
+      // Tab never leaves the editor, even when there is nothing to outdent.
+      event.preventDefault();
+    } else if (event.key === 'Enter' && !event.shiftKey) {
+      edit = indent.enter(text, start, end, activeType);
+    } else if (event.key === '}' || event.key === ']' || event.key === ')') {
+      edit = indent.close(text, start, end, event.key);
+    }
+    if (!edit) return;
+    event.preventDefault();
+    applyEdit(edit.text, edit.start, edit.end);
+  });
+
+  // Editor font size in pixels, kept in localStorage. Ctrl/Cmd with +, -
+  // and 0 change it while the editor has focus; elsewhere the browser
+  // zooms the page as usual.
+  var FONT_KEY = 'swimflow.editor-font';
+  var FONT_MIN = 9;
+  var FONT_MAX = 32;
+  var fontDefault = 14;
+  try {
+    fontDefault = Math.round(parseFloat(window.getComputedStyle(source).fontSize)) || 14;
+  } catch (error) { /* no layout (the test harness): keep 14 */ }
+  var fontSize = fontDefault;
+  function setFontSize(size) {
+    fontSize = Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(size)));
+    document.documentElement.style.setProperty('--editor-font', fontSize + 'px');
+    fontSmaller.disabled = fontSize <= FONT_MIN;
+    fontLarger.disabled = fontSize >= FONT_MAX;
+    try {
+      if (fontSize === fontDefault) localStorage.removeItem(FONT_KEY);
+      else localStorage.setItem(FONT_KEY, String(fontSize));
+    } catch (error) { /* ignore */ }
+    syncHighlightPadding();
+    syncHighlightScroll();
+  }
+  var fontSmaller = document.getElementById('font-smaller');
+  var fontLarger = document.getElementById('font-larger');
+  var fontStored = null;
+  try { fontStored = parseInt(localStorage.getItem(FONT_KEY), 10); } catch (error) { /* ignore */ }
+  setFontSize(fontStored > 0 ? fontStored : fontDefault);
+  fontSmaller.addEventListener('click', function () { setFontSize(fontSize - 1); });
+  fontLarger.addEventListener('click', function () { setFontSize(fontSize + 1); });
+  source.addEventListener('keydown', function (event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (event.key === '+' || event.key === '=') setFontSize(fontSize + 1);
+    else if (event.key === '-' || event.key === '_') setFontSize(fontSize - 1);
+    else if (event.key === '0') setFontSize(fontDefault);
+    else return;
+    event.preventDefault();
+  });
+
+  reindentButton.addEventListener('click', function () {
+    var text = source.value;
+    var next = window.swimflowIndent.reindent(text, activeType);
+    if (next === text) return;
+    // Keep the cursor on the same line, at the same place in its text.
+    var start = source.selectionStart;
+    var row = text.slice(0, start).split('\n').length - 1;
+    var oldLine = text.split('\n')[row];
+    var newLines = next.split('\n');
+    var column = start - (text.lastIndexOf('\n', start - 1) + 1);
+    var shift = newLines[row].length - oldLine.length;
+    var offset = 0;
+    for (var i = 0; i < row; i++) offset += newLines[i].length + 1;
+    var caret = offset + Math.max(0, Math.min(newLines[row].length, column + shift));
+    applyEdit(next, caret, caret);
   });
 
   window.addEventListener('hashchange', function () {
