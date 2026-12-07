@@ -130,7 +130,9 @@ body.splitting iframe { pointer-events: none; }
 #highlight { overflow: hidden; pointer-events: none; color: var(--text); }
 #source { overflow: auto; resize: none; outline: none; background: transparent; color: transparent; caret-color: var(--accent); z-index: 1; }
 #source::placeholder { color: var(--ghost); }
-#source::selection { background: var(--selection); }
+/* The textarea is stacked on the highlighted text: a translucent selection
+   lets that text show through instead of hiding it. */
+#source::selection { background: rgba(59, 130, 246, .28); color: transparent; }
 #highlight .tok-comment { color: var(--faint); }
 #highlight .tok-string { color: #0f766e; }
 #highlight .tok-keyword { color: #7c3aed; font-weight: 600; }
