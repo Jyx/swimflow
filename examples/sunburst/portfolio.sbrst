@@ -1,0 +1,37 @@
+// portfolio.sbrst -- an investment portfolio, four rings deep.
+sunburst "Portfolio" {
+  root "Balanced 60/40";
+
+  Equities: 62 {
+    "North America": 34 {
+      "United States": 28 {
+        "S&P 500 index": 12;
+        Technology: 9;
+        Healthcare: 7;
+      }
+      Canada: 6;
+    }
+    Europe: 20 {
+      "Euro area": 12 {
+        Industrials: 7;
+        Banks: 5;
+      }
+      "United Kingdom": 8;
+    }
+    "Asia-Pacific": 8 {
+      Japan: 5;
+      "Emerging Asia": 3;
+    }
+  }
+  Bonds: 30 {
+    Government: 18 {
+      "US Treasuries": 11;
+      "German Bunds": 7;
+    }
+    Corporate: 12;
+  }
+  Cash: 8 {
+    "Money market": 5;
+    Checking: 3;
+  }
+}

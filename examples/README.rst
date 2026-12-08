@@ -168,6 +168,15 @@ The activity diagrams, in ``activity/``:
    * - ``sunburst/disk-usage.sbrst``
      - what takes space in a checkout
      - a root, nested folders and a flat branch
+   * - ``sunburst/portfolio.sbrst``
+     - an investment portfolio down to single holdings
+     - four levels of depth, percentage values
+   * - ``sunburst/species.sbrst``
+     - two branches of the tree of life
+     - five levels of depth, no values at all, ``width``/``height``
+   * - ``sunburst/api-traffic.sbrst``
+     - where a day of API requests goes
+     - four levels of depth: routes, methods and status codes
    * - ``manifest/editions.mfst``
      - features per product edition
      - column ``group`` values, ``extends`` chains,

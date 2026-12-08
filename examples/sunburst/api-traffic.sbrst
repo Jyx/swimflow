@@ -1,0 +1,44 @@
+// api-traffic.sbrst -- where a day of API requests goes.
+sunburst "API traffic" {
+  root "Requests";
+
+  "Read paths": 6400 {
+    "/users": 2600 {
+      GET: 2400 {
+        "200 OK": 2280;
+        "404 Not Found": 120;
+      }
+      HEAD: 200 {
+        "200 OK": 200;
+      }
+    }
+    "/search": 2200 {
+      GET: 2100 {
+        "200 OK": 2040;
+        "503 Service Unavailable": 60;
+      }
+      POST: 100;
+    }
+    "/health": 1600 {
+      GET: 1600;
+    }
+  }
+  "Write paths": 3100 {
+    "/users": 1300 {
+      POST: 1150 {
+        "201 Created": 1100;
+        "409 Conflict": 50;
+      }
+      PUT: 150 {
+        "204 No Content": 150;
+      }
+    }
+    "/orders": 1800 {
+      POST: 1700 {
+        "201 Created": 1620;
+        "422 Unprocessable Entity": 80;
+      }
+      DELETE: 100;
+    }
+  }
+}

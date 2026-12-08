@@ -1,0 +1,44 @@
+// species.sbrst -- two branches of the tree of life, five rings deep.
+// No values anywhere: a leaf counts 1 and a container takes the sum of
+// its children, so the wedges follow the number of species at each level.
+sunburst "Tree of life" {
+  width = 860;
+  height = 860;
+
+  root "Life";
+
+  Animalia {
+    Chordata {
+      Mammalia {
+        Carnivora {
+          Wolf;
+          Coyote;
+          Jackal;
+          Lion;
+          Tiger;
+        }
+        Primates {
+          "Great apes";
+          Monkeys;
+        }
+      }
+      Aves {
+        Raptors;
+        "Songbirds";
+      }
+    }
+    Arthropoda {
+      Insecta {
+        Beetles;
+        Bees;
+        Ants;
+      }
+    }
+  }
+  Plantae {
+    "Flowering plants" {
+      Eudicots;
+      Monocots;
+    }
+  }
+}
