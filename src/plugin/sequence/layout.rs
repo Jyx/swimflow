@@ -9,7 +9,7 @@
 use crate::core::geom::PixelBox;
 use crate::text::TextMeasurer;
 
-use super::ast::{BlockKind, MessageKind};
+use super::ast::{Attrs, BlockKind, MessageKind};
 use super::model::{Diagram, Item};
 
 /// Space around the drawing.
@@ -60,6 +60,8 @@ pub struct Layout {
 pub struct ParticipantLayout {
     pub label: String,
     pub box_: PixelBox,
+    /// The attributes the renderer reads (`color`, `linecolor`, `textcolor`).
+    pub attrs: Attrs,
 }
 
 /// The vertical dashed line below a participant.
@@ -77,6 +79,8 @@ pub struct MessageLayout {
     pub to: usize,
     pub kind: MessageKind,
     pub text: String,
+    /// The attributes the renderer reads (`color`, `linecolor`, `textcolor`).
+    pub attrs: Attrs,
     /// The box the label is drawn in.
     pub text_box: PixelBox,
     /// The width the label text is wrapped to.
@@ -161,6 +165,7 @@ pub fn layout(diagram: &Diagram, text: &mut TextMeasurer) -> Layout {
         .map(|(participant, box_)| ParticipantLayout {
             label: participant.name.clone(),
             box_: *box_,
+            attrs: participant.attrs.clone(),
         })
         .collect();
 
@@ -269,6 +274,7 @@ impl<'a> Builder<'a> {
                 to: message.to,
                 kind: message.kind,
                 text: message.text.clone(),
+                attrs: message.attrs.clone(),
                 text_box,
                 wrap_width: MAX_LABEL_WIDTH,
                 x1,
@@ -302,6 +308,7 @@ impl<'a> Builder<'a> {
             to: message.to,
             kind: message.kind,
             text: message.text.clone(),
+            attrs: message.attrs.clone(),
             text_box,
             wrap_width: max_width,
             x1,

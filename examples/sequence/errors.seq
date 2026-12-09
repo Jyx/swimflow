@@ -1,0 +1,30 @@
+// errors.seq -- colored messages.
+//
+// A message may carry a [color] list after its quoted text:
+// `color` paints the line, the arrow head and the label,
+// `linecolor` the line and head only, `textcolor` the label only.
+// A message without attributes keeps the default look.
+
+sequence "Login with errors" {
+  participant "User" as user;
+  participant "Client" as client;
+  participant "Server" as server;
+
+  user -> client: "type credentials";
+  client -> server: "POST /login";
+
+  server --> client: "200 OK" [color = "#15803d"];
+  client --> user: "welcome";
+
+  note over client, server: "the happy path is green";
+
+  client -> server: "POST /login (bad password)";
+  server --> client: "401 Unauthorized" [color = "#b91c1c"];
+  client --> user: "login failed" [color = "#b91c1c", textcolor = "#7f1d1d"];
+
+  opt "too many attempts"
+    user -> client: "try again";
+    client -> server: "POST /login";
+    server --> client: "429 Too Many Requests" [linecolor = "#b45309"];
+  end
+}

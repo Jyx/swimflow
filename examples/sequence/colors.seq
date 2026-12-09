@@ -1,0 +1,28 @@
+// colors.seq -- participants with their own colors.
+//
+// A participant may carry a [color] list that paints its header:
+// `color` fills the box, `linecolor` outlines it and `textcolor`
+// colors the label. A participant without attributes keeps the
+// default look.
+
+sequence "Checkout with colors" {
+  participant "Customer" as customer [color = "#f5b7a1"];
+  participant "Web Shop" as shop [color = "#cfe8ff", textcolor = "#1e3a8a"];
+  participant "Payment" as payment [color = "#d9f2d9", linecolor = "#15803d"];
+  participant "Bank" as bank;
+
+  customer -> shop: "add to cart";
+  shop -> payment: "charge 1200";
+  payment -> bank: "authorize";
+  bank --> payment: "approved";
+  payment --> shop: "receipt";
+  shop --> customer: "order confirmed";
+
+  note over shop, payment: "the request phase";
+
+  opt "the card is declined"
+    bank --> payment: "declined";
+    payment --> shop: "402 Payment Required";
+    shop --> customer: "try another card";
+  end
+}

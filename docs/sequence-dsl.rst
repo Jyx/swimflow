@@ -18,17 +18,22 @@ the same binary, with the same fonts and the same output formats.
     document    := block*
     block       := 'sequence' [name] '{' statement* '}'
     statement  := participant | message | note | frame
-    participant := 'participant' name [ 'as' alias ] ';'
-    message    := name operator name ':' text ';'
-    note       := 'note' 'over' name [ ',' name ]* ':' text ';'
+    participant := 'participant' name [ 'as' alias ] [ '[' attrs ']' ] ';'
+    attrs       := attr [ ',' attr ]*
+    attr        := name [ '=' value ]
+    message    := name operator name ':' text [ '[' attrs ']' ] ';'
+    note       := 'note' 'over' name [ ',' name ]* ':' text [ '[' attrs ']' ] ';'
     frame      := frame_kind [ label ] ( '{' statement* '}' | statement* 'end' )
     frame_kind := 'loop' | 'opt' | 'par' | 'alt' | 'else' | 'and' | 'critical' | 'break'
     operator   := '->' | '->>' | '-->' | '--'
 
 * ``name`` is an identifier (``A``, ``order_service``) or a quoted string
   (``"Order Service"``).
-* ``text`` is everything up to the ``;``. A fully quoted text is unquoted;
-  anything else is taken literally. A text may not span lines.
+* ``value`` is an identifier (``red``) or a quoted string (``"#f5b7a1"``).
+* ``text`` is everything up to the ``;``, or up to a ``[`` that follows a
+  fully quoted text (which then starts an attribute list). A fully quoted
+  text is unquoted; anything else is taken literally. A text may not span
+  lines.
 * Comments are ``# …``, ``// …`` and ``/* … */``.
 
 2. Statements
@@ -44,6 +49,32 @@ Participants
 The name is what is drawn above the lifeline; the alias is a short name that
 may be used in messages. A participant that is used but never declared is
 added automatically, with a warning.
+
+A participant may carry a list of attributes in square brackets that paint
+its header:
+
+.. code-block:: text
+
+    participant "Customer" as customer [color = "#f5b7a1"];
+
+.. list-table::
+   :header-rows: 1
+
+   * - Attribute
+     - Meaning
+     - Default
+   * - ``color``
+     - fill of the header box
+     - ``#eef2f7``
+   * - ``linecolor``
+     - outline of the header box
+     - ``#33415c``
+   * - ``textcolor``
+     - color of the label
+     - ``#111827``
+
+An attribute may also be written without a value (a bare flag), and
+``none`` or ``transparent`` removes the paint.
 
 Messages
 ~~~~~~~~
@@ -79,6 +110,29 @@ Messages
 A message from a participant to itself is drawn as a small loop on the
 lifeline.
 
+A message may carry a list of attributes in square brackets, written
+after a quoted text, that color the message:
+
+.. code-block:: text
+
+    orders -> client: "402 Payment Required" [color = "red"];
+
+.. list-table::
+   :header-rows: 1
+
+   * - Attribute
+     - Meaning
+   * - ``color``
+     - the line, the arrow head and the label
+   * - ``linecolor``
+     - the line and the arrow head
+   * - ``textcolor``
+     - the label
+
+A more specific attribute (``linecolor``, ``textcolor``) wins over
+``color``. The list is only read after a quoted text: in an unquoted
+text a ``[`` stays part of the text (``fetch [100..200];``).
+
 Notes
 ~~~~~
 
@@ -87,7 +141,8 @@ Notes
     note over client, orders: "the request phase";
 
 A note is a box with a folded corner. It covers the listed participants; with
-a single participant it is centered on the lifeline.
+a single participant it is centered on the lifeline. The parser accepts an
+attribute list on a note as well; it is kept but not drawn yet.
 
 Frames
 ~~~~~~

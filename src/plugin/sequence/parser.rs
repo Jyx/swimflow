@@ -38,6 +38,9 @@ enum Token {
     Semi,
     LBrace,
     RBrace,
+    LBracket,
+    RBracket,
+    Eq,
     Comma,
     As,
     Text(String),
@@ -55,6 +58,9 @@ impl Token {
             Token::Semi => "';'".to_string(),
             Token::LBrace => "'{'".to_string(),
             Token::RBrace => "'}'".to_string(),
+            Token::LBracket => "'['".to_string(),
+            Token::RBracket => "']'".to_string(),
+            Token::Eq => "'='".to_string(),
             Token::Comma => "','".to_string(),
             Token::As => "'as'".to_string(),
             Token::Text(_) => "a text".to_string(),
@@ -178,6 +184,18 @@ impl<'a> Lexer<'a> {
                 self.bump();
                 Ok(Token::RBrace)
             }
+            b'[' => {
+                self.bump();
+                Ok(Token::LBracket)
+            }
+            b']' => {
+                self.bump();
+                Ok(Token::RBracket)
+            }
+            b'=' => {
+                self.bump();
+                Ok(Token::Eq)
+            }
             b';' => {
                 self.bump();
                 Ok(Token::Semi)
@@ -290,6 +308,12 @@ impl<'a> Lexer<'a> {
                         self.bump();
                         continue;
                     }
+                    if byte == b'[' && self.is_quoted_so_far(start) {
+                        // A `[` right after a fully quoted text starts an
+                        // attribute list, not more text. An unquoted `[`
+                        // stays part of the text.
+                        break;
+                    }
                     if byte == b';' {
                         break;
                     }
@@ -324,6 +348,19 @@ impl<'a> Lexer<'a> {
         };
 
         Ok(Token::Text(text))
+    }
+
+    /// Whether the text read so far (from `start` to the current position,
+    /// ignoring trailing whitespace) is a fully quoted string. A `[` after
+    /// such a text starts an attribute list instead of being part of it.
+    fn is_quoted_so_far(&self, start: usize) -> bool {
+        let mut end = self.pos;
+        while end > start && self.src[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+        end >= start + 2
+            && (self.src[start] == b'"' || self.src[start] == b'\'')
+            && self.src[end - 1] == self.src[start]
     }
 }
 
@@ -500,8 +537,80 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
+        let attrs = self.attrs()?;
         self.expect(&Token::Semi)?;
-        Ok(ast::Participant { name, alias })
+        Ok(ast::Participant { name, alias, attrs })
+    }
+
+    /// An optional attribute list after a text. The text token already
+    /// ended the statement unless a `[` follows, so only a list needs
+    /// its own `;`.
+    fn trailing_attrs(&mut self) -> Result<ast::Attrs, ParseError> {
+        if !matches!(self.token, Token::LBracket) {
+            return Ok(ast::Attrs::default());
+        }
+        let attrs = self.attrs()?;
+        self.expect(&Token::Semi)?;
+        Ok(attrs)
+    }
+
+    /// An optional `[key = value, flag, ...]` list.
+    fn attrs(&mut self) -> Result<ast::Attrs, ParseError> {
+        let mut attrs = Vec::new();
+        if !matches!(self.token, Token::LBracket) {
+            return Ok(ast::Attrs(attrs));
+        }
+        self.advance()?;
+        loop {
+            if matches!(self.token, Token::RBracket) {
+                self.advance()?;
+                return Ok(ast::Attrs(attrs));
+            }
+            let key = match self.token.clone() {
+                Token::Ident(word) => {
+                    self.advance()?;
+                    word
+                }
+                other => {
+                    return self.error(format!(
+                        "expected an attribute name, found {}",
+                        other.describe()
+                    ));
+                }
+            };
+            let value = if matches!(self.token, Token::Eq) {
+                self.advance()?;
+                match self.token.clone() {
+                    Token::Ident(word) => {
+                        self.advance()?;
+                        Some(word)
+                    }
+                    Token::Str(text) => {
+                        self.advance()?;
+                        Some(text)
+                    }
+                    other => {
+                        return self.error(format!(
+                            "expected an attribute value, found {}",
+                            other.describe()
+                        ));
+                    }
+                }
+            } else {
+                None
+            };
+            attrs.push(ast::Attr { key, value });
+            match self.token.clone() {
+                Token::Comma => {
+                    self.advance()?;
+                }
+                Token::RBracket => {}
+                other => {
+                    let found = other.describe();
+                    return self.error(format!("expected ',' or ']', found {found}"));
+                }
+            }
+        }
     }
 
     fn parse_note(&mut self) -> Result<ast::Note, ParseError> {
@@ -519,7 +628,8 @@ impl<'a> Parser<'a> {
         }
         self.expect(&Token::Colon)?;
         let text = self.expect_text()?;
-        Ok(ast::Note { over, text })
+        let attrs = self.trailing_attrs()?;
+        Ok(ast::Note { over, text, attrs })
     }
 
     fn parse_message(&mut self) -> Result<ast::Message, ParseError> {
@@ -536,11 +646,13 @@ impl<'a> Parser<'a> {
         let to = self.name()?;
         self.expect(&Token::Colon)?;
         let text = self.expect_text()?;
+        let attrs = self.trailing_attrs()?;
         Ok(ast::Message {
             from,
             to,
             kind,
             text,
+            attrs,
         })
     }
 
@@ -721,6 +833,85 @@ mod tests {
         let document =
             parse("# a comment\nsequence { // another\n A -> B: x; /* block */ }").unwrap();
         assert_eq!(document.diagrams[0].items.len(), 1);
+    }
+
+    #[test]
+    fn participant_attributes_are_parsed() {
+        let document = parse(
+            "sequence { participant \"Customer\" as customer [color = \"#f5b7a1\", textcolor = red]; }",
+        )
+        .unwrap();
+        match &document.diagrams[0].items[0] {
+            Item::Participant(p) => {
+                assert_eq!(p.name, "Customer");
+                assert_eq!(p.alias.as_deref(), Some("customer"));
+                assert_eq!(p.attrs.get("color"), Some("#f5b7a1"));
+                assert_eq!(p.attrs.get("textcolor"), Some("red"));
+            }
+            other => panic!("expected a participant, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn participants_without_attributes_stay_plain() {
+        let document = parse("sequence { participant Server; }").unwrap();
+        match &document.diagrams[0].items[0] {
+            Item::Participant(p) => assert!(p.attrs.is_empty()),
+            other => panic!("expected a participant, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_broken_attribute_list_is_reported() {
+        let err = parse("sequence { participant A [color = ; }").unwrap_err();
+        assert!(err.to_string().contains("attribute value"), "{err}");
+
+        let err = parse("sequence { participant A [color red]; }").unwrap_err();
+        assert!(err.to_string().contains("','"), "{err}");
+    }
+
+    #[test]
+    fn message_attributes_are_parsed() {
+        let document =
+            parse("sequence { A -> B: \"err\" [color = red, textcolor = \"#111\"]; }").unwrap();
+        match &document.diagrams[0].items[0] {
+            Item::Message(m) => {
+                assert_eq!(m.text, "err");
+                assert_eq!(m.attrs.get("color"), Some("red"));
+                assert_eq!(m.attrs.get("textcolor"), Some("#111"));
+            }
+            other => panic!("expected a message, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_bracket_in_unquoted_text_stays_text() {
+        let document = parse("sequence { A -> B: fetch [100..200]; }").unwrap();
+        match &document.diagrams[0].items[0] {
+            Item::Message(m) => {
+                assert_eq!(m.text, "fetch [100..200]");
+                assert!(m.attrs.is_empty());
+            }
+            other => panic!("expected a message, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_broken_message_attribute_list_is_reported() {
+        let err = parse("sequence { A -> B: \"err\" [color = ; }").unwrap_err();
+        assert!(err.to_string().contains("attribute value"), "{err}");
+    }
+
+    #[test]
+    fn note_attributes_are_parsed_and_kept() {
+        let document = parse("sequence { note over A: \"hi\" [color = red]; }").unwrap();
+        match &document.diagrams[0].items[0] {
+            Item::Note(n) => {
+                assert_eq!(n.text, "hi");
+                assert_eq!(n.attrs.get("color"), Some("red"));
+            }
+            other => panic!("expected a note, got {other:?}"),
+        }
     }
 
     #[test]

@@ -26,6 +26,8 @@ pub struct Participant {
     pub name: String,
     /// The optional alias.
     pub alias: Option<String>,
+    /// The attributes the renderer reads (`color`, `linecolor`, `textcolor`).
+    pub attrs: ast::Attrs,
 }
 
 /// A statement of a resolved diagram.
@@ -45,6 +47,8 @@ pub struct Message {
     pub to: usize,
     pub kind: MessageKind,
     pub text: String,
+    /// The attributes the renderer reads (`color`, `linecolor`, `textcolor`).
+    pub attrs: ast::Attrs,
 }
 
 /// A note over one or more participants.
@@ -53,6 +57,8 @@ pub struct Note {
     /// The participants the note covers.
     pub over: Vec<usize>,
     pub text: String,
+    /// The attributes of the note; kept, not drawn yet.
+    pub attrs: ast::Attrs,
 }
 
 /// A frame grouping statements.
@@ -97,41 +103,14 @@ pub fn build(ast: &ast::Document) -> Document {
         // Declared participants come first, in declaration order.
         for item in &diagram.items {
             if let ast::Item::Participant(declaration) = item {
-                builder.declare(&declaration.name, declaration.alias.clone());
+                builder.declare(
+                    &declaration.name,
+                    declaration.alias.clone(),
+                    declaration.attrs.clone(),
+                );
             }
         }
-
-        let mut items = Vec::new();
-        for item in &diagram.items {
-            match item {
-                ast::Item::Participant(_) => {}
-                ast::Item::Message(message) => {
-                    let from = builder.resolve(&message.from);
-                    let to = builder.resolve(&message.to);
-                    items.push(Item::Message(Message {
-                        from,
-                        to,
-                        kind: message.kind,
-                        text: message.text.clone(),
-                    }));
-                }
-                ast::Item::Note(note) => {
-                    let over = note.over.iter().map(|name| builder.resolve(name)).collect();
-                    items.push(Item::Note(Note {
-                        over,
-                        text: note.text.clone(),
-                    }));
-                }
-                ast::Item::Block(block) => {
-                    items.push(Item::Block(Block {
-                        kind: block.kind,
-                        label: block.label.clone(),
-                        items: builder.items(&block.items),
-                        branches: builder.blocks(&block.branches),
-                    }));
-                }
-            }
-        }
+        let items = builder.items(&diagram.items);
 
         document.warnings.append(&mut builder.warnings);
         document.diagrams.push(Diagram {
@@ -152,16 +131,21 @@ struct Builder {
 }
 
 impl Builder {
-    /// Declare a participant (ignoring a repeated declaration).
-    fn declare(&mut self, name: &str, alias: Option<String>) -> usize {
+    /// Declare a participant. A repeated declaration keeps the first
+    /// position but may add the look of the participant.
+    fn declare(&mut self, name: &str, alias: Option<String>, attrs: ast::Attrs) -> usize {
         let key = name.to_ascii_lowercase();
         if let Some(&index) = self.by_name.get(&key) {
+            if !attrs.is_empty() {
+                self.participants[index].attrs = attrs;
+            }
             return index;
         }
         let index = self.participants.len();
         self.participants.push(Participant {
             name: name.to_string(),
             alias: alias.clone(),
+            attrs,
         });
         self.by_name.insert(key, index);
         if let Some(alias) = alias {
@@ -179,7 +163,7 @@ impl Builder {
         self.warnings.push(format!(
             "unknown participant {name:?}; it was added automatically"
         ));
-        self.declare(name, None)
+        self.declare(name, None, ast::Attrs::default())
     }
 
     /// Resolve a list of statements.
@@ -188,7 +172,11 @@ impl Builder {
         for item in items {
             match item {
                 ast::Item::Participant(declaration) => {
-                    self.declare(&declaration.name, declaration.alias.clone());
+                    self.declare(
+                        &declaration.name,
+                        declaration.alias.clone(),
+                        declaration.attrs.clone(),
+                    );
                 }
                 ast::Item::Message(message) => {
                     let from = self.resolve(&message.from);
@@ -198,6 +186,7 @@ impl Builder {
                         to,
                         kind: message.kind,
                         text: message.text.clone(),
+                        attrs: message.attrs.clone(),
                     }));
                 }
                 ast::Item::Note(note) => {
@@ -205,6 +194,7 @@ impl Builder {
                     out.push(Item::Note(Note {
                         over,
                         text: note.text.clone(),
+                        attrs: note.attrs.clone(),
                     }));
                 }
                 ast::Item::Block(block) => out.push(Item::Block(Block {
@@ -264,6 +254,32 @@ mod tests {
         assert_eq!(document.diagrams[0].participants.len(), 2);
         assert_eq!(document.warnings.len(), 2);
         assert!(document.warnings[0].contains("unknown participant"));
+    }
+
+    #[test]
+    fn participant_attributes_reach_the_model() {
+        let document =
+            model("sequence { participant \"Customer\" as c [color = \"#f5b7a1\"]; c -> A: hi; }");
+        let diagram = &document.diagrams[0];
+        assert_eq!(diagram.participants[0].attrs.get("color"), Some("#f5b7a1"));
+        // A participant that is added implicitly has no attributes.
+        assert!(diagram.participants[1].attrs.is_empty());
+    }
+
+    #[test]
+    fn a_repeated_declaration_can_add_the_look() {
+        let document = model("sequence { loop { c -> A: hi; } participant c [color = red]; }");
+        let diagram = &document.diagrams[0];
+        assert_eq!(diagram.participants[0].attrs.get("color"), Some("red"));
+    }
+
+    #[test]
+    fn message_attributes_reach_the_model() {
+        let document = model("sequence { A -> B: \"err\" [color = red]; }");
+        match &document.diagrams[0].items[0] {
+            Item::Message(m) => assert_eq!(m.attrs.get("color"), Some("red")),
+            other => panic!("expected a message, got {other:?}"),
+        }
     }
 
     #[test]

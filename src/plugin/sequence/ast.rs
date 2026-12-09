@@ -46,6 +46,13 @@ pub enum Item {
     Block(Block),
 }
 
+/// An attribute of a participant: `key = value` or a bare `key`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attr {
+    pub key: String,
+    pub value: Option<String>,
+}
+
 /// A participant declaration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Participant {
@@ -53,6 +60,29 @@ pub struct Participant {
     pub name: String,
     /// An optional short alias usable in messages.
     pub alias: Option<String>,
+    /// The optional `[key = value, ...]` list that paints the header.
+    pub attrs: Attrs,
+}
+
+/// An attribute list: `[key = value, ...]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Attrs(pub Vec<Attr>);
+
+impl Attrs {
+    /// The value of the attribute `key`, if it has one; a later
+    /// attribute wins over an earlier one.
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .rev()
+            .find(|attr| attr.key == key)
+            .and_then(|attr| attr.value.as_deref())
+    }
+
+    /// Whether the list is empty.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 /// A message between two participants.
@@ -63,6 +93,8 @@ pub struct Message {
     pub kind: MessageKind,
     /// The message text (may be empty).
     pub text: String,
+    /// The optional `[key = value, ...]` list that colors the message.
+    pub attrs: Attrs,
 }
 
 /// The arrow style of a message.
@@ -112,6 +144,8 @@ pub struct Note {
     pub over: Vec<String>,
     /// The note text.
     pub text: String,
+    /// The optional `[key = value, ...]` list; kept, not drawn yet.
+    pub attrs: Attrs,
 }
 
 /// A frame grouping a set of statements.

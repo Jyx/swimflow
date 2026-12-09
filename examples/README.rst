@@ -113,6 +113,12 @@ The activity diagrams, in ``activity/``:
    * - ``sequence/frames.seq``
      - nested frames
      - ``loop``, ``alt``/``else``, ``par``, frames closed with ``end``
+   * - ``sequence/colors.seq``
+     - a checkout with colored participants
+     - participant ``color``/``textcolor``/``linecolor`` attributes
+   * - ``sequence/errors.seq``
+     - a login flow with colored messages
+     - message ``color``/``textcolor``/``linecolor`` attributes
    * - ``tree/org-chart.tree``
      - a company organization
      - nested children, per-node ``color``

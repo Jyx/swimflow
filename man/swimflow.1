@@ -320,6 +320,30 @@ The message operators are
 .B else
 and
 .BR and .
+Participants can be given their own colors through attributes in square
+brackets:
+.PP
+.nf
+  participant "Customer" as customer [color = "#f5b7a1"];
+.fi
+.PP
+The attributes are
+.BR color ,
+.BR textcolor ,
+.BR linecolor
+(the fill, the label and the outline of the participant box).
+Messages can be colored the same way, with an attribute list after a
+quoted text:
+.PP
+.nf
+  server --> client: "401 Unauthorized" [color = "#b91c1c"];
+.fi
+.PP
+.B color
+paints the line, the arrow head and the label;
+.BR linecolor ,
+.BR textcolor
+paint the line and the label separately.
 The tree diagram language looks like this:
 .PP
 .nf

@@ -72,19 +72,16 @@ fn draw_participants(
     options: &RenderOptions,
 ) {
     for participant in &layout.participants {
-        svg::rect(
-            out,
-            &participant.box_,
-            PARTICIPANT_FILL,
-            PARTICIPANT_STROKE,
-            " stroke-width=\"1\"",
-        );
+        let fill = paint(participant.attrs.get("color"), PARTICIPANT_FILL);
+        let stroke = paint(participant.attrs.get("linecolor"), PARTICIPANT_STROKE);
+        let color = paint(participant.attrs.get("textcolor"), TEXT_COLOR);
+        svg::rect(out, &participant.box_, fill, stroke, " stroke-width=\"1\"");
         draw_text(
             out,
             text,
             &participant.box_,
             &participant.label,
-            TEXT_COLOR,
+            color,
             options,
             TextAlign::Center,
         );
@@ -166,20 +163,30 @@ fn draw_messages(
         } else {
             ""
         };
+        // `color` is the shorthand: it paints the line, the head and the
+        // label; the specific attributes win over it.
+        let line = paint(
+            message
+                .attrs
+                .get("linecolor")
+                .or_else(|| message.attrs.get("color")),
+            MESSAGE_COLOR,
+        );
+        let color = paint(
+            message
+                .attrs
+                .get("textcolor")
+                .or_else(|| message.attrs.get("color")),
+            TEXT_COLOR,
+        );
 
         if message.is_self {
-            draw_self_message(out, message, style);
+            draw_self_message(out, message, style, line);
         } else {
             svg::line(
-                out,
-                message.x1,
-                message.y,
-                message.x2,
-                message.y,
-                MESSAGE_COLOR,
-                style,
+                out, message.x1, message.y, message.x2, message.y, line, style,
             );
-            draw_head(out, message);
+            draw_head(out, message, line);
         }
 
         if !message.text.is_empty() {
@@ -194,7 +201,7 @@ fn draw_messages(
                 text,
                 &box_,
                 &message.text,
-                TEXT_COLOR,
+                color,
                 options,
                 TextAlign::Left,
             );
@@ -206,7 +213,7 @@ fn draw_messages(
 ///
 /// The head is always drawn solid: only the message line carries the dash
 /// pattern, so a reply (`-->`) has a dotted line but a clean open head.
-fn draw_head(out: &mut String, message: &MessageLayout) {
+fn draw_head(out: &mut String, message: &MessageLayout, line: &str) {
     let direction = if message.x2 >= message.x1 { 1 } else { -1 };
     let tip = message.x2;
     let base = message.x2 - direction * layout::ARROW_LENGTH;
@@ -219,17 +226,17 @@ fn draw_head(out: &mut String, message: &MessageLayout) {
                 (base, message.y - 4),
                 (base, message.y + 4),
             ],
-            MESSAGE_COLOR,
-            MESSAGE_COLOR,
+            line,
+            line,
         );
     } else if message.kind.has_head() {
-        svg::line(out, tip, message.y, base, message.y - 4, MESSAGE_COLOR, "");
-        svg::line(out, tip, message.y, base, message.y + 4, MESSAGE_COLOR, "");
+        svg::line(out, tip, message.y, base, message.y - 4, line, "");
+        svg::line(out, tip, message.y, base, message.y + 4, line, "");
     }
 }
 
 /// A message to oneself: a small loop on the lifeline.
-fn draw_self_message(out: &mut String, message: &MessageLayout, style: &str) {
+fn draw_self_message(out: &mut String, message: &MessageLayout, style: &str, line: &str) {
     let x = message.x1;
     let y = message.y;
     let right = x + layout::SELF_WIDTH;
@@ -238,7 +245,7 @@ fn draw_self_message(out: &mut String, message: &MessageLayout, style: &str) {
     svg::path(
         out,
         &[(x, y), (right, y), (right, bottom), (x, bottom)],
-        MESSAGE_COLOR,
+        line,
         style,
     );
 
@@ -250,8 +257,8 @@ fn draw_self_message(out: &mut String, message: &MessageLayout, style: &str) {
                 (x + layout::ARROW_LENGTH, bottom - 4),
                 (x + layout::ARROW_LENGTH, bottom + 4),
             ],
-            MESSAGE_COLOR,
-            MESSAGE_COLOR,
+            line,
+            line,
         );
     } else if message.kind.has_head() {
         svg::line(
@@ -260,7 +267,7 @@ fn draw_self_message(out: &mut String, message: &MessageLayout, style: &str) {
             bottom,
             x + layout::ARROW_LENGTH,
             bottom - 4,
-            MESSAGE_COLOR,
+            line,
             "",
         );
         svg::line(
@@ -269,7 +276,7 @@ fn draw_self_message(out: &mut String, message: &MessageLayout, style: &str) {
             bottom,
             x + layout::ARROW_LENGTH,
             bottom + 4,
-            MESSAGE_COLOR,
+            line,
             "",
         );
     }
@@ -323,6 +330,17 @@ fn draw_notes(out: &mut String, text: &mut TextMeasurer, layout: &Layout, option
     }
 }
 
+/// A color attribute, with `none`/`transparent` meaning no paint.
+fn paint<'a>(value: Option<&'a str>, default: &'a str) -> &'a str {
+    match value {
+        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
+            "none"
+        }
+        Some(v) if !v.is_empty() => v,
+        _ => default,
+    }
+}
+
 /// Draw a text, honouring the shared text options.
 fn draw_text(
     out: &mut String,
@@ -348,12 +366,19 @@ mod tests {
     use super::super::ast::MessageKind;
     use super::*;
 
+    fn svg_of(source: &str) -> String {
+        let ast = super::super::parser::parse(source).unwrap();
+        let document = super::super::model::build(&ast);
+        render(&document.diagrams[0], &RenderOptions::default())
+    }
+
     fn message(kind: MessageKind) -> MessageLayout {
         MessageLayout {
             from: 0,
             to: 1,
             kind,
             text: String::new(),
+            attrs: Default::default(),
             text_box: PixelBox {
                 x1: 0,
                 y1: 0,
@@ -371,7 +396,7 @@ mod tests {
     #[test]
     fn a_reply_head_is_solid_even_though_the_shaft_is_dashed() {
         let mut out = String::new();
-        draw_head(&mut out, &message(MessageKind::Reply));
+        draw_head(&mut out, &message(MessageKind::Reply), MESSAGE_COLOR);
         assert!(out.contains("<line"), "the head is drawn: {out}");
         assert!(
             !out.contains("stroke-dasharray"),
@@ -384,7 +409,7 @@ mod tests {
         let mut message = message(MessageKind::Reply);
         message.is_self = true;
         let mut out = String::new();
-        draw_self_message(&mut out, &message, " stroke-dasharray=\"4\"");
+        draw_self_message(&mut out, &message, " stroke-dasharray=\"4\"", MESSAGE_COLOR);
         // The loop is dashed, but neither head stroke may be.
         assert!(out.contains("<path"), "the loop is drawn: {out}");
         for line in out.lines().filter(|line| line.contains("<line")) {
@@ -393,5 +418,73 @@ mod tests {
                 "the self head must be solid: {line}"
             );
         }
+    }
+
+    #[test]
+    fn a_colored_participant_paints_its_header() {
+        let svg = svg_of(
+            "sequence { participant \"Customer\" as c [color = \"#f5b7a1\", linecolor = red, \
+             textcolor = blue]; c -> A: hi; }",
+        );
+        assert!(
+            svg.contains("fill=\"#f5b7a1\" stroke=\"red\""),
+            "the header keeps its own colors: {svg}"
+        );
+        assert!(
+            svg.contains("fill=\"blue\">Customer</text>"),
+            "the label keeps its own color: {svg}"
+        );
+    }
+
+    #[test]
+    fn participants_keep_the_default_colors_without_attributes() {
+        let svg = svg_of("sequence { participant A; participant B; A -> B: hi; }");
+        assert!(
+            svg.contains(&format!(
+                "fill=\"{PARTICIPANT_FILL}\" stroke=\"{PARTICIPANT_STROKE}\""
+            )),
+            "the default header is unchanged: {svg}"
+        );
+        assert!(
+            svg.contains(&format!("fill=\"{TEXT_COLOR}\">A</text>")),
+            "{svg}"
+        );
+    }
+
+    #[test]
+    fn a_colored_message_paints_its_line_and_label() {
+        let svg =
+            svg_of("sequence { participant A; participant B; A -> B: \"err\" [color = red]; }");
+        assert!(svg.contains("stroke=\"red\""), "the line is red: {svg}");
+        assert!(
+            svg.contains("fill=\"red\">err</text>"),
+            "the label is red: {svg}"
+        );
+    }
+
+    #[test]
+    fn a_message_line_color_and_text_color_are_separate() {
+        let svg = svg_of(
+            "sequence { participant A; participant B; \
+             A -> B: \"err\" [linecolor = red, textcolor = blue]; }",
+        );
+        assert!(svg.contains("stroke=\"red\""), "the line is red: {svg}");
+        assert!(
+            svg.contains("fill=\"blue\">err</text>"),
+            "the label is blue: {svg}"
+        );
+    }
+
+    #[test]
+    fn messages_keep_the_default_colors_without_attributes() {
+        let svg = svg_of("sequence { participant A; participant B; A -> B: hi; }");
+        assert!(
+            svg.contains(&format!("stroke=\"{MESSAGE_COLOR}\"")),
+            "the default line is unchanged: {svg}"
+        );
+        assert!(
+            svg.contains(&format!("fill=\"{TEXT_COLOR}\">hi</text>")),
+            "the default label is unchanged: {svg}"
+        );
     }
 }
