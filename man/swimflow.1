@@ -2,7 +2,7 @@
 .TH SWIMFLOW 1 "2025" "swimflow" "User Commands"
 .SH NAME
 swimflow \- generate activity/swimlane, sequence, tree, treemap, venn, euler, \
-sankey, sunburst, manifest and gantt diagrams from a text DSL
+sankey, sunburst, manifest, gantt and timing diagrams from a text DSL
 .SH SYNOPSIS
 .B swimflow
 .RI [ options ]
@@ -19,10 +19,10 @@ The
 language is a small DOT-like language, compatible with the reference
 implementation.
 .PP
-Ten diagram types are supported. Each one is a plugin: it owns the reading of
+Eleven diagram types are supported. Each one is a plugin: it owns the reading of
 the source and the drawing, while fonts, PNG/PDF conversion and the HTML
 bundle are shared. The type is detected from the file extension
-.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .mfst ", " .gantt )
+.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .mfst ", " .gantt ", " .timing )
 or from the content of the file, and can be selected explicitly with
 .BR \-\-type .
 Run
@@ -71,7 +71,9 @@ Select the diagram type of the input:
 .B manifest
 (which rows belong to which columns) or
 .B gantt
-(tasks and milestones on a time axis). The type is normally detected
+(tasks and milestones on a time axis) or
+.B timing
+(signal waveforms over time). The type is normally detected
 automatically, so this option is only needed for files with an unusual
 extension or for standard input.
 .TP
@@ -797,6 +799,57 @@ dependencies that decides the end. In an HTML bundle the circle in front of a
 lane folds it, the cross behind a label hides an item, the Time buttons (and
 Shift with the mouse wheel) zoom the time axis, and a download from the live
 preview keeps the folded lanes, the hidden items and the zoom.
+.PP
+The timing language looks like this:
+.PP
+.nf
+timing "SPI write" {
+  unit = ns;
+  clock SCLK [period = 2];
+  signal CS {
+    1 for 2;
+    0 for 18;
+    1 for 2;
+  }
+  signal MOSI {
+    X for 2;
+    1 for 2;
+    0 for 2;
+    X for 16;
+  }
+}
+.fi
+.PP
+Each signal is a row with its name on the left. A
+.B clock
+is a periodic square wave that starts low and repeats every
+.B period
+ticks (it toggles every half period); a
+.B signal
+is a hand-written waveform of levels (
+.BR 0 ,
+.BR 1 ,
+.B X ,
+.B Z
+or a quoted bus value), each held
+.B for
+a number of ticks (one by default).
+.B marker NAME at TIME
+draws a dashed annotation line with its label on top,
+.B region NAME from T1 to T2
+tints a time range across every row or the rows named in
+.BR signals ,
+.B fill
+colours the bus values of a signal or of one segment, and
+.B unit
+names the unit of the times. The diagram is as long as its longest waveform;
+faded grid lines and a time axis run under the rows, and every other row has
+a light band. A long diagram shrinks its ticks to stay readable;
+.B tick = N
+sets the pixels of one tick and
+.B grid = none
+drops the grid lines. Hovering a segment shows its level and its times.
+It is static: there is no runtime and no toolbar.
 .SH EXAMPLES
 The source distribution ships an
 .I examples/
@@ -890,6 +943,13 @@ Render a gantt chart:
     swimflow examples/gantt/project-plan.gantt --bundle plan.html
 .fi
 .PP
+Render a timing diagram:
+.PP
+.nf
+    swimflow examples/timing/spi-write.timing
+    swimflow examples/timing/i2c-write.timing -f png -o i2c.png
+.fi
+.PP
 Render a manifest:
 .PP
 .nf
@@ -944,9 +1004,11 @@ directory). Only files of a known diagram type below it are served:
 .I .sbrst
 (sunburst) and
 .I .mfst
-(manifest) and
+(manifest),
 .I .gantt
-(gantt).
+(gantt) and
+.I .timing
+(timing).
 .TP
 .B SWIMFLOW_HOST
 The interface to bind (default

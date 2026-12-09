@@ -4,7 +4,7 @@ The diagram-type plugin architecture
 .. note::
 
    Built-in types: activity, sequence, tree, treemap, venn, euler, sankey,
-   sunburst, manifest and gantt.
+   sunburst, manifest, gantt and timing.
 
 1. The problem
 --------------
@@ -372,6 +372,35 @@ fold (``.gantt`` files).
 
 The language is documented in `gantt-dsl.rst <gantt-dsl.rst>`_.
 
+4.11 ``timing`` — ``src/plugin/timing/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The eleventh plugin: the waveforms of digital signals over time (``.timing``
+files), the kind seen in a microcontroller datasheet for SPI or I2C. A
+``clock`` is a periodic square wave, a ``signal`` a hand-written waveform of
+levels (``0``, ``1``, ``X``, ``Z`` or a quoted bus value), and a ``marker``
+a dashed annotation line.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``ast.rs``, ``parser.rs``
+     - the syntax tree and a recursive-descent parser over the treemap
+       scanner (``signal CS { 1 for 2; 0 for 8; }``)
+   * - ``model.rs``
+     - segments resolved to times, the clock's square wave generated, the
+       span of the diagram
+   * - ``layout.rs``
+     - one row per signal, the label gutter, one tick at a fixed width
+   * - ``render.rs``
+     - the geometry → SVG with ``core::svg``; the waveform polyline, the
+       ``X``/``Z``/bus boxes, the marker lines
+
+It is static: there is no runtime, no toolbar and no folding. The language is
+documented in `timing-dsl.rst <timing-dsl.rst>`_.
+
 5. Choosing a plugin
 --------------------
 
@@ -382,13 +411,15 @@ The language is documented in `gantt-dsl.rst <gantt-dsl.rst>`_.
    ``.seqdiag``, ``.sdiag`` → sequence; ``.tree``, ``.treediag`` → tree;
    ``.tmap``, ``.treemap`` → treemap; ``.venn`` → venn; ``.elr`` → euler;
    ``.skey``, ``.sankey`` → sankey; ``.sbrst``, ``.sunburst`` → sunburst;
-   ``.mfst``, ``.manifest`` → manifest);
+   ``.mfst``, ``.manifest`` → manifest; ``.gantt`` → gantt; ``.timing`` →
+   timing);
 3. the content of the file (``sequence {`` or a ``participant`` declaration
    → sequence; a ``tree … {`` block header → tree; a ``treemap … {`` block
    header → treemap; a ``venn … {`` block header → venn; an ``euler … {``
    block header → euler; a ``sankey … {`` block header → sankey; a
    ``sunburst … {`` block header → sunburst; a ``manifest … {`` block header
-   → manifest; otherwise activity).
+   → manifest; a ``gantt … {`` block header → gantt; a ``timing … {`` block
+   header → timing; otherwise activity).
 
 ``--list-types`` prints the known types and their descriptions.
 
@@ -440,8 +471,8 @@ Two things made this possible:
 -----------------------------
 
 * **The Neovim syntax file** highlights the activity DSL. Sequence, tree,
-  treemap, venn, euler, sankey, sunburst and manifest syntax files would be
-  separate ``ft`` groups
+  treemap, venn, euler, sankey, sunburst, manifest, gantt and timing syntax
+  files would be separate ``ft`` groups
   (the live preview's editor does highlight all of them).
 * **Cross-file ``ref`` values** are an activity feature. A plugin that wants
   them needs a way to load other files; the interface passes the source, the

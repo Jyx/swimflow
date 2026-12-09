@@ -1,0 +1,31 @@
+// i2c-write.timing -- an I2C write of one byte.
+// SDA falls while SCL is high (START) and rises again while SCL is high
+// (STOP); the markers name the two conditions. The byte on SDA is drawn
+// as a bus value box.
+
+timing "I2C write" {
+  unit = us;
+
+  marker "START" at 1;
+  marker "STOP" at 30;
+
+  signal SCL "Clock" {
+    1 for 2;
+    0 for 4;
+    1 for 4;
+    0 for 4;
+    1 for 4;
+    0 for 4;
+    1 for 4;
+    0 for 4;
+    1 for 2;
+  }
+
+  signal SDA "Data" {
+    1 for 1;
+    0 for 5;
+    "0x48" for 16;
+    0 for 8;
+    1 for 2;
+  }
+}

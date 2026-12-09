@@ -11,9 +11,9 @@ deterministically, and emits **standalone files**: self-contained SVG by
 default, PNG/PDF derived from the same SVG, and an interactive HTML bundle for
 drill-down navigation.
 
-Ten built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
-venn, euler, sankey, sunburst, manifest and gantt (`.diag`, `.seq`, `.tree`,
-`.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`, `.gantt`) — each a plugin that
+Eleven built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
+venn, euler, sankey, sunburst, manifest, gantt and timing (`.diag`, `.seq`, `.tree`,
+`.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`, `.gantt`, `.timing`) — each a plugin that
 owns parsing and drawing; fonts, PNG/PDF conversion and the HTML bundle are
 shared (see [`docs/plugin-architecture.rst`](docs/plugin-architecture.rst)). The
 live-preview server (`swimflow --serve`) edits sources in the browser, with
@@ -26,7 +26,7 @@ node sequence numbers, per-edge exit/entry sides (`from_side`/`to_side`) and
 drill-down (`ref`) across diagrams and files. The
 language references live in [`docs/`](docs/): `dsl.rst` (activity),
 `sequence-dsl.rst`, `tree-dsl.rst`, `treemap-dsl.rst`, `venn-dsl.rst`,
-`euler-dsl.rst`, `manifest-dsl.rst` and `gantt-dsl.rst`, plus
+`euler-dsl.rst`, `manifest-dsl.rst`, `gantt-dsl.rst` and `timing-dsl.rst`, plus
 `architecture.rst`.
 
 ## 2. Diagram types
@@ -99,6 +99,13 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   dependencies that decides the end. In a bundle lanes fold, items hide, the
   time axis zooms (`runtime.js` moves elements; the renderer draws every row
   and every tick level) and the critical path switches on and off.
+* **Timing** (`.timing`, `src/plugin/timing/`): the waveforms of digital
+  signals over time, as in a microcontroller datasheet. A `clock` is a
+  periodic square wave, a `signal` a hand-written waveform of levels (`0`,
+  `1`, `X`, `Z` or a quoted bus value) held `for` a number of ticks, and a
+  `marker` a dashed annotation line at a time. A `region` tints a time
+  range over every row or the rows named in `signals`, and `fill` colours
+  bus values per signal or per segment. Static: no runtime or toolbar.
 
 The live-preview server (`swimflow --serve`, `make serve`) serves one tab per
 diagram type, with session buffers; a download reproduces the view on screen
@@ -116,7 +123,8 @@ src/
   core/               diagram-agnostic services: geometry, SVG primitives,
                       SVG->PNG/PDF, HTML shell, zoom.js, ViewState
   plugin/             the diagram types (activity.rs, sequence/, tree/,
-                      treemap/, venn/, euler/, sankey/, sunburst/, manifest/, gantt/);
+                      treemap/, venn/, euler/, sankey/, sunburst/, manifest/,
+                      gantt/, timing/);
                       each owns ast/parser, and most add
                       model/layout/render plus a runtime.js for the bundle
   plugins/            activity *feature* plugins, e.g. autolane.rs

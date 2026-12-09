@@ -52,7 +52,7 @@ fn the_registry_lists_the_built_in_types() {
         registry.names(),
         vec![
             "sequence", "tree", "treemap", "venn", "euler", "sankey", "sunburst", "manifest",
-            "gantt", "activity"
+            "gantt", "timing", "activity"
         ]
     );
     let sequence = registry.find("sequence").expect("the sequence plugin");
@@ -127,6 +127,12 @@ fn the_registry_describes_every_type() {
     assert!(gantt.claims("GANTT"));
     assert_eq!(registry.type_for_extension("gantt"), Some("gantt"));
 
+    let timing = &types[10];
+    assert_eq!(timing.name, "timing");
+    assert_eq!(timing.source_extension(), "timing");
+    assert!(timing.claims("TIMING"));
+    assert_eq!(registry.type_for_extension("timing"), Some("timing"));
+
     assert_eq!(registry.type_for_extension("seq"), Some("sequence"));
     assert_eq!(registry.type_for_extension("diag"), Some("activity"));
     assert_eq!(registry.type_for_extension("txt"), None);
@@ -165,6 +171,8 @@ fn every_type_has_a_starter_template() {
         .template("manifest")
         .expect("the manifest template");
     assert!(manifest.contains("manifest"), "{manifest}");
+    let timing = registry.template("timing").expect("the timing template");
+    assert!(timing.contains("timing"), "{timing}");
 }
 
 #[test]
@@ -271,6 +279,7 @@ fn every_diagram_type_gets_png_and_pdf_for_free() {
             "sunburst" => "sunburst demo { A: 1 { A1: 1; } }",
             "manifest" => "manifest demo { column a { x; } }",
             "gantt" => "gantt demo { task a at 0 for 2; }",
+            "timing" => "timing demo { signal A { 0 for 2; 1 for 2; } }",
             _ => "diagram demo { A -> B; }",
         };
         let rendered = render(plugin, source, RenderMode::Standalone);

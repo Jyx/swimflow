@@ -6,7 +6,7 @@
 //! describe where things are drawn.
 
 /// An axis-aligned pixel rectangle, matching blockdiag's `Box` `(x1, y1, x2, y2)`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PixelBox {
     pub x1: i32,
     pub y1: i32,

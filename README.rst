@@ -1,7 +1,7 @@
 swimflow
 ========
 
-Activity, sequence, tree, treemap, venn, euler, sankey, sunburst, manifest and gantt diagrams from a small text DSL.
+Activity, sequence, tree, treemap, venn, euler, sankey, sunburst, manifest, gantt and timing diagrams from a small text DSL.
 
 ``swimflow`` is a single static binary. It reads a diagram source, lays it out
 deterministically and writes standalone files: self-contained SVG by default,
@@ -9,7 +9,7 @@ PNG or PDF derived from the same SVG, and an interactive HTML bundle with
 drill-down navigation. The live-preview server edits sources in the browser;
 a download reproduces exactly what is on screen.
 
-Nine diagram types are built in:
+Eleven diagram types are built in:
 
 * activity/swimlane (``.diag``)
 * sequence (``.seq``)
@@ -21,6 +21,7 @@ Nine diagram types are built in:
 * sunburst (``.sbrst``)
 * manifest (``.mfst``)
 * gantt (``.gantt``)
+* timing (``.timing``)
 
 Each type is a plugin that owns its parser and drawing code. Fonts, PNG/PDF
 conversion and the HTML bundle are shared. The activity language is a
@@ -248,6 +249,23 @@ and the critical path can be highlighted. From
 
 In an HTML bundle lanes fold, single items hide and the time axis zooms. The
 complete grammar is in `docs/gantt-dsl.rst <docs/gantt-dsl.rst>`_.
+
+Timing
+~~~~~~
+
+A timing diagram shows the waveforms of digital signals over time, the kind
+you see in a microcontroller datasheet for SPI or I2C. A ``clock`` is a
+periodic square wave, a ``signal`` is a hand-written waveform of levels
+(``0``, ``1``, ``X``, ``Z`` or a bus value), a ``marker`` annotates a
+time, and a ``region`` tints a time range over all rows or some of them
+(``examples/timing/spi-read-phases.timing`` shows the colour options). From ``examples/timing/i2c-write.timing``:
+
+.. include:: examples/timing/i2c-write.timing
+   :literal:
+   :start-line: 6
+
+The diagram is static, like the venn and the sankey. The complete grammar is
+in `docs/timing-dsl.rst <docs/timing-dsl.rst>`_.
 
 Live preview
 ------------

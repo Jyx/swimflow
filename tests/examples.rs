@@ -41,6 +41,7 @@ fn collect_diagrams(dir: &Path, out: &mut Vec<PathBuf>) {
                 | Some("sbrst")
                 | Some("mfst")
                 | Some("gantt")
+                | Some("timing")
         ) {
             out.push(path);
         }

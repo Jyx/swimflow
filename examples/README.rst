@@ -8,7 +8,8 @@ activity/swimlane diagrams, ``sequence/`` holds ``.seq`` sequence diagrams,
 ``venn/`` holds ``.venn`` venn diagrams, ``euler/`` holds ``.elr`` euler
 diagrams, ``sankey/`` holds ``.skey`` sankey diagrams, ``sunburst/`` holds
 ``.sbrst`` sunburst diagrams, ``manifest/`` holds ``.mfst`` manifest
-diagrams and ``gantt/`` holds ``.gantt`` gantt charts. Every file here is covered by
+diagrams, ``gantt/`` holds ``.gantt`` gantt charts and ``timing/`` holds
+``.timing`` timing diagrams. Every file here is covered by
 ``tests/examples.rs``, which builds and renders it (SVG and HTML) to catch
 syntax or layout regressions.
 
@@ -191,6 +192,19 @@ The activity diagrams, in ``activity/``:
    * - ``gantt/project-plan.gantt``
      - a product launch on a calendar
      - ``start`` dates, ``2w`` / ``3d`` durations, ``lag``, ``progress``
+   * - ``timing/spi-write.timing``
+     - an SPI write transfer
+     - ``clock`` with a period, ``X`` and ``Z`` segments, one row per
+       signal
+   * - ``timing/i2c-write.timing``
+     - an I2C write of one byte
+     - hand-written waveforms, a bus value, ``marker`` lines for the
+       START and STOP conditions
+   * - ``timing/spi-read-phases.timing``
+     - the phases of an SPI register read, in colour
+     - ``region`` bands over a time range on all or some rows, ``color``
+       on signals and markers, ``fill`` on bus values, shared ``class``
+       colours
 
 Drill-down and zoom
 -------------------
@@ -615,3 +629,27 @@ draws the chain that decides the end in red. In an HTML bundle the circle in
 front of a lane folds it, the cross behind a label hides one item, **Time +**
 and **Time -** zoom the time axis and **Critical path** switches the
 highlight; a live-preview download keeps what you did.
+
+Timing diagrams
+---------------
+
+The ``timing/`` directory holds timing diagrams: the waveforms of digital
+signals over time, the kind you see in a microcontroller datasheet for SPI
+or I2C. They use the ``.timing`` extension:
+
+.. code-block:: console
+
+   swimflow examples/timing/spi-write.timing             # writes examples/timing/spi-write.svg
+   swimflow examples/timing/i2c-write.timing -f png -o i2c.png
+
+.. include:: timing/i2c-write.timing
+   :literal:
+   :start-line: 6
+
+Each signal is a row with its name on the left. A ``clock`` is a periodic
+square wave (``period`` in ticks, starting low); a ``signal`` is a
+hand-written waveform of levels (``0``, ``1``, ``X``, ``Z`` or a quoted bus
+value), each held ``for`` a number of ticks (one by default).
+``marker NAME at TIME`` draws a dashed annotation line. The diagram is as
+long as its longest waveform. The complete grammar is in
+`../docs/timing-dsl.rst <../docs/timing-dsl.rst>`_.

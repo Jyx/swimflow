@@ -1031,3 +1031,44 @@ fn the_diagram_type_decides_how_a_file_is_rendered() {
     let other = http(addr, "GET", "/api/source?path=notes.txt", "");
     assert!(other.starts_with("HTTP/1.1 400"), "{other}");
 }
+
+#[test]
+fn the_shell_offers_a_timing_tab() {
+    let dir = temp_dir("timing-tab");
+    std::fs::write(dir.join("spi.timing"), "timing { signal A { 0 for 2; } }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let shell = http(addr, "GET", "/", "");
+    assert!(shell.contains("data-type=\"timing\""), "{shell}");
+    assert!(shell.contains("id=\"tree-timing\""), "{shell}");
+    assert!(shell.contains("\"source\":\"timing\""), "{shell}");
+    assert!(shell.contains("spi.timing"), "{shell}");
+}
+
+#[test]
+fn a_timing_file_is_rendered_and_exported() {
+    let dir = temp_dir("timing-render");
+    std::fs::write(dir.join("spi.timing"), "timing { signal A { 0 for 2; } }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let source = "timing \"SPI\" { clock SCLK [period = 2]; signal MOSI { 0 for 2; 1 for 2; } }\n";
+
+    let rendered = http(
+        addr,
+        "POST",
+        "/api/render?path=spi.timing&type=timing",
+        source,
+    );
+    assert!(rendered.starts_with("HTTP/1.1 200"), "{rendered}");
+    assert!(rendered.contains("<svg"), "{rendered}");
+    assert!(rendered.contains("swimflow-timing"), "{rendered}");
+    assert!(rendered.contains("MOSI"), "{rendered}");
+
+    let svg = http_form(
+        addr,
+        "POST",
+        "/api/export?path=spi.timing&format=svg",
+        &form(&[("source", source)]),
+    );
+    assert!(svg.starts_with("HTTP/1.1 200"), "{svg}");
+    assert!(svg.contains("filename=\"spi.svg\""), "{svg}");
+    assert!(svg.contains("swimflow-timing"), "{svg}");
+}

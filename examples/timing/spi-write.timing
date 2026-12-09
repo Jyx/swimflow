@@ -1,0 +1,33 @@
+// spi-write.timing -- an SPI write transfer.
+// The controller pulls CS low, clocks eight bits out on MOSI while SCLK
+// runs, and pulls CS high again; MISO is not driven during a write, so it
+// floats (Z). One MOSI bit lasts one SCLK cycle.
+
+timing "SPI write" {
+  unit = ns;
+
+  clock SCLK [period = 2];
+
+  signal CS "Chip select" {
+    1 for 2;
+    0 for 18;
+    1 for 2;
+  }
+
+  signal MOSI "Data out" {
+    X for 2;
+    1 for 2;
+    0 for 2;
+    1 for 2;
+    1 for 2;
+    0 for 2;
+    1 for 2;
+    0 for 2;
+    0 for 2;
+    X for 4;
+  }
+
+  signal MISO "Data in" {
+    Z for 22;
+  }
+}

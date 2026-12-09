@@ -98,8 +98,8 @@ fn options_and_their_values_are_completed() {
     assert_eq!(
         types,
         vec![
-            "activity", "euler", "gantt", "manifest", "sankey", "sequence", "sunburst", "tree",
-            "treemap", "venn",
+            "activity", "euler", "gantt", "manifest", "sankey", "sequence", "sunburst", "timing",
+            "tree", "treemap", "venn",
         ]
     );
     let mut formats = complete(&dir, &["--format", ""], 2);

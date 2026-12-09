@@ -1,0 +1,56 @@
+// spi-read-phases.timing -- the phases of an SPI register read, in colour.
+//
+// Shows the ways colour can be used in a timing diagram:
+//   * region ... from T to T  tints a time range, across every row or only
+//                             the rows named in `signals`;
+//   * color on a signal       draws its waveform in that colour;
+//   * fill on a signal        colours its bus values; fill on one segment
+//                             overrides it for that value alone;
+//   * class                   gives several statements the same colours;
+//   * color on a marker       colours its dashed line.
+
+timing "SPI register read" {
+  unit = ms;
+
+  // One colour per phase, shared by the region and the bus values.
+  class command [color = "#3d85c6", fill = "#cfe2f3"];
+  class address [color = "#e69138", fill = "#fce5cd"];
+  class data    [color = "#6aa84f", fill = "#d9ead3"];
+  class quiet   [color = "#999999"];
+
+  region "Command" from 2 to 6 [class = command, signals = "CS, SCLK, MOSI"];
+  region "Address" from 6 to 12 [class = address, signals = "SCLK, MOSI, MISO"];
+  region "Data" from 12 to 22 [class = data, signals = "MISO"];
+  region "Wait for IRQ" from 22 to 24 [color = "#cc0000", opacity = .1];
+
+  marker "CS low" at 2 [color = "#3d85c6"];
+  marker "IRQ" at 23 [color = "#cc0000"];
+
+  clock SCLK "Clock" [class = quiet, period = 2];
+
+  signal CS "Chip select" {
+    1 for 2;
+    0 for 20;
+    1 for 2;
+  }
+
+  signal MOSI "Data out" {
+    X for 2;
+    "READ 0x8F" for 4 [class = command];
+    "REG 0x0A" for 6 [class = address];
+    X for 12;
+  }
+
+  signal MISO "Data in" [fill = "#d9ead3"] {
+    Z for 12;
+    "0x5A" for 4;
+    "0xC3" for 4;
+    "CRC" for 2 [fill = "#f4cccc"];
+    Z for 2;
+  }
+
+  signal IRQ "Interrupt" [color = "#cc0000"] {
+    1 for 23;
+    0 for 1;
+  }
+}

@@ -148,7 +148,8 @@ same('re-indenting twice changes nothing', 'activity',
 // that is stable when re-indented again.
 const examples = require('path').join(__dirname, '..', 'examples');
 const TYPES = { diag: 'activity', seq: 'sequence', tree: 'tree', tmap: 'treemap', venn: 'venn',
-  elr: 'euler', skey: 'sankey', sbrst: 'sunburst', mfst: 'manifest', gantt: 'gantt' };
+  elr: 'euler', skey: 'sankey', sbrst: 'sunburst', mfst: 'manifest', gantt: 'gantt',
+  timing: 'timing' };
 for (const dir of fs.readdirSync(examples, { withFileTypes: true })) {
   if (!dir.isDirectory()) continue;
   for (const file of fs.readdirSync(require('path').join(examples, dir.name))) {

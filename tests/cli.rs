@@ -659,6 +659,63 @@ fn a_broken_sunburst_file_reports_its_position() {
 }
 
 #[test]
+fn a_timing_file_is_rendered_as_a_timing_diagram() {
+    let dir = temp_dir("timing");
+    let input = dir.join("spi.timing");
+    std::fs::write(
+        &input,
+        "timing \"SPI\" {\n  clock SCLK [period = 2];\n  signal MOSI { 0 for 2; 1 for 2; }\n}\n",
+    )
+    .unwrap();
+
+    let output = dir.join("spi.svg");
+    let status = Command::new(bin())
+        .arg(&input)
+        .arg("-o")
+        .arg(output.to_str().unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let svg = std::fs::read_to_string(&output).expect("spi.svg should be written");
+    assert!(svg.contains("swimflow-timing"), "{svg}");
+    for label in ["SCLK", "MOSI"] {
+        assert!(svg.contains(label), "{label}: {svg}");
+    }
+
+    // The same source on standard input is detected by its content.
+    let piped = Command::new(bin())
+        .args(["-o", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"timing T {\n  signal A { 0; }\n}\n")
+                .unwrap();
+            child.wait_with_output().unwrap()
+        })
+        .unwrap();
+    assert!(piped.status.success());
+    assert!(String::from_utf8_lossy(&piped.stdout).contains("swimflow-timing"));
+}
+
+#[test]
+fn a_broken_timing_file_reports_its_position() {
+    let dir = temp_dir("timing-broken");
+    let input = dir.join("bad.timing");
+    std::fs::write(&input, "timing {\n  signal A { nope; }\n}\n").unwrap();
+    let output = Command::new(bin()).arg(&input).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("line 2"), "{stderr}");
+}
+
+#[test]
 fn a_broken_euler_file_reports_its_position() {
     let dir = temp_dir("euler-broken");
     let input = dir.join("bad.elr");

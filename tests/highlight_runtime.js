@@ -153,6 +153,15 @@ for (const word of ['manifest', 'group', 'column', 'remove', 'override', 'rowgro
   check(manifestOut.includes('<span class="tok-keyword">' + word + '</span>'), 'the manifest keyword ' + word + ' is highlighted');
 }
 check(!manifestOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for manifest diagrams');
+// The timing grammar knows its block and statement keywords.
+const timingOut = highlight(
+  'timing "SPI" {\n  unit = ns;\n  clock SCLK [period = 2];\n  signal CS { 1 for 2; 0 for 8; }\n  marker "START" at 1;\n  region R from 1 to 2;\n}',
+  'timing'
+);
+for (const word of ['timing', 'clock', 'signal', 'marker', 'for', 'at', 'region', 'from', 'to']) {
+  check(timingOut.includes('<span class="tok-keyword">' + word + '</span>'), 'the timing keyword ' + word + ' is highlighted');
+}
+check(!timingOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for timing diagrams');
 // The activity grammar must not highlight the sequence keywords.
 check(!highlight('sequence { }').includes('<span class="tok-keyword">sequence</span>'),
   'the activity grammar does not know the sequence keywords');

@@ -244,7 +244,7 @@ body.splitting iframe { pointer-events: none; }
 // it is a highlighter, not a parser, and must never throw on partial input.
 // The grammar depends on the diagram type, so the editor can highlight an
 // activity, a sequence, a tree, a treemap, a venn, an euler, a sankey, a
-// sunburst, a manifest or a gantt diagram alike. Exposed on `window` so the Node regression harness can
+// sunburst, a manifest, a gantt or a timing diagram alike. Exposed on `window` so the Node regression harness can
 // exercise it without a DOM.
 // See `tests/highlight_runtime.js`.
 (function (global) {
@@ -302,6 +302,13 @@ body.splitting iframe { pointer-events: none; }
         from: true, after: true, lag: true, for: true, to: true, until: true
       },
       relations: ['->']
+    },
+    timing: {
+      keywords: {
+        timing: true, clock: true, signal: true, marker: true, class: true,
+        for: true, at: true, region: true, from: true, to: true
+      },
+      relations: []
     }
   };
   var NAME_START = /[A-Za-z_]/;
@@ -1968,6 +1975,8 @@ mod tests {
         assert!(html.contains(">Manifest</button>"), "{html}");
         assert!(html.contains("data-type=\"gantt\""), "{html}");
         assert!(html.contains(">Gantt</button>"), "{html}");
+        assert!(html.contains("data-type=\"timing\""), "{html}");
+        assert!(html.contains(">Timing</button>"), "{html}");
         // The tab bar is for navigation; the file extensions only add noise.
         assert!(!html.contains("type-ext"), "{html}");
         assert!(!html.contains(".diag"), "{html}");

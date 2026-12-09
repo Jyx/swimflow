@@ -58,6 +58,7 @@ fn collect_diagrams(dir: &Path, prefix: &Path, out: &mut Vec<PathBuf>) {
                 | Some("sbrst")
                 | Some("mfst")
                 | Some("gantt")
+                | Some("timing")
         ) {
             out.push(
                 path.strip_prefix(prefix)
