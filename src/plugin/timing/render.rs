@@ -8,6 +8,7 @@
 //!
 //! The diagram is static: there is no runtime and no toolbar.
 
+use crate::core::attr::paint;
 use crate::core::geom::PixelBox;
 use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
@@ -207,7 +208,7 @@ fn draw_region(
             y2,
         };
         let extra = format!(" fill-opacity=\"{}\"", svg::fmt(opacity));
-        svg::rect(out, &box_, &color, "none", &extra);
+        svg::rect(out, &box_, color, "none", &extra);
     }
 
     // The label sits in the top band, centred over the region and kept on
@@ -215,9 +216,9 @@ fn draw_region(
     // otherwise.
     if !region.label.is_empty() && !region.runs.is_empty() {
         let box_ = region.label_box;
-        let label_color = paint(region.attr("textcolor"), &color);
+        let label_color = paint(region.attr("textcolor"), color);
         let style = TextStyle {
-            color: &label_color,
+            color: label_color,
             text_as_paths: options.text_as_paths,
             align: TextAlign::Center,
             underline: false,
@@ -291,7 +292,7 @@ fn draw_signal(
         };
         let color = paint(row.attr("textcolor"), TEXT_COLOR);
         let style = TextStyle {
-            color: &color,
+            color,
             text_as_paths: options.text_as_paths,
             align: TextAlign::Right,
             underline: false,
@@ -318,7 +319,7 @@ fn draw_signal(
         .collect();
     let color = paint(row.attr("color"), LINE);
     let style = format!(" stroke-width=\"{WAVE_WIDTH}\"");
-    svg::path(out, &points, &color, &style);
+    svg::path(out, &points, color, &style);
 
     // The X and bus segments are hexagons between the rails, as in a
     // datasheet: the slanted ends of two neighbours cross at the middle, which
@@ -356,7 +357,7 @@ fn draw_signal(
         let room = (box_.width() - 2).max(1) as f32;
         if let Some(value) = layout::fit(text, value, room) {
             let style = TextStyle {
-                color: &text_color,
+                color: text_color,
                 text_as_paths: options.text_as_paths,
                 align: TextAlign::Center,
                 underline: false,
@@ -443,16 +444,14 @@ fn draw_marker(
     ));
     let color = paint(marker.attr("color"), MARKER);
     let extra = svg::dash_style(Some("dashed"));
-    svg::line(
-        out, marker.x, marker.y1, marker.x, marker.y2, &color, &extra,
-    );
+    svg::line(out, marker.x, marker.y1, marker.x, marker.y2, color, &extra);
 
     // The label sits on top of the line (placed by the layout), with a halo
     // so it stays readable.
     let box_ = marker.label_box;
     let color = paint(marker.attr("textcolor"), TEXT_COLOR);
     let style = TextStyle {
-        color: &color,
+        color,
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline: false,
@@ -495,17 +494,6 @@ fn draw_halo(
     ));
     svg::draw_text(out, text, box_, label, &halo);
     out.push_str("</g>\n");
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint(value: Option<&str>, default: &str) -> String {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none".to_string()
-        }
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => default.to_string(),
-    }
 }
 
 #[cfg(test)]

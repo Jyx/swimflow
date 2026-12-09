@@ -5,6 +5,7 @@
 //! and the same `--embed-font` / `--text-as-paths` support as the activity
 //! diagram.
 
+use crate::core::attr::paint;
 use crate::core::geom::PixelBox;
 use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
@@ -327,17 +328,6 @@ fn draw_notes(out: &mut String, text: &mut TextMeasurer, layout: &Layout, option
                 TextAlign::Left,
             );
         }
-    }
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint<'a>(value: Option<&'a str>, default: &'a str) -> &'a str {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none"
-        }
-        Some(v) if !v.is_empty() => v,
-        _ => default,
     }
 }
 

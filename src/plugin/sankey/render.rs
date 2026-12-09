@@ -5,6 +5,7 @@
 //! first node is the lane-header yellow and the rest cycle through the soft
 //! lane colours. A node or flow may override its fill with `color`.
 
+use crate::core::attr::paint;
 use crate::core::geom::PixelBox;
 use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
@@ -202,7 +203,7 @@ fn draw_nodes(out: &mut String, layout: &Layout, options: &RenderOptions) {
         };
         let mut extra = format!(" stroke-width=\"{NODE_STROKE_WIDTH}\"");
         extra.push_str(&svg::dash_style(node.attr("style")));
-        svg::rect(out, &box_, &fill, &stroke, &extra);
+        svg::rect(out, &box_, fill, stroke, &extra);
 
         if href.is_some() {
             out.push_str("</a>\n");
@@ -254,7 +255,7 @@ fn draw_flow_labels(
         let box_ = label_box(center_x, center_y + offset, max_width, line_height);
         let color = paint(flow.attr("textcolor"), TEXT_COLOR);
         let style = TextStyle {
-            color: &color,
+            color,
             text_as_paths: options.text_as_paths,
             align: TextAlign::Center,
             underline: false,
@@ -408,7 +409,7 @@ fn draw_node_labels(
         let color = paint(node.attr("textcolor"), TEXT_COLOR);
         let href = link_of(node, options);
         let style = TextStyle {
-            color: &color,
+            color,
             text_as_paths: options.text_as_paths,
             align,
             underline: href.is_some(),
@@ -467,17 +468,6 @@ fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
     fitted.truncate(fitted.trim_end().len());
     fitted.push_str(dots);
     Some(fitted)
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint(value: Option<&str>, default: &str) -> String {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none".to_string()
-        }
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => default.to_string(),
-    }
 }
 
 fn fill_opacity(flow: &FlowLayout) -> f64 {

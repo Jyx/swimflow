@@ -11,6 +11,7 @@
 //! axis by moving elements around: `data-t0`/`data-t1` on a bar, `data-y` on a
 //! row, `data-x`/`data-t` on a tick or a milestone.
 
+use crate::core::attr::paint;
 use crate::core::geom::PixelBox;
 use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
@@ -110,17 +111,6 @@ fn row_id(row: Row) -> String {
     match row {
         Row::Lane(l) => lane_id(l),
         Row::Item(i) => item_id(i),
-    }
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint(value: Option<&str>, default: &str) -> String {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none".to_string()
-        }
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => default.to_string(),
     }
 }
 
@@ -426,7 +416,8 @@ impl Drawer<'_> {
             self.toggle("gantt-hide", id, l.plot_x - HIDE / 2 - 2, cy, false, true);
         }
 
-        let fill = paint(item.attr("color"), &self.lane_fill(item.lane));
+        let lane_fill = self.lane_fill(item.lane);
+        let fill = paint(item.attr("color"), &lane_fill);
         // The critical path is red in a plain chart; a bundle colors it with
         // the toolbar switch (see `mod.rs`).
         let red = critical && self.diagram.critical_on && !self.interactive;

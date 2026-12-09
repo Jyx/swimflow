@@ -6,6 +6,7 @@
 //! are black. Labels are drawn horizontally in the middle of their segment
 //! and shortened with `...` when they do not fit.
 
+use crate::core::attr::paint;
 use std::f64::consts::{PI, TAU};
 
 use crate::core::geom::PixelBox;
@@ -190,7 +191,7 @@ fn draw_node(
     extra.push_str(&svg::dash_style(node.attr("style")));
 
     if node.depth == 0 {
-        svg::circle(out, layout.cx, layout.cy, node.r1, &fill, &stroke, &extra);
+        svg::circle(out, layout.cx, layout.cy, node.r1, fill, stroke, &extra);
     } else {
         let full = node.span() >= TAU - 1e-6;
         let d = arc_path(
@@ -312,7 +313,7 @@ fn draw_label(
     let color = paint(node.attr("textcolor"), TEXT_COLOR);
     let href = link_of(node, options);
     let style = TextStyle {
-        color: &color,
+        color,
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline: href.is_some(),
@@ -573,17 +574,6 @@ fn fmt_value(value: f64) -> String {
         }
     }
     if text == "-0" { "0".to_string() } else { text }
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint(value: Option<&str>, default: &str) -> String {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none".to_string()
-        }
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => default.to_string(),
-    }
 }
 
 fn fill_opacity(node: &NodeLayout) -> f64 {

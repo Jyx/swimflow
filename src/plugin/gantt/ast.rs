@@ -1,21 +1,6 @@
 //! The syntax tree of the gantt diagram DSL.
 
-/// An attribute: `key = value` or a bare `key`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Attr {
-    pub key: String,
-    pub value: Option<String>,
-}
-
-/// The value of the attribute `key` in `attrs`, if it has one. The last
-/// occurrence wins.
-pub fn attr_value<'a>(attrs: &'a [Attr], key: &str) -> Option<&'a str> {
-    attrs
-        .iter()
-        .rev()
-        .find(|attr| attr.key == key)
-        .and_then(|attr| attr.value.as_deref())
-}
+pub use crate::core::attr::{Attr, attr_value};
 
 /// A time as written: a number, or a date in the calendar form
 /// `YYYY-MM-DD`. The text is kept; the model decides what it means.

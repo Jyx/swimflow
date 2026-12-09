@@ -18,6 +18,8 @@
 //! }
 //! ```
 
+pub use crate::core::attr::Attr;
+
 /// A parsed file: one or more `sequence` blocks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Document {
@@ -44,13 +46,6 @@ pub enum Item {
     Note(Note),
     /// `loop|opt|par|alt|critical [label] { ... }`
     Block(Block),
-}
-
-/// An attribute of a participant: `key = value` or a bare `key`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Attr {
-    pub key: String,
-    pub value: Option<String>,
 }
 
 /// A participant declaration.

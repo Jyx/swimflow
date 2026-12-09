@@ -1,5 +1,8 @@
 //! The syntax tree of the venn diagram DSL.
 
+use crate::core::attr::Attribute;
+pub use crate::core::attr::attr_value;
+
 /// An attribute of a circle: `key = value` or a bare `key`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attr {
@@ -7,6 +10,16 @@ pub struct Attr {
     pub value: Option<String>,
     /// The line the attribute is written on (for diagnostics).
     pub line: usize,
+}
+
+impl Attribute for Attr {
+    fn key(&self) -> &str {
+        &self.key
+    }
+
+    fn value(&self) -> Option<&str> {
+        self.value.as_deref()
+    }
 }
 
 /// An outer circle: a named set with an optional size in percent.
@@ -26,15 +39,6 @@ impl Circle {
     pub fn attr(&self, key: &str) -> Option<&str> {
         attr_value(&self.attrs, key)
     }
-}
-
-/// The value of the attribute `key` in `attrs`, if it has one.
-pub fn attr_value<'a>(attrs: &'a [Attr], key: &str) -> Option<&'a str> {
-    attrs
-        .iter()
-        .rev()
-        .find(|attr| attr.key == key)
-        .and_then(|attr| attr.value.as_deref())
 }
 
 /// The `center` statement: the label and look of the inner circle.

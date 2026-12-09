@@ -5,6 +5,7 @@
 //! yellow; the outer circles cycle through the soft lane colours. Fills are
 //! translucent so every overlap stays visible. Outlines and text are black.
 
+use crate::core::attr::paint;
 use crate::core::geom::PixelBox;
 use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
@@ -142,8 +143,8 @@ fn draw_shape(
         circle.cx,
         circle.cy,
         circle.radius,
-        &fill,
-        &stroke,
+        fill,
+        stroke,
         &extra,
     );
     if href.is_some() {
@@ -392,7 +393,7 @@ fn draw_label(
     let color = paint(circle.attr("textcolor"), TEXT_COLOR);
     let href = link_of(circle, options);
     let style = TextStyle {
-        color: &color,
+        color,
         text_as_paths: options.text_as_paths,
         align: TextAlign::Center,
         underline: href.is_some(),
@@ -464,17 +465,6 @@ fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
     fitted.truncate(fitted.trim_end().len());
     fitted.push_str(dots);
     Some(fitted)
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint(value: Option<&str>, default: &str) -> String {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none".to_string()
-        }
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => default.to_string(),
-    }
 }
 
 /// The `fillopacity` attribute (or its alias `opacity`), clamped to 0..1.

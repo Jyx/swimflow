@@ -12,6 +12,7 @@
 //! Every cell, row and column carries `data-row`/`data-col` so the bundle
 //! runtime (`runtime.js`) can highlight and filter.
 
+use crate::core::attr::paint;
 use crate::core::geom::PixelBox;
 use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
@@ -181,9 +182,9 @@ impl Drawer<'_> {
                 b.width()
             ));
             if group.attr("shape") == Some("roundedbox") {
-                svg::rounded_rect(self.out, &b, GROUP_RADIUS, &fill, LINE, "");
+                svg::rounded_rect(self.out, &b, GROUP_RADIUS, fill, LINE, "");
             } else {
-                svg::rect(self.out, &b, &fill, LINE, "");
+                svg::rect(self.out, &b, fill, LINE, "");
             }
             let inner = inset(&b, PADDING / 2);
             let fitted = fit(self.text, &group.label, inner.width() as f32);
@@ -193,7 +194,7 @@ impl Drawer<'_> {
                 self.label(
                     &inner,
                     &fitted,
-                    &color,
+                    color,
                     TextAlign::Center,
                     is_bold(&group.attrs),
                 );
@@ -316,9 +317,9 @@ impl Drawer<'_> {
             ));
             let linked = self.open_link(column.attr("href"));
             let fill = paint(column.attr("color"), "none");
-            svg::rect(self.out, &b, &fill, GRID, "");
+            svg::rect(self.out, &b, fill, GRID, "");
             let color = paint(column.attr("textcolor"), TEXT_COLOR);
-            self.rotated(&b, &column.label, &color, is_bold(&column.attrs));
+            self.rotated(&b, &column.label, color, is_bold(&column.attrs));
             let mut tip = column.label.clone();
             if let Some(parent) = column.parent {
                 tip.push_str(&format!(
@@ -367,13 +368,13 @@ impl Drawer<'_> {
                 "<g class=\"manifest-rowgroup\" data-group=\"rg{g}\" data-y=\"{}\">\n",
                 b.y1
             ));
-            svg::rect(self.out, &b, &fill, LINE, "");
+            svg::rect(self.out, &b, fill, LINE, "");
             let color = paint(group.attr("textcolor"), TEXT_COLOR);
             let inner = inset(&b, PADDING);
             self.label(
                 &inner,
                 &group.label,
-                &color,
+                color,
                 TextAlign::Left,
                 is_bold(&group.attrs),
             );
@@ -407,7 +408,7 @@ impl Drawer<'_> {
             svg::rect(
                 self.out,
                 &b,
-                &paint(row.attr("color"), stripe),
+                paint(row.attr("color"), stripe),
                 "none",
                 &format!(" class=\"manifest-stripe\" data-w=\"{}\"", b.width()),
             );
@@ -428,7 +429,7 @@ impl Drawer<'_> {
             self.label(
                 &label_box,
                 &row.label,
-                &color,
+                color,
                 TextAlign::Left,
                 is_bold(&row.attrs),
             );
@@ -493,7 +494,7 @@ impl Drawer<'_> {
             self.out.push_str("</g>\n");
             return;
         }
-        glyph(self.out, cell.mark.name(), cx, cy, &color);
+        glyph(self.out, cell.mark.name(), cx, cy, color);
         let from = |from: usize| self.diagram.columns[from].label.clone();
         let why = match cell.mark {
             Mark::None => None,
@@ -727,17 +728,6 @@ fn inset(b: &PixelBox, by: i32) -> PixelBox {
         y1: b.y1,
         x2: b.x2 - by,
         y2: b.y2,
-    }
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint(value: Option<&str>, default: &str) -> String {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none".to_string()
-        }
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => default.to_string(),
     }
 }
 

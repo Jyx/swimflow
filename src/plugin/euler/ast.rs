@@ -1,11 +1,6 @@
 //! The syntax tree of the euler diagram DSL.
 
-/// An attribute of a set: `key = value` or a bare `key`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Attr {
-    pub key: String,
-    pub value: Option<String>,
-}
+pub use crate::core::attr::{Attr, attr_value};
 
 /// An `overlap A, B, ... { ... }` statement: sibling sets and the label for
 /// their shared region.
@@ -57,15 +52,6 @@ impl Set {
     pub fn attr(&self, key: &str) -> Option<&str> {
         attr_value(&self.attrs, key)
     }
-}
-
-/// The value of the attribute `key` in `attrs`, if it has one.
-pub fn attr_value<'a>(attrs: &'a [Attr], key: &str) -> Option<&'a str> {
-    attrs
-        .iter()
-        .rev()
-        .find(|attr| attr.key == key)
-        .and_then(|attr| attr.value.as_deref())
 }
 
 /// A reusable `class NAME [attrs];` definition.

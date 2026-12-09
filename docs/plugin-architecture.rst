@@ -89,6 +89,9 @@ bundle come for free.
    * - Module
      - Contents
      - Why
+   * - ``core/attr.rs``
+     - ``Attr``, ``attr_value``, ``paint``
+     - every diagram type reads ``[key = value]`` lists and colors the same way
    * - ``core/geom.rs``
      - ``PixelBox``
      - a rectangle is not a swimlane concept

@@ -5,6 +5,7 @@
 //! yellow, leaves are white, outlines and text are black. Values are drawn by
 //! default; a bundle can hide them with the value toggle (`runtime.js`).
 
+use crate::core::attr::paint;
 use crate::core::geom::PixelBox;
 use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
@@ -204,8 +205,8 @@ fn draw_node(
     svg::rect(
         out,
         &node.box_,
-        &fill,
-        &stroke,
+        fill,
+        stroke,
         &format!(" stroke-width=\"{width}\""),
     );
 
@@ -255,7 +256,7 @@ fn draw_label(
             &header,
             &node.label,
             label_width,
-            &color,
+            color,
             options,
             TextAlign::Left,
             underline,
@@ -269,7 +270,7 @@ fn draw_label(
                 &header,
                 &value,
                 header.width() as f32,
-                &color,
+                color,
                 options,
                 TextAlign::Right,
                 false,
@@ -311,7 +312,7 @@ fn draw_label(
             &label_box,
             &node.label,
             label_box.width() as f32,
-            &color,
+            color,
             options,
             TextAlign::Center,
             underline,
@@ -324,7 +325,7 @@ fn draw_label(
             &value_box,
             &value,
             value_box.width() as f32,
-            &color,
+            color,
             options,
             TextAlign::Center,
             false,
@@ -338,7 +339,7 @@ fn draw_label(
             &inner,
             &node.label,
             inner.width() as f32,
-            &color,
+            color,
             options,
             TextAlign::Center,
             underline,
@@ -407,17 +408,6 @@ fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
     fitted.truncate(fitted.trim_end().len());
     fitted.push_str(dots);
     Some(fitted)
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint(value: Option<&str>, default: &str) -> String {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none".to_string()
-        }
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => default.to_string(),
-    }
 }
 
 /// The `target` of an external link, as in HTML.

@@ -9,6 +9,7 @@
 //! Because every plugin produces SVG, every plugin gets PNG, PDF and the
 //! interactive HTML bundle for free.
 
+pub mod attr;
 pub mod formats;
 pub mod geom;
 pub mod html;

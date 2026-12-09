@@ -5,6 +5,7 @@
 //! every other node is a white box with a black outline, and the connectors
 //! are black.
 
+use crate::core::attr::paint;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::core::geom::PixelBox;
@@ -158,17 +159,6 @@ fn connector(out: &mut String, class: &str, owner: usize, paths: &[&[(i32, i32)]
 /// The dash pattern of a connector with `edgestyle = dashed`.
 fn dashed_style() -> String {
     svg::dash_style(Some("dashed"))
-}
-
-/// A color attribute, with `none`/`transparent` meaning no paint.
-fn paint(value: Option<&str>, default: &str) -> String {
-    match value {
-        Some(v) if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") => {
-            "none".to_string()
-        }
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => default.to_string(),
-    }
 }
 
 /// The connectors and their labels.
@@ -361,9 +351,9 @@ fn draw_nodes(
             .map(|shape| shape.eq_ignore_ascii_case("roundedbox"))
             .unwrap_or(false);
         if rounded {
-            svg::rounded_rect(out, &node.box_, CORNER_RADIUS, &fill, &stroke, &style);
+            svg::rounded_rect(out, &node.box_, CORNER_RADIUS, fill, stroke, &style);
         } else {
-            svg::rect(out, &node.box_, &fill, &stroke, &style);
+            svg::rect(out, &node.box_, fill, stroke, &style);
         }
 
         let color = paint(node.attr("textcolor"), TEXT_COLOR);
@@ -371,7 +361,7 @@ fn draw_nodes(
             link,
             Some(NodeLink::External(_)) | Some(NodeLink::Section(_))
         );
-        let style = text_style(&color, options, anchored, layout::is_bold(node));
+        let style = text_style(color, options, anchored, layout::is_bold(node));
         svg::draw_text(out, text, &inner_box(node), &node.label, &style);
 
         match link {

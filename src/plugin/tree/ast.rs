@@ -1,11 +1,6 @@
 //! The syntax tree of the tree diagram DSL.
 
-/// An attribute of a node: `key = value` or a bare `key`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Attr {
-    pub key: String,
-    pub value: Option<String>,
-}
+pub use crate::core::attr::{Attr, attr_value};
 
 /// A node of the tree: a leaf or a branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,15 +17,6 @@ impl Node {
     pub fn attr(&self, key: &str) -> Option<&str> {
         attr_value(&self.attrs, key)
     }
-}
-
-/// The value of the attribute `key` in `attrs`, if it has one.
-pub fn attr_value<'a>(attrs: &'a [Attr], key: &str) -> Option<&'a str> {
-    attrs
-        .iter()
-        .rev()
-        .find(|attr| attr.key == key)
-        .and_then(|attr| attr.value.as_deref())
 }
 
 /// The `root` statement of a tree: the label and look of the root node.
