@@ -1094,9 +1094,10 @@ impl ZoneGrid {
         // thinner bands until one fits.
         while best.is_none() && band_for > 0 {
             for top in 0..height.saturating_sub(band_for) {
+                let rows = &self.rows[top..=top + band_for];
+                let columns = (0..width).map(|column| rows.iter().all(|row| row[column] == mask));
                 let mut run = 0;
-                for column in 0..width {
-                    let fits = (top..=top + band_for).all(|row| self.rows[row][column] == mask);
+                for (column, fits) in columns.enumerate() {
                     run = if fits { run + 1 } else { 0 };
                     if run > 0 && best.is_none_or(|(_, _, length)| run > length) {
                         best = Some((top + band_for / 2, column + 1 - run, run));
