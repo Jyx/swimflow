@@ -6,7 +6,6 @@ rust-version = "1.89"
 description = "Diagrams from a text DSL: activity/swimlane, sequence, tree, treemap, venn, euler and manifest"
 license = "Apache-2.0"
 repository = "https://github.com/Jyx/swimflow"
-homepage = "https://github.com/Jyx/swimflow"
 readme = "README.rst"
 keywords = ["diagram", "swimlane", "svg", "text-to-diagram"]
 categories = ["command-line-utilities", "visualization"]
