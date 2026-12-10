@@ -358,9 +358,13 @@ fn walked_span(
         offset
     };
     let (left, right) = (x - walk(-1.0), x + walk(1.0));
-    let width = right - left - 2.0 * LABEL_INSET;
+    let width = right - left - 2.0 * WALK_INSET;
     (width > 1.0).then_some(((left + right) / 2.0, width))
 }
+
+/// Space kept to the outlines of a label walked along its line; small, as
+/// the regions of rotated ellipses are narrow.
+const WALK_INSET: f32 = 2.0;
 
 /// Space between a parent's outline and its label.
 const LABEL_INSET: f32 = 6.0;

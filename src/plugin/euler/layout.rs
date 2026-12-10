@@ -995,17 +995,6 @@ impl Ellipse {
         (x / self.half_w).powi(2) + (y / self.half_h).powi(2) <= 1.0
     }
 
-    /// The distance from the point to the outline, sampled.
-    fn distance(&self, point: [f64; 2]) -> f64 {
-        let [x, y] = self.local(point);
-        (0..OUTLINE_POINTS)
-            .map(|index| {
-                let t = TAU * index as f64 / OUTLINE_POINTS as f64;
-                (x - self.half_w * t.cos()).hypot(y - self.half_h * t.sin())
-            })
-            .fold(f64::INFINITY, f64::min)
-    }
-
     /// Half the size of the box around the rotated ellipse.
     fn half_box(&self) -> (f64, f64) {
         let (sin, cos) = self.angle.to_radians().sin_cos();
@@ -1026,43 +1015,69 @@ fn zone_mask(ellipses: &[Ellipse], point: [f64; 2]) -> u32 {
         .fold(0, |mask, (bit, _)| mask | 1 << bit)
 }
 
-/// The point of the zone `mask` farthest from every outline, and that
-/// distance. A coarse grid finds the best cell, a fine one refines it.
-fn zone_point(ellipses: &[Ellipse], half: (f64, f64), mask: u32) -> ([f64; 2], f64) {
-    let clearance = |point: [f64; 2]| {
-        if zone_mask(ellipses, point) != mask {
-            return f64::NEG_INFINITY;
+/// The height of the band a label needs: a text line and some air.
+const LABEL_LINE: f64 = 16.0;
+
+/// The regions of a group of ellipses on a one-pixel grid, row by row.
+struct ZoneGrid {
+    left: f64,
+    top: f64,
+    rows: Vec<Vec<u32>>,
+}
+
+impl ZoneGrid {
+    fn new(ellipses: &[Ellipse], half: (f64, f64)) -> Self {
+        let (width, height) = (
+            (2.0 * half.0).ceil() as usize,
+            (2.0 * half.1).ceil() as usize,
+        );
+        let rows = (0..=height)
+            .map(|row| {
+                (0..=width)
+                    .map(|column| {
+                        zone_mask(ellipses, [column as f64 - half.0, row as f64 - half.1])
+                    })
+                    .collect()
+            })
+            .collect();
+        ZoneGrid {
+            left: -half.0,
+            top: -half.1,
+            rows,
         }
-        ellipses
-            .iter()
-            .map(|ellipse| ellipse.distance(point))
-            .fold(f64::INFINITY, f64::min)
-    };
-    let mut best = ([0.0, 0.0], f64::NEG_INFINITY);
-    let search = |from: [f64; 2], to: [f64; 2], step: f64, best: &mut ([f64; 2], f64)| {
-        let mut y = from[1];
-        while y <= to[1] {
-            let mut x = from[0];
-            while x <= to[0] {
-                let value = clearance([x, y]);
-                if value > best.1 {
-                    *best = ([x, y], value);
+    }
+
+    /// Where the label of the zone `mask` goes: the middle of the widest
+    /// horizontal run whose whole label band lies in the zone, and half
+    /// that run. Rows nearer the middle of the band win ties, so a label
+    /// does not hug an outline above or below it.
+    fn label_point(&self, mask: u32) -> ([f64; 2], f64) {
+        let band = LABEL_LINE.round() as usize;
+        let height = self.rows.len();
+        let width = self.rows.first().map_or(0, Vec::len);
+        let mut best: Option<(usize, usize, usize)> = None;
+        let mut band_for = band;
+        // A zone too thin for the full band still gets a label: try
+        // thinner bands until one fits.
+        while best.is_none() && band_for > 0 {
+            for top in 0..height.saturating_sub(band_for) {
+                let mut run = 0;
+                for column in 0..width {
+                    let fits = (top..=top + band_for).all(|row| self.rows[row][column] == mask);
+                    run = if fits { run + 1 } else { 0 };
+                    if run > 0 && best.is_none_or(|(_, _, length)| run > length) {
+                        best = Some((top + band_for / 2, column + 1 - run, run));
+                    }
                 }
-                x += step;
             }
-            y += step;
+            band_for /= 2;
         }
-    };
-    let coarse = (half.0.max(half.1) / 60.0).max(1.0);
-    search([-half.0, -half.1], [half.0, half.1], coarse, &mut best);
-    let around = best.0;
-    search(
-        [around[0] - coarse, around[1] - coarse],
-        [around[0] + coarse, around[1] + coarse],
-        coarse / 8.0,
-        &mut best,
-    );
-    (best.0, best.1.max(0.0))
+        let Some((row, from, length)) = best else {
+            return ([0.0, 0.0], 0.0);
+        };
+        let x = self.left + from as f64 + (length as f64 - 1.0) / 2.0;
+        ([x, self.top + row as f64], length as f64 / 2.0)
+    }
 }
 
 /// Lay out four sets that share a region as rotated ellipses.
@@ -1104,6 +1119,7 @@ fn four_ellipse_unit<'a>(
         )
     });
 
+    let grid = ZoneGrid::new(&ellipses, (half_w, half_h));
     let mut regions = Vec::new();
     for &group in component {
         let local_members: Vec<usize> = overlaps[group]
@@ -1114,7 +1130,7 @@ fn four_ellipse_unit<'a>(
         let mask = local_members
             .iter()
             .fold(0, |mask, local| mask | 1 << local);
-        let (point, clearance) = zone_point(&ellipses, (half_w, half_h), mask);
+        let (point, clearance) = grid.label_point(mask);
         let mut region = measure(&overlaps[group].region);
         let limit = clearance.max(0.01) * PAIR_REGION;
         if region.radius > limit {
@@ -1134,7 +1150,7 @@ fn four_ellipse_unit<'a>(
     }
 
     let labels = (0..members.len())
-        .map(|local| Some(zone_point(&ellipses, (half_w, half_h), 1 << local)))
+        .map(|local| Some(grid.label_point(1 << local)))
         .collect();
     let placed: Vec<Placed<'a>> = members
         .into_iter()
@@ -2077,6 +2093,21 @@ mod tests {
         assert_eq!(named(&layout, "E").angle, 0);
         let all = named(&layout, "All");
         assert_eq!(all.members.len(), 4);
+    }
+
+    #[test]
+    fn a_zone_label_sits_on_the_widest_line_of_its_region() {
+        let ellipse = Ellipse {
+            center: [0.0, 0.0],
+            half_w: 100.0,
+            half_h: 40.0,
+            angle: 0.0,
+        };
+        let grid = ZoneGrid::new(&[ellipse], (100.0, 40.0));
+        let (point, half) = grid.label_point(1);
+        // The widest line of an upright ellipse is through its center.
+        assert!(point[0].abs() <= 1.0 && point[1].abs() <= 1.0, "{point:?}");
+        assert!(half > 90.0 && half <= 100.0, "{half}");
     }
 
     #[test]
