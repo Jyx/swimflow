@@ -1,0 +1,30 @@
+// four-skills.elr -- four sets where every combination exists.
+//
+//   swimflow examples/euler/four-skills.elr -o four-skills.svg
+//
+// Circles cannot show all fifteen regions of four sets, so a four-set
+// overlap is drawn with four rotated ellipses. Every region is declared.
+
+euler "Team skills" {
+  class rust [color = "#fde0d0", linecolor = "#c0392b"];
+  class python [color = "#cfe8ff", linecolor = "#33415c"];
+  class web [color = "#fff3c4", linecolor = "#b7950b"];
+  class embedded [color = "#d9f2d9", linecolor = "#2e7d32"];
+
+  Rust [class = rust];
+  Python [class = python];
+  Web [class = web];
+  Embedded [class = embedded];
+
+  overlap Rust, Python { Tooling; }
+  overlap Rust, Web { Wasm; }
+  overlap Rust, Embedded { Firmware; }
+  overlap Python, Web { Django; }
+  overlap Python, Embedded { MicroPython; }
+  overlap Web, Embedded { IoT; }
+  overlap Rust, Python, Web { PyO3; }
+  overlap Rust, Python, Embedded { Probes; }
+  overlap Rust, Web, Embedded { Dashboards; }
+  overlap Python, Web, Embedded { Gateways; }
+  overlap Rust, Python, Web, Embedded { Platform [bold]; }
+}

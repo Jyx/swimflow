@@ -102,6 +102,9 @@ pub struct SetLayout {
     /// circle both are the radius.
     pub half_width: i32,
     pub half_height: i32,
+    /// The clockwise rotation of the shape in degrees around its center.
+    /// Only the ellipses of a four-set overlap are rotated.
+    pub angle: i32,
     /// The line the set starts on (for diagnostics).
     pub line: usize,
 }
@@ -126,6 +129,10 @@ pub fn corner_radius(half_width: i32, half_height: i32) -> i32 {
 /// A measured set, relative to its own center.
 struct Measured<'a> {
     set: &'a Set,
+    /// The curve drawn; the set's own shape unless the layout picks another.
+    shape: Shape,
+    /// The clockwise rotation in degrees.
+    angle: f64,
     /// The radius of the smallest circle around the set's center that holds
     /// the shape; for a circle, its radius.
     radius: f64,
@@ -253,6 +260,14 @@ fn validate_scope(
         ));
     }
 
+    if scope_layout
+        .iter()
+        .any(|&index| layout.sets[index].angle != 0)
+    {
+        validate_zones(sets, overlaps, layout, &scope_layout, layout_parent)?;
+        return validate_children(sets, layout, &scope_layout);
+    }
+
     for first in 0..sets.len() {
         for second in first + 1..sets.len() {
             let a = &layout.sets[scope_layout[first]];
@@ -359,6 +374,11 @@ fn validate_scope(
         }
     }
 
+    validate_children(sets, layout, &scope_layout)
+}
+
+/// Check that nested sets stay inside their parents, then each nested scope.
+fn validate_children(sets: &[Set], layout: &Layout, scope_layout: &[usize]) -> Result<(), String> {
     for (model_index, model_set) in sets.iter().enumerate() {
         let parent_index = scope_layout[model_index];
         let parent = &layout.sets[parent_index];
@@ -465,6 +485,17 @@ const OUTLINE_POINTS: usize = 128;
 /// Points on the outline of a placed set, in order. The polygon is convex.
 fn outline(set: &SetLayout) -> Vec<[f64; 2]> {
     let (cx, cy) = (set.cx as f64, set.cy as f64);
+    if set.angle != 0 {
+        let (sin, cos) = (set.angle as f64).to_radians().sin_cos();
+        let (w, h) = (set.half_width as f64, set.half_height as f64);
+        return (0..OUTLINE_POINTS)
+            .map(|index| {
+                let t = TAU * index as f64 / OUTLINE_POINTS as f64;
+                let (x, y) = (w * t.cos(), h * t.sin());
+                [cx + x * cos - y * sin, cy + x * sin + y * cos]
+            })
+            .collect();
+    }
     let (w, h) = (set.half_width as f64, set.half_height as f64);
     match set.shape {
         Shape::Circle | Shape::Ellipse => {
@@ -505,10 +536,12 @@ fn outline(set: &SetLayout) -> Vec<[f64; 2]> {
 }
 
 /// Whether the point lies inside the set, with a 1px tolerance.
-fn inside(set: &SetLayout, x: f64, y: f64) -> bool {
+pub fn inside(set: &SetLayout, x: f64, y: f64) -> bool {
     let tolerance = 1.0;
-    let dx = (x - set.cx as f64).abs();
-    let dy = (y - set.cy as f64).abs();
+    let (sin, cos) = (-(set.angle as f64)).to_radians().sin_cos();
+    let (rx, ry) = (x - set.cx as f64, y - set.cy as f64);
+    let dx = (rx * cos - ry * sin).abs();
+    let dy = (rx * sin + ry * cos).abs();
     let (w, h) = (set.half_width as f64, set.half_height as f64);
     match set.shape {
         Shape::Circle => dx.hypot(dy) <= set.radius as f64 + tolerance,
@@ -538,8 +571,16 @@ fn contains(outer: &SetLayout, inner: &SetLayout) -> bool {
 /// axis: positive when they are apart, minus the depth when they intersect.
 fn separation(a: &SetLayout, b: &SetLayout) -> f64 {
     // Boxes that are apart settle it without sampling.
-    let gap_x = (a.cx - b.cx).abs() as f64 - (a.half_width + b.half_width) as f64;
-    let gap_y = (a.cy - b.cy).abs() as f64 - (a.half_height + b.half_height) as f64;
+    let half = |set: &SetLayout| {
+        if set.angle == 0 {
+            (set.half_width, set.half_height)
+        } else {
+            (set.radius, set.radius)
+        }
+    };
+    let ((aw, ah), (bw, bh)) = (half(a), half(b));
+    let gap_x = (a.cx - b.cx).abs() as f64 - (aw + bw) as f64;
+    let gap_y = (a.cy - b.cy).abs() as f64 - (ah + bh) as f64;
     let boxes = gap_x.max(gap_y);
     if boxes >= 0.0 {
         return boxes;
@@ -602,7 +643,12 @@ fn units<'a>(sets: &'a [Set], overlaps: &'a [Overlap]) -> Vec<MeasuredUnit<'a>> 
             consumed[index] = true;
             members.push((index, slots[index].take().expect("the member is free")));
         }
-        let unit = if component.len() == 1 && overlaps[component[0]].members.len() == 2 {
+        let four_way = component
+            .iter()
+            .any(|&group| overlaps[group].members.len() == 4);
+        let unit = if four_way {
+            four_ellipse_unit(&component, overlaps, members)
+        } else if component.len() == 1 && overlaps[component[0]].members.len() == 2 {
             let overlap = &overlaps[component[0]];
             let region = measure(&overlap.region);
             let second = members.pop().expect("the pair has a second member");
@@ -910,6 +956,308 @@ fn shared_component_unit<'a>(
         members: placed,
         regions,
         labels,
+    }
+}
+
+/// The four ellipses of a four-set venn diagram, in units of the scale:
+/// center, half-width, half-height and the clockwise rotation in degrees.
+/// They are the usual construction that shows all fifteen regions; each
+/// pair is mirrored about the vertical axis.
+const FOUR_ELLIPSES: [([f64; 2], f64, f64, f64); 4] = [
+    ([-0.147, 0.05], 0.36, 0.225, 40.0),
+    ([-0.047, -0.05], 0.36, 0.225, 40.0),
+    ([0.047, -0.05], 0.36, 0.225, 140.0),
+    ([0.147, 0.05], 0.36, 0.225, 140.0),
+];
+/// The half-width of a four-set ellipse as a multiple of the largest
+/// member radius.
+const FOUR_SCALE: f64 = 2.0;
+
+/// A rotated ellipse in unit-local coordinates.
+#[derive(Clone, Copy)]
+struct Ellipse {
+    center: [f64; 2],
+    half_w: f64,
+    half_h: f64,
+    angle: f64,
+}
+
+impl Ellipse {
+    /// The point in the ellipse's own frame.
+    fn local(&self, point: [f64; 2]) -> [f64; 2] {
+        let (sin, cos) = (-self.angle).to_radians().sin_cos();
+        let (x, y) = (point[0] - self.center[0], point[1] - self.center[1]);
+        [x * cos - y * sin, x * sin + y * cos]
+    }
+
+    fn contains(&self, point: [f64; 2]) -> bool {
+        let [x, y] = self.local(point);
+        (x / self.half_w).powi(2) + (y / self.half_h).powi(2) <= 1.0
+    }
+
+    /// The distance from the point to the outline, sampled.
+    fn distance(&self, point: [f64; 2]) -> f64 {
+        let [x, y] = self.local(point);
+        (0..OUTLINE_POINTS)
+            .map(|index| {
+                let t = TAU * index as f64 / OUTLINE_POINTS as f64;
+                (x - self.half_w * t.cos()).hypot(y - self.half_h * t.sin())
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// Half the size of the box around the rotated ellipse.
+    fn half_box(&self) -> (f64, f64) {
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        let (w, h) = (self.half_w, self.half_h);
+        (
+            (w * w * cos * cos + h * h * sin * sin).sqrt(),
+            (w * w * sin * sin + h * h * cos * cos).sqrt(),
+        )
+    }
+}
+
+/// Which of the ellipses hold the point, one bit each.
+fn zone_mask(ellipses: &[Ellipse], point: [f64; 2]) -> u32 {
+    ellipses
+        .iter()
+        .enumerate()
+        .filter(|(_, ellipse)| ellipse.contains(point))
+        .fold(0, |mask, (bit, _)| mask | 1 << bit)
+}
+
+/// The point of the zone `mask` farthest from every outline, and that
+/// distance. A coarse grid finds the best cell, a fine one refines it.
+fn zone_point(ellipses: &[Ellipse], half: (f64, f64), mask: u32) -> ([f64; 2], f64) {
+    let clearance = |point: [f64; 2]| {
+        if zone_mask(ellipses, point) != mask {
+            return f64::NEG_INFINITY;
+        }
+        ellipses
+            .iter()
+            .map(|ellipse| ellipse.distance(point))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let mut best = ([0.0, 0.0], f64::NEG_INFINITY);
+    let search = |from: [f64; 2], to: [f64; 2], step: f64, best: &mut ([f64; 2], f64)| {
+        let mut y = from[1];
+        while y <= to[1] {
+            let mut x = from[0];
+            while x <= to[0] {
+                let value = clearance([x, y]);
+                if value > best.1 {
+                    *best = ([x, y], value);
+                }
+                x += step;
+            }
+            y += step;
+        }
+    };
+    let coarse = (half.0.max(half.1) / 60.0).max(1.0);
+    search([-half.0, -half.1], [half.0, half.1], coarse, &mut best);
+    let around = best.0;
+    search(
+        [around[0] - coarse, around[1] - coarse],
+        [around[0] + coarse, around[1] + coarse],
+        coarse / 8.0,
+        &mut best,
+    );
+    (best.0, best.1.max(0.0))
+}
+
+/// Lay out four sets that share a region as rotated ellipses.
+///
+/// Circles cannot show every region of four sets, so the layout picks
+/// ellipses instead; the source does not ask for them. The model has
+/// already checked that every region is declared and that the members have
+/// no children.
+fn four_ellipse_unit<'a>(
+    component: &[usize],
+    overlaps: &'a [Overlap],
+    members: Vec<(usize, Measured<'a>)>,
+) -> MeasuredUnit<'a> {
+    let local_of: BTreeMap<usize, usize> = members
+        .iter()
+        .enumerate()
+        .map(|(local, (global, _))| (*global, local))
+        .collect();
+    let scale = FOUR_SCALE
+        * members
+            .iter()
+            .map(|(_, member)| member.radius)
+            .fold(0.0, f64::max)
+        / FOUR_ELLIPSES[0].1;
+    let ellipses: Vec<Ellipse> = FOUR_ELLIPSES
+        .iter()
+        .map(|&(center, half_w, half_h, angle)| Ellipse {
+            center: [center[0] * scale, center[1] * scale],
+            half_w: half_w * scale,
+            half_h: half_h * scale,
+            angle,
+        })
+        .collect();
+    let (half_w, half_h) = ellipses.iter().fold((0.0_f64, 0.0_f64), |(w, h), ellipse| {
+        let (bw, bh) = ellipse.half_box();
+        (
+            w.max(ellipse.center[0].abs() + bw),
+            h.max(ellipse.center[1].abs() + bh),
+        )
+    });
+
+    let mut regions = Vec::new();
+    for &group in component {
+        let local_members: Vec<usize> = overlaps[group]
+            .members
+            .iter()
+            .map(|member| local_of[member])
+            .collect();
+        let mask = local_members
+            .iter()
+            .fold(0, |mask, local| mask | 1 << local);
+        let (point, clearance) = zone_point(&ellipses, (half_w, half_h), mask);
+        let mut region = measure(&overlaps[group].region);
+        let limit = clearance.max(0.01) * PAIR_REGION;
+        if region.radius > limit {
+            let factor = limit / region.radius;
+            scale_measured(&mut region, factor);
+        }
+        region.region = true;
+        regions.push(RegionPlaced {
+            parent: local_members[0],
+            members: local_members,
+            placed: Placed {
+                dx: point[0],
+                dy: point[1],
+                node: region,
+            },
+        });
+    }
+
+    let labels = (0..members.len())
+        .map(|local| Some(zone_point(&ellipses, (half_w, half_h), 1 << local)))
+        .collect();
+    let placed: Vec<Placed<'a>> = members
+        .into_iter()
+        .zip(&ellipses)
+        .map(|((_, mut node), ellipse)| {
+            node.shape = Shape::Ellipse;
+            node.angle = ellipse.angle;
+            node.half_w = ellipse.half_w;
+            node.half_h = ellipse.half_h;
+            node.radius = ellipse.half_w;
+            Placed {
+                dx: ellipse.center[0],
+                dy: ellipse.center[1],
+                node,
+            }
+        })
+        .collect();
+    MeasuredUnit {
+        extent: members_radius(&placed),
+        half_w,
+        half_h,
+        members: placed,
+        regions,
+        labels,
+    }
+}
+
+/// Check a scope with rotated shapes by sampling: the regions drawn must be
+/// exactly the declared ones, and every overlap label must sit in its own.
+fn validate_zones(
+    sets: &[Set],
+    overlaps: &[Overlap],
+    layout: &Layout,
+    scope_layout: &[usize],
+    layout_parent: Option<usize>,
+) -> Result<(), String> {
+    let shapes: Vec<&SetLayout> = scope_layout
+        .iter()
+        .map(|&index| &layout.sets[index])
+        .collect();
+    let mask_at = |x: f64, y: f64| {
+        shapes
+            .iter()
+            .enumerate()
+            .filter(|(_, set)| inside_strict(set, x, y))
+            .fold(0u64, |mask, (bit, _)| mask | 1 << bit)
+    };
+    let points: Vec<[f64; 2]> = shapes.iter().flat_map(|set| outline(set)).collect();
+    let low = points.iter().fold([f64::INFINITY; 2], |low, p| {
+        [low[0].min(p[0]), low[1].min(p[1])]
+    });
+    let high = points.iter().fold([f64::NEG_INFINITY; 2], |high, p| {
+        [high[0].max(p[0]), high[1].max(p[1])]
+    });
+    let mut found = std::collections::BTreeSet::new();
+    let mut y = low[1];
+    while y <= high[1] {
+        let mut x = low[0];
+        while x <= high[0] {
+            found.insert(mask_at(x, y));
+            x += 2.0;
+        }
+        y += 2.0;
+    }
+    let declared: Vec<u64> = overlaps
+        .iter()
+        .map(|overlap| overlap.members.iter().fold(0, |mask, &m| mask | 1 << m))
+        .collect();
+    let names = |mask: u64| {
+        (0..sets.len())
+            .filter(|bit| mask & 1 << bit != 0)
+            .map(|bit| format!("{:?}", sets[bit].label))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    for &mask in &found {
+        if mask.count_ones() >= 2 && !declared.contains(&mask) {
+            return Err(format!(
+                "geometry validation failed: unintended region shared by {}",
+                names(mask)
+            ));
+        }
+    }
+    for &mask in &declared {
+        if !found.contains(&mask) {
+            return Err(format!(
+                "geometry validation failed: the region shared by {} is missing",
+                names(mask)
+            ));
+        }
+    }
+    for region in layout.sets.iter().filter(|set| set.region) {
+        let Some(&owner) = region.members.first() else {
+            continue;
+        };
+        if layout.sets[owner].parent != layout_parent {
+            continue;
+        }
+        let (x, y) = (region.cx as f64, region.cy as f64);
+        let wrong = scope_layout.iter().any(|&index| {
+            region.members.contains(&index) != inside_strict(&layout.sets[index], x, y)
+        });
+        if wrong {
+            return Err(format!(
+                "geometry validation failed: the label {:?} is not in the area it names",
+                region.label
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Whether the point lies inside the set, without a tolerance.
+fn inside_strict(set: &SetLayout, x: f64, y: f64) -> bool {
+    let (sin, cos) = (-(set.angle as f64)).to_radians().sin_cos();
+    let (rx, ry) = (x - set.cx as f64, y - set.cy as f64);
+    let (dx, dy) = (rx * cos - ry * sin, rx * sin + ry * cos);
+    match set.shape {
+        Shape::Circle => dx.hypot(dy) < set.radius as f64,
+        Shape::Ellipse => {
+            (dx / set.half_width as f64).powi(2) + (dy / set.half_height as f64).powi(2) < 1.0
+        }
+        Shape::Rect => inside(set, x, y),
     }
 }
 
@@ -1246,6 +1594,8 @@ fn measure(set: &Set) -> Measured<'_> {
     if set.children.is_empty() {
         return Measured {
             set,
+            shape: set.shape,
+            angle: 0.0,
             radius: requested,
             half_w: requested,
             half_h: requested,
@@ -1264,6 +1614,8 @@ fn measure(set: &Set) -> Measured<'_> {
     let radius = requested.max(fit);
     Measured {
         set,
+        shape: set.shape,
+        angle: 0.0,
         radius,
         half_w: radius,
         half_h: radius,
@@ -1312,6 +1664,8 @@ fn measure_box(set: &Set, requested: f64) -> Measured<'_> {
     };
     Measured {
         set,
+        shape: set.shape,
+        angle: 0.0,
         radius,
         half_w,
         half_h,
@@ -1507,20 +1861,21 @@ fn emit(
         depth,
         parent,
         has_children: !node.units.is_empty(),
-        shape: node.set.shape,
+        shape: node.shape,
         region: node.region,
         members: Vec::new(),
         label_at: None,
         label_room: 0,
         cx: (cx + shift_x).round() as i32,
         cy: (cy + shift_y).round() as i32,
-        radius: if node.set.shape == Shape::Circle {
+        radius: if node.shape == Shape::Circle {
             radius(node.radius)
         } else {
             radius(node.half_w.max(node.half_h))
         },
         half_width: radius(node.half_w),
         half_height: radius(node.half_h),
+        angle: node.angle.round() as i32,
         line: node.set.line,
     });
     for child in &node.units {
@@ -1702,6 +2057,42 @@ mod tests {
         // Each label is outside the third circle.
         let ab = named(&layout, "AB");
         assert!(distance(ab, named(&layout, "C")) > named(&layout, "C").radius as f64);
+    }
+
+    #[test]
+    fn four_sets_that_share_a_region_become_rotated_ellipses() {
+        let layout = checked(
+            "euler { A; B; C; D; E; \
+             overlap A, B {x;} overlap A, C {x;} overlap A, D {x;} overlap B, C {x;} \
+             overlap B, D {x;} overlap C, D {x;} overlap A, B, C {x;} overlap A, B, D {x;} \
+             overlap A, C, D {x;} overlap B, C, D {x;} overlap A, B, C, D { All; } }",
+        );
+        for label in ["A", "B", "C", "D"] {
+            let set = named(&layout, label);
+            assert_eq!(set.shape, Shape::Ellipse, "{set:?}");
+            assert_ne!(set.angle, 0, "{set:?}");
+        }
+        // A set outside the overlap keeps its circle.
+        assert_eq!(named(&layout, "E").shape, Shape::Circle);
+        assert_eq!(named(&layout, "E").angle, 0);
+        let all = named(&layout, "All");
+        assert_eq!(all.members.len(), 4);
+    }
+
+    #[test]
+    fn zone_validation_detects_a_missing_region() {
+        let source = "euler { A; B; C; D; \
+             overlap A, B {x;} overlap A, C {x;} overlap A, D {x;} overlap B, C {x;} \
+             overlap B, D {x;} overlap C, D {x;} overlap A, B, C {x;} overlap A, B, D {x;} \
+             overlap A, C, D {x;} overlap B, C, D {x;} overlap A, B, C, D { All; } }";
+        let document = model::build(&parse(source).unwrap()).unwrap();
+        let mut layout = layout(&document.diagrams[0]);
+        layout.sets[0].cx -= 1_000;
+        let err = validate(&document.diagrams[0], &layout).unwrap_err();
+        assert!(
+            err.contains("is missing") || err.contains("not in the area"),
+            "{err}"
+        );
     }
 
     #[test]

@@ -230,11 +230,11 @@ fn resolve_overlaps(
                 ));
             }
         }
-        if members.len() > 3 {
+        if members.len() > 4 {
             return Err(format!(
-                "line {}: a {}-way overlap with one shared region cannot be represented \
-                 by circle curves without adding regions the source does not declare; \
-                 at most three sets can share one region",
+                "line {}: a {}-way overlap with one shared region cannot be drawn without \
+                 adding regions the source does not declare; at most four sets can share \
+                 one region",
                 overlap.line,
                 members.len()
             ));
@@ -321,7 +321,63 @@ fn resolve_overlaps(
             }
         }
     }
+    for overlap in overlaps.iter().filter(|overlap| overlap.members.len() == 4) {
+        check_four_way(overlap, &overlaps, sets)?;
+    }
     Ok(overlaps)
+}
+
+/// Check a four-set overlap. It is drawn as four ellipses that show every
+/// one of the fifteen regions, so the source must name each of them, and
+/// the four sets must not take part in other overlaps or have children.
+fn check_four_way(overlap: &Overlap, overlaps: &[Overlap], sets: &[Set]) -> Result<(), String> {
+    let m = &overlap.members;
+    for &index in m {
+        if !sets[index].children.is_empty() {
+            return Err(format!(
+                "line {}: {:?} is in a four-set overlap and cannot contain other sets",
+                overlap.line, sets[index].name
+            ));
+        }
+    }
+    let mut subsets: Vec<Vec<usize>> = Vec::new();
+    for mask in 1u32..15 {
+        if mask.count_ones() >= 2 {
+            subsets.push(
+                (0..4)
+                    .filter(|bit| mask & (1 << bit) != 0)
+                    .map(|bit| m[bit])
+                    .collect(),
+            );
+        }
+    }
+    for subset in &subsets {
+        let declared = overlaps.iter().any(|other| {
+            other.members.len() == subset.len() && subset.iter().all(|i| other.members.contains(i))
+        });
+        if !declared {
+            let names: Vec<String> = subset
+                .iter()
+                .map(|&i| format!("{:?}", sets[i].name))
+                .collect();
+            return Err(format!(
+                "line {}: four sets that share a region also share one of {}; declare it \
+                 with overlap {} {{ ... }}",
+                overlap.line,
+                names.join(" and "),
+                names.join(", ")
+            ));
+        }
+    }
+    if let Some(other) = overlaps.iter().find(|other| {
+        other.members.iter().any(|i| m.contains(i)) && other.members.iter().any(|i| !m.contains(i))
+    }) {
+        return Err(format!(
+            "line {}: the sets of the four-set overlap on line {} cannot overlap other sets",
+            other.line, overlap.line
+        ));
+    }
+    Ok(())
 }
 
 /// Resolve explicit disjoint statements and reject contradictory overlaps.
@@ -517,15 +573,39 @@ mod tests {
         assert_eq!(document.diagrams[0].sets[0].overlaps[0].region.size, 20.0);
     }
 
+    const FOUR: &str = "euler { A; B; C; D; \
+        overlap A, B {x;} overlap A, C {x;} overlap A, D {x;} overlap B, C {x;} \
+        overlap B, D {x;} overlap C, D {x;} overlap A, B, C {x;} overlap A, B, D {x;} \
+        overlap A, C, D {x;} overlap B, C, D {x;} overlap A, B, C, D { All; } }";
+
     #[test]
-    fn a_four_way_overlap_is_rejected_by_the_circle_backend() {
+    fn a_five_way_overlap_is_rejected() {
+        let ast = parse("euler { A; B; C; D; E; overlap A, B, C, D, E { All; } }").unwrap();
+        let err = build(&ast).unwrap_err();
+        assert!(err.contains("at most four"), "{err}");
+    }
+
+    #[test]
+    fn a_four_way_overlap_needs_every_smaller_region() {
         let ast = parse("euler { A; B; C; D; overlap A, B, C, D { All; } }").unwrap();
         let err = build(&ast).unwrap_err();
-        assert!(
-            err.contains("cannot be represented by circle curves"),
-            "{err}"
-        );
-        assert!(err.contains("at most three"), "{err}");
+        assert!(err.contains("overlap \"A\", \"B\" {"), "{err}");
+
+        let document = model(FOUR);
+        assert_eq!(document.diagrams[0].overlaps.len(), 11);
+    }
+
+    #[test]
+    fn a_four_way_overlap_keeps_its_sets_to_itself() {
+        let source = FOUR
+            .replace("A; B;", "A; B; E;")
+            .replace("} }", "} overlap A, E {y;} }");
+        let err = build(&parse(&source).unwrap()).unwrap_err();
+        assert!(err.contains("cannot overlap other sets"), "{err}");
+
+        let source = FOUR.replace("A; B;", "A { X; } B;");
+        let err = build(&parse(&source).unwrap()).unwrap_err();
+        assert!(err.contains("cannot contain other sets"), "{err}");
     }
 
     #[test]

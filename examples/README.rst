@@ -155,6 +155,9 @@ The activity diagrams, in ``activity/``:
    * - ``euler/team-work.elr``
      - three teams with work in common and a part shared by all three
      - ``overlap A, B, C { All; }`` with every pair declared, ``class`` colors
+   * - ``euler/four-skills.elr``
+     - four skills where every combination exists
+     - ``overlap A, B, C, D { All; }`` drawn as rotated ellipses
    * - ``euler/layered-architecture.elr``
      - a system drawn as stacked layers of parts
      - ``shape = rect`` / ``ellipse``, ``arrange = row`` / ``column``, a rect
@@ -412,6 +415,7 @@ as the other types:
    swimflow examples/euler/animal-classes.elr --bundle animals.html --embed-font
    swimflow examples/euler/pet-owners.elr                # overlapping sets
    swimflow examples/euler/team-work.elr                 # a middle region of three
+   swimflow examples/euler/four-skills.elr               # four sets as ellipses
    swimflow examples/euler/layered-architecture.elr      # rect and ellipse sets
 
 .. include:: euler/animal-classes.elr

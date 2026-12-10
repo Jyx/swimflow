@@ -12,7 +12,7 @@ use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
 use crate::text::TextMeasurer;
 
-use super::layout::SetLayout;
+use super::layout::{SetLayout, inside};
 use super::model::{Diagram, Shape};
 
 /// Fill of the outermost sets.
@@ -133,8 +133,13 @@ fn shape_data(set: &SetLayout) -> String {
     if set.shape == Shape::Circle || set.region {
         return String::new();
     }
+    let angle = if set.angle != 0 {
+        format!(" data-angle=\"{}\"", set.angle)
+    } else {
+        String::new()
+    };
     format!(
-        " data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\"",
+        " data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\"{angle}",
         set.shape.name(),
         set.half_width,
         set.half_height
@@ -153,11 +158,18 @@ fn draw_outline(out: &mut String, set: &SetLayout, fill: &str, stroke: &str, ext
             };
             svg::rounded_rect(out, &box_, set.corner(), fill, stroke, extra);
         }
-        Shape::Ellipse => out.push_str(&format!(
-            "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{fill}\" \
-             stroke=\"{stroke}\"{extra}/>\n",
-            set.cx, set.cy, set.half_width, set.half_height
-        )),
+        Shape::Ellipse => {
+            let rotate = if set.angle != 0 {
+                format!(" transform=\"rotate({} {} {})\"", set.angle, set.cx, set.cy)
+            } else {
+                String::new()
+            };
+            out.push_str(&format!(
+                "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\"{rotate} fill=\"{fill}\" \
+                 stroke=\"{stroke}\"{extra}/>\n",
+                set.cx, set.cy, set.half_width, set.half_height
+            ));
+        }
     }
 }
 
@@ -269,6 +281,10 @@ fn region_span(region: &SetLayout, sets: &[SetLayout], line_height: f32) -> (f32
     let scope = sets[owner].parent;
     let (x, y) = (region.cx as f32, region.cy as f32);
     let lines = [y - line_height / 2.0, y + line_height / 2.0];
+    let in_scope = |set: &SetLayout| !set.region && set.parent == scope;
+    if sets.iter().any(|set| in_scope(set) && set.angle != 0) {
+        return walked_span(region, sets, &lines, in_scope).unwrap_or(fallback);
+    }
     // The half-width of a shape at both edges of the text line, if it
     // covers both.
     let half = |set: &SetLayout| {
@@ -311,6 +327,39 @@ fn region_span(region: &SetLayout, sets: &[SetLayout], line_height: f32) -> (f32
     } else {
         fallback
     }
+}
+
+/// The span of a label line in a scope with rotated shapes: walk left and
+/// right from the label point while both edges of the line stay in the
+/// same region.
+fn walked_span(
+    region: &SetLayout,
+    sets: &[SetLayout],
+    lines: &[f32; 2],
+    in_scope: impl Fn(&SetLayout) -> bool,
+) -> Option<(f32, f32)> {
+    let mask = |x: f32, y: f32| {
+        sets.iter()
+            .enumerate()
+            .filter(|(_, set)| in_scope(set) && inside(set, x as f64, y as f64))
+            .fold(0u64, |mask, (bit, _)| mask | 1 << (bit % 64))
+    };
+    let x = region.cx as f32;
+    let target = mask(x, region.cy as f32);
+    let same = |x: f32| lines.iter().all(|&y| mask(x, y) == target);
+    if !same(x) {
+        return None;
+    }
+    let walk = |sign: f32| {
+        let mut offset = 0.0;
+        while offset < 2_000.0 && same(x + sign * (offset + 1.0)) {
+            offset += 1.0;
+        }
+        offset
+    };
+    let (left, right) = (x - walk(-1.0), x + walk(1.0));
+    let width = right - left - 2.0 * LABEL_INSET;
+    (width > 1.0).then_some(((left + right) / 2.0, width))
 }
 
 /// Space between a parent's outline and its label.
@@ -595,6 +644,20 @@ mod tests {
         for label in ["A", "B", "C", "D"] {
             assert!(svg.contains(&format!(">{label}</text>")), "{label}: {svg}");
         }
+    }
+
+    #[test]
+    fn four_overlapping_sets_are_drawn_as_rotated_ellipses() {
+        let svg = svg_of(
+            "euler { A; B; C; D; \
+             overlap A, B {x;} overlap A, C {x;} overlap A, D {x;} overlap B, C {x;} \
+             overlap B, D {x;} overlap C, D {x;} overlap A, B, C {x;} overlap A, B, D {x;} \
+             overlap A, C, D {x;} overlap B, C, D {x;} overlap A, B, C, D { All; } }",
+        );
+        assert_eq!(svg.matches("<ellipse").count(), 4, "{svg}");
+        assert_eq!(svg.matches("transform=\"rotate(").count(), 4, "{svg}");
+        assert_eq!(svg.matches("data-angle=").count(), 4, "{svg}");
+        assert!(!svg.contains("<circle"), "{svg}");
     }
 
     #[test]

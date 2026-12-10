@@ -170,10 +170,7 @@ fn a_three_way_overlap_without_its_pairs_is_reported_instead_of_drawn_incorrectl
     let source = "euler { A; B; C; D; overlap A, B, C, D { All; } }";
     let ast = parser::parse(source).expect("parse");
     let err = model::build(&ast).expect_err("unsupported geometry");
-    assert!(
-        err.contains("cannot be represented by circle curves"),
-        "{err}"
-    );
+    assert!(err.contains("four sets that share a region"), "{err}");
 }
 
 const THREE_WAY: &str = "euler {

@@ -66,7 +66,8 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   siblings may overlap, other non-circle overlaps are rejected.
   A set may belong to several two-set overlap groups. A three-set
   overlap is accepted when every pair of it has its own overlap statement;
-  four or more sets in one overlap are rejected by the circle backend. `disjoint A, B;` declares an empty intersection. The
+  four sets in one overlap (with every smaller combination declared) are
+  drawn as rotated ellipses, and five or more are rejected. `disjoint A, B;` declares an empty intersection. The
   outermost sets sit next to each other. A parent grows until its children fit. `class
   NAME [attrs];` and `[class = NAME]` work like the venn diagram's classes.
   Static: no runtime or toolbar.

@@ -60,8 +60,9 @@ few real intersections.
   share a region and labels that region:
   ``overlap "Cat owners", "Dog owners" { Both; }``. Three siblings may share
   one region, ``overlap A, B, C { All; }``, when each of their pairs is
-  declared too (see section 3); four or more are rejected by the circle
-  geometry. ``overlaps`` is accepted as an alias. The names must
+  declared too (see section 3). Four siblings may share one region when every
+  smaller combination is declared too; they are then drawn as ellipses.
+  Five or more are rejected. ``overlaps`` is accepted as an alias. The names must
   be distinct direct children of that block. A set may belong to more than one
   overlap group in a scope, so it can have several distinct intersections.
   The body describes an intersection label; it does not create another set.
@@ -269,8 +270,25 @@ diagram (``r_a + r_b - 1.0 * min(r_a, r_b)``), and every label sits in its
 own area: the middle label inside all three circles, a pair's label outside
 the third circle, and a set's own label in the part that only it covers.
 
-A single overlap naming four or more sets is rejected. Circles cannot draw
-such a region without also adding regions of three that the source does not
+Circles cannot show every region of four sets, so a four-set overlap is
+drawn with four rotated ellipses instead. The layout picks the shape; the
+source does not ask for it. The ellipses show all fifteen regions, so the
+source must declare every one of them: the six pairs, the four triples and
+the region of all four. The four sets may not overlap any other set and may
+not contain sets of their own. A missing combination is reported with the
+statement that declares it:
+
+.. code-block:: text
+
+    euler "Team skills" {
+      Rust; Python; Web; Embedded;
+      overlap Rust, Python { Tooling; }
+      // ... the other five pairs and the four triples ...
+      overlap Rust, Python, Web, Embedded { Platform; }
+    }
+
+A single overlap naming five or more sets is rejected. No shape the layout
+knows can draw such a region without adding regions the source does not
 declare, and reporting an error is safer than drawing a different
 relationship.
 
@@ -434,7 +452,8 @@ top-level sets that do not overlap, each with its own nested sets, and grows
 the canvas with ``width``/``height``. ``examples/euler/pet-owners.elr`` has two
 sets with one real shared region next to a third that stays separate.
 ``examples/euler/team-work.elr`` has three sets with a labelled middle
-region. ``examples/euler/layered-architecture.elr`` nests rect layers in a
+region. ``examples/euler/four-skills.elr`` has four sets drawn as ellipses
+with every region labelled. ``examples/euler/layered-architecture.elr`` nests rect layers in a
 column, with two overlapping rect parts and an ellipse group:
 
 .. code-block:: console
@@ -443,4 +462,5 @@ column, with two overlapping rect parts and an ellipse group:
    swimflow examples/euler/deployment-targets.elr --bundle targets.html --embed-font
    swimflow examples/euler/pet-owners.elr -o pet-owners.svg
    swimflow examples/euler/team-work.elr -o team-work.svg
+   swimflow examples/euler/four-skills.elr -o four-skills.svg
    swimflow examples/euler/layered-architecture.elr -o layers.svg
