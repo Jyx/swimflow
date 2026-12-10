@@ -27,6 +27,7 @@ formats as the other types. The whole tree is drawn as **one SVG**.
     tree      := 'tree' [name] '{' statement* '}'
     statement := 'root' [name] [attrs] ( ';' | '{' node* '}' )
                | word '=' value ';'              # a diagram attribute
+               | name '->' name ('->' name)* [attrs] ';'   # a link
                | node
     node      := name [attrs] ( ';' | '{' node* '}' )
     attrs     := '[' [ attr ( ',' attr )* ] ']'
@@ -98,6 +99,9 @@ children (a branch). Attributes before the brace are legal here.
      - end the connector into the node in an arrowhead on the node's edge (off
        by default, unless the tree says ``arrows = yes;``; ``arrow = false`` turns
        it off)
+   * - ``id``
+     - a name for the node that links (``a -> b``) refer to; optional,
+       and must be unique within the tree
    * - ``collapsed``
      - start with the children folded away (``collapsed = false`` unfolds)
    * - ``ref``
@@ -107,6 +111,69 @@ children (a branch). Attributes before the brace are legal here.
 Unknown attributes are preserved. A ``ref`` to an unknown tree or to another
 file (``other.tree#id``, not supported yet) is reported as a warning and drawn
 as a disabled link.
+
+Links
+~~~~~
+
+``a -> b [attrs];`` inside a ``tree`` block draws a helper arrow from the
+node with ``id = a`` to the node with ``id = b``. The nodes need not be
+related: the arrow annotates the tree and takes no part in the layout. It
+starts and ends on the border of its nodes, never inside them, and is drawn
+over any node it crosses (``layer = under`` draws it under the nodes
+instead); a label is always drawn on top. ``a -> b -> c`` draws one
+arrow per ``->``, all with the same attributes. ``->`` needs no spaces
+around it.
+
+The ends are always ``id`` values, never node names, since names may repeat.
+An unknown id, an id used by two nodes and a link from a node to itself are
+errors.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Attribute
+     - Meaning
+   * - ``edgestyle``
+     - ``dotted``, ``dashed`` or a dash pattern (default solid)
+   * - ``color``
+     - the color of the line and the arrowhead (default black)
+   * - ``arrow``
+     - the arrowhead at ``b``; on by default, ``arrow = no`` turns it off
+   * - ``from_side``, ``to_side``
+     - ``top``, ``bottom``, ``left`` or ``right`` (case-insensitive): the end
+       sits in the middle of that side of its node. Any other value is an
+       error
+   * - ``bend``
+     - draw a smooth curve instead of a straight line. A bare ``bend`` bows
+       out by a fifth of the distance between the ends; ``bend = 40`` bows
+       out 40 pixels to the left of the direction of travel and
+       ``bend = -40`` to the right. ``bend = no`` (or ``0``) is straight;
+       any other value is an error
+   * - ``angled``
+     - route the arrow with right angles instead (it wins over ``bend``)
+   * - ``layer``
+     - ``over`` (default) or ``under``: whether the arrow is drawn over or
+       under the nodes it crosses
+   * - ``label``
+     - text on a white box in the middle of the arrow (of its middle
+       segment when it is angled)
+   * - ``textcolor``
+     - the color of the label (default black)
+
+A straight arrow without sides runs along the line between the centers of the
+two nodes, cut at their borders; with one side named, the other end is where
+the line toward that point leaves its node. A curve is a quadratic Bézier
+whose control point sits off the middle of the line between the two anchors
+(a named side, or the center), and an end without a side leaves its node
+toward that control point; the arrowhead follows the curve. An angled arrow
+leaves and enters its nodes at a right angle, with a short stub, and takes
+the fewest turns; an end without a side uses the side that faces the other
+node. Like the
+activity diagram's sides, the route does not steer around other nodes.
+The canvas grows to the right and at the bottom to hold an arrow that runs
+past the nodes, and its label. When a fold hides an end, the arrow goes to the nearest
+shown ancestor instead and is drawn faded; when both ends fold into the same
+node, it is not drawn.
 
 Folding branches
 ~~~~~~~~~~~~~~~~

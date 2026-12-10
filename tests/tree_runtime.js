@@ -50,7 +50,16 @@ function parse(svg) {
     const found = svg.match(re);
     return found ? attrsOf(found[0]) : null;
   };
-  return { root, group, nodes, find };
+  const links = [];
+  for (const chunk of svg.split('<g class="tree-link" ').slice(1)) {
+    const attrs = attrsOf(chunk.slice(0, chunk.indexOf('>')));
+    const body = chunk.split('<g class="tree-link" ')[0];
+    const line = attrsOf(body.match(/<path class="tree-link-line"[^>]*>/)[0]);
+    const head = body.match(/<path class="tree-link-head"[^>]*>/);
+    const label = svg.match(new RegExp(`<g class="tree-link-label" data-link="${attrs['data-link']}"[^>]*>`));
+    links.push({ attrs, line, head: head && attrsOf(head[0]), label: label && attrsOf(label[0]) });
+  }
+  return { root, group, nodes, find, links };
 }
 
 function modelOf(parsed, foldedIndex) {
@@ -83,8 +92,36 @@ function expectEqual(what, actual, expected) {
 }
 
 // Compare the runtime's layout of `model` with the geometry in `parsed`.
-function compare(title, model, parsed) {
-  const result = layoutTree(model, parsed.group['data-orientation']);
+function linksOf(parsed) {
+  return parsed.links.map((link) => ({
+    from: parseInt(link.attrs['data-from'].slice(1), 10),
+    to: parseInt(link.attrs['data-to'].slice(1), 10),
+    arrow: link.attrs['data-arrow'] === '1',
+    fromSide: link.attrs['data-from-side'] || null,
+    toSide: link.attrs['data-to-side'] || null,
+    angled: link.attrs['data-angled'] === '1',
+    bend: link.attrs['data-bend'] || null,
+    labelW: link.label ? +link.label['data-w'] : 0,
+    labelH: link.label ? +link.label['data-h'] : 0,
+  }));
+}
+
+function compare(title, model, parsed, links) {
+  const result = layoutTree(model, parsed.group['data-orientation'], links || linksOf(parsed));
+  parsed.links.forEach((link, index) => {
+    const where = `${title} link ${index}`;
+    const got = result.links[index];
+    expectEqual(`${where} line`, globalThis.swimflowTree.linkPathData(got), link.line.d);
+    expectEqual(`${where} shown`, got.line.length > 0, link.attrs.display !== 'none');
+    expectEqual(`${where} faded`, got.faded, link.attrs.opacity !== undefined);
+    if (link.head) expectEqual(`${where} head`, got.head.length ? dOf(got.head) + ' Z' : '', link.head.d);
+    if (link.label) {
+      const box = globalThis.swimflowTree.linkLabel(got, +link.label['data-w'], +link.label['data-h']);
+      expectEqual(`${where} label x`, box.x1, link.label['data-x']);
+      expectEqual(`${where} label y`, box.y1, link.label['data-y']);
+      expectEqual(`${where} label shown`, got.line.length > 0, link.label.display !== 'none');
+    }
+  });
   expectEqual(`${title} width`, result.width, parsed.root.width);
   expectEqual(`${title} height`, result.height, parsed.root.height);
   parsed.nodes.forEach((node, index) => {
@@ -140,7 +177,7 @@ for (const pair of pairs) {
     console.error(`no node labelled ${label}`);
     process.exit(2);
   }
-  compare(`after folding ${label}`, modelOf(state, index), folded);
+  compare(`after folding ${label}`, modelOf(state, index), folded, linksOf(state));
 }
 
 if (failures) {

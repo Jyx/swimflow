@@ -7,12 +7,12 @@ tree "Organization" {
 
   "Engineering" [color = "#cfe8ff"] {
     "Platform" [color = "#e8f3ff"] {
-      "Build & CI";
+      "Build & CI" [id = ci];
       "Infrastructure";
     }
     "Product" [color = "#e8f3ff"] {
       "Web";
-      "Mobile";
+      "Mobile" [id = mobile];
       "Design";
     }
   }
@@ -21,8 +21,15 @@ tree "Organization" {
     "Americas";
   }
   "Operations" [color = "#fde0d0"] {
-    "Finance";
+    "Finance" [id = finance];
     "People";
     "Legal";
   }
+
+  // Helper arrows between nodes that are not parent and child: a straight
+  // dotted one, a curved one, and one of right angles under the tree.
+  finance -> ci [edgestyle = dotted, arrow = no];
+  finance -> mobile [bend, color = "#996600", label = "pays"];
+  ci -> mobile [from_side = bottom, to_side = bottom, angled, edgestyle = dashed,
+                color = "#3366cc", label = "builds"];
 }

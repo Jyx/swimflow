@@ -69,6 +69,61 @@ pub struct Layout {
     pub trunks: Vec<TrunkLayout>,
     /// The drops from the bus into the children, one per non-root node.
     pub edges: Vec<EdgeLayout>,
+    /// The `A -> B` arrows drawn on top of the tree, in source order.
+    pub links: Vec<LinkLayout>,
+}
+
+/// An `A -> B` link with its ends found.
+#[derive(Debug, Clone)]
+pub struct ResolvedLink {
+    /// Index of the node the link starts at.
+    pub from: usize,
+    /// Index of the node the link points to.
+    pub to: usize,
+    pub attrs: Vec<Attr>,
+}
+
+impl ResolvedLink {
+    pub fn attr(&self, key: &str) -> Option<&str> {
+        attr_value(&self.attrs, key)
+    }
+
+    /// The sides, bend and arrowhead of the link.
+    pub fn shape(&self) -> LinkShape {
+        LinkShape {
+            from_side: self.attr("from_side").and_then(Side::parse),
+            to_side: self.attr("to_side").and_then(Side::parse),
+            angled: flag(&self.attrs, "angled"),
+            bend: Bend::parse(&self.attrs).unwrap_or(None),
+            arrow: self.has_arrow(),
+        }
+    }
+
+    /// Whether the link is drawn under the nodes (`layer = under`) rather
+    /// than over them.
+    pub fn under(&self) -> bool {
+        self.attr("layer")
+            .is_some_and(|value| value.eq_ignore_ascii_case("under"))
+    }
+
+    /// Whether the link ends in an arrowhead; it does unless `arrow = no`.
+    pub fn has_arrow(&self) -> bool {
+        !self.attrs.iter().any(|attr| attr.key == "arrow") || flag(&self.attrs, "arrow")
+    }
+}
+
+/// A placed link.
+#[derive(Debug, Clone)]
+pub struct LinkLayout {
+    pub link: ResolvedLink,
+    /// The line, its control point and its arrowhead (empty when both ends
+    /// are folded into the same node).
+    pub path: LinkPath,
+    /// Whether an end is folded away, so the link is drawn to the nearest
+    /// shown ancestor instead and drawn fainter.
+    pub faded: bool,
+    /// The `label` of the link and its box, centered on the line.
+    pub label: Option<(String, PixelBox)>,
 }
 
 /// A placed node.
@@ -148,6 +203,493 @@ struct Flat {
     edge_label: Option<(String, i32, i32)>,
     collapsed: bool,
     visible: bool,
+}
+
+/// The nodes of a tree in layout order (root first, then breadth first):
+/// their attributes, name and source line (`None` for the root).
+fn flattened(tree: &Tree) -> Vec<(&[Attr], &str, Option<usize>)> {
+    let root_name = tree.root.name.as_deref().unwrap_or("root");
+    let mut out = vec![(tree.root.attrs.as_slice(), root_name, None)];
+    let mut queue: Vec<&[Node]> = vec![&tree.children];
+    let mut index = 0;
+    while index < queue.len() {
+        for node in queue[index] {
+            out.push((node.attrs.as_slice(), node.name.as_str(), Some(node.line)));
+            queue.push(&node.children);
+        }
+        index += 1;
+    }
+    out
+}
+
+/// Find the nodes the `A -> B` links of a tree point at. Their ends name a
+/// node by its `id` attribute; an unknown id, an id two nodes share and a
+/// link from a node to itself are errors.
+pub fn resolve_links(tree: &Tree) -> Result<Vec<ResolvedLink>, String> {
+    if tree.links.is_empty() {
+        return Ok(Vec::new());
+    }
+    let nodes = flattened(tree);
+    let place = |line: Option<usize>| match line {
+        Some(line) => format!("line {line}"),
+        None => "the root".to_string(),
+    };
+    let mut ids: std::collections::BTreeMap<&str, usize> = Default::default();
+    for (index, (attrs, _, line)) in nodes.iter().enumerate() {
+        if let Some(id) = attr_value(attrs, "id").filter(|id| !id.is_empty())
+            && let Some(&other) = ids.get(id)
+        {
+            return Err(format!(
+                "the id {id:?} is used twice ({} and {})",
+                place(nodes[other].2),
+                place(*line)
+            ));
+        } else if let Some(id) = attr_value(attrs, "id").filter(|id| !id.is_empty()) {
+            ids.insert(id, index);
+        }
+    }
+    let find = |end: &str, line: usize| -> Result<usize, String> {
+        if let Some(&index) = ids.get(end) {
+            return Ok(index);
+        }
+        let hint = if nodes.iter().any(|(_, name, _)| *name == end) {
+            format!("; give the node {end:?} an `id` and use that")
+        } else {
+            String::new()
+        };
+        Err(format!(
+            "line {line}: the link end {end:?} is not the id of a node{hint}"
+        ))
+    };
+    tree.links
+        .iter()
+        .map(|link| {
+            let from = find(&link.from, link.line)?;
+            let to = find(&link.to, link.line)?;
+            for key in ["from_side", "to_side"] {
+                if let Some(value) = attr_value(&link.attrs, key)
+                    && Side::parse(value).is_none()
+                {
+                    return Err(format!(
+                        "line {}: {key} = {value:?} is not one of top, bottom, left, right",
+                        link.line
+                    ));
+                }
+            }
+            Bend::parse(&link.attrs).map_err(|e| format!("line {}: {e}", link.line))?;
+            if let Some(value) = attr_value(&link.attrs, "layer")
+                && !value.eq_ignore_ascii_case("over")
+                && !value.eq_ignore_ascii_case("under")
+            {
+                return Err(format!(
+                    "line {}: layer = {value:?} is neither over nor under",
+                    link.line
+                ));
+            }
+            if from == to {
+                return Err(format!(
+                    "line {}: the link from {:?} to itself has nothing to point at",
+                    link.line, link.from
+                ));
+            }
+            Ok(ResolvedLink {
+                from,
+                to,
+                attrs: link.attrs.clone(),
+            })
+        })
+        .collect()
+}
+
+/// Round half away from zero (`f64::round`; `runtime.js` has the same).
+fn round(value: f64) -> i32 {
+    value.round() as i32
+}
+
+/// The point where a ray from the center of `b` in direction `(dx, dy)`
+/// leaves the box.
+fn exit(b: &PixelBox, dx: f64, dy: f64) -> (f64, f64) {
+    let (cx, cy) = ((b.x1 + b.x2) as f64 / 2.0, (b.y1 + b.y2) as f64 / 2.0);
+    let (hw, hh) = ((b.x2 - b.x1) as f64 / 2.0, (b.y2 - b.y1) as f64 / 2.0);
+    let tx = if dx == 0.0 {
+        f64::INFINITY
+    } else {
+        hw / dx.abs()
+    };
+    let ty = if dy == 0.0 {
+        f64::INFINITY
+    } else {
+        hh / dy.abs()
+    };
+    let t = tx.min(ty);
+    (cx + dx * t, cy + dy * t)
+}
+
+/// A side of a node box, for `from_side` / `to_side`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Side {
+    /// Parse a side name (case-insensitive).
+    pub fn parse(value: &str) -> Option<Side> {
+        match value.to_ascii_lowercase().as_str() {
+            "top" => Some(Side::Top),
+            "bottom" => Some(Side::Bottom),
+            "left" => Some(Side::Left),
+            "right" => Some(Side::Right),
+            _ => None,
+        }
+    }
+
+    /// The name used in the SVG and by `runtime.js`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Side::Top => "top",
+            Side::Bottom => "bottom",
+            Side::Left => "left",
+            Side::Right => "right",
+        }
+    }
+
+    /// The outward unit normal.
+    fn normal(self) -> (i32, i32) {
+        match self {
+            Side::Top => (0, -1),
+            Side::Bottom => (0, 1),
+            Side::Left => (-1, 0),
+            Side::Right => (1, 0),
+        }
+    }
+
+    fn vertical(self) -> bool {
+        matches!(self, Side::Top | Side::Bottom)
+    }
+
+    /// The middle of this side of `b`.
+    fn point(self, b: &PixelBox) -> (i32, i32) {
+        match self {
+            Side::Top => b.top(),
+            Side::Bottom => b.bottom(),
+            Side::Left => b.left(),
+            Side::Right => b.right(),
+        }
+    }
+}
+
+/// The space kept between a link (or its label) and the edge of the canvas.
+pub const LINK_MARGIN: i32 = 8;
+
+/// How far a bent link runs straight out of a side before it turns.
+pub const LINK_STUB: i32 = 16;
+
+/// The side of `from` that faces `to`: along the axis with the larger
+/// distance, vertical on a tie.
+fn facing(from: &PixelBox, to: &PixelBox) -> Side {
+    let dx = to.x1 + to.x2 - from.x1 - from.x2;
+    let dy = to.y1 + to.y2 - from.y1 - from.y2;
+    if dx.abs() > dy.abs() {
+        if dx > 0 { Side::Right } else { Side::Left }
+    } else if dy > 0 {
+        Side::Bottom
+    } else {
+        Side::Top
+    }
+}
+
+/// The shape of a link: the sides it uses, whether it bends and whether it
+/// has an arrowhead.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LinkShape {
+    pub from_side: Option<Side>,
+    pub to_side: Option<Side>,
+    /// `angled`: a route of right angles.
+    pub angled: bool,
+    /// `bend`: a smooth curve instead of a straight line.
+    pub bend: Option<Bend>,
+    pub arrow: bool,
+}
+
+/// How far a curved link bows out of the straight line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Bend {
+    /// A bare `bend`: a fifth of the distance between the ends.
+    Auto,
+    /// `bend = N`: N pixels, to the left of the direction of travel for a
+    /// positive N (seen on screen), to the right for a negative one.
+    By(i32),
+}
+
+impl Bend {
+    /// The `bend` value: `None` for a straight line, an error message for a
+    /// value that is neither a flag nor a whole number.
+    pub fn parse(attrs: &[Attr]) -> Result<Option<Bend>, String> {
+        let Some(attr) = attrs.iter().rev().find(|attr| attr.key == "bend") else {
+            return Ok(None);
+        };
+        let Some(value) = attr.value.as_deref() else {
+            return Ok(Some(Bend::Auto));
+        };
+        if let Ok(px) = value.parse::<i32>() {
+            return Ok((px != 0).then_some(Bend::By(px)));
+        }
+        match value.to_ascii_lowercase().as_str() {
+            "yes" | "true" | "on" => Ok(Some(Bend::Auto)),
+            "no" | "false" | "off" => Ok(None),
+            _ => Err(format!(
+                "bend = {value:?} is neither a whole number of pixels nor yes/no"
+            )),
+        }
+    }
+
+    /// The value written to `data-bend` for `runtime.js`.
+    pub fn data(self) -> String {
+        match self {
+            Bend::Auto => "auto".to_string(),
+            Bend::By(px) => px.to_string(),
+        }
+    }
+}
+
+/// The geometry of a placed link.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LinkPath {
+    /// The points the line runs through (empty when there is nothing to
+    /// draw); a curve has only its two ends here.
+    pub line: Points,
+    /// The control point of a curved link (a quadratic Bézier).
+    pub control: Option<(i32, i32)>,
+    /// The arrowhead at the end (empty without one).
+    pub head: Points,
+}
+
+impl LinkPath {
+    /// The SVG path data of the line.
+    pub fn d(&self) -> String {
+        match (self.control, &self.line[..]) {
+            (Some((cx, cy)), [(sx, sy), (ex, ey)]) => format!("M{sx},{sy} Q{cx},{cy} {ex},{ey}"),
+            _ => crate::core::svg::polyline_path(&self.line),
+        }
+    }
+
+    /// The point a label is centered on: the middle of the curve, or of the
+    /// middle segment of a line (`linkMiddle` in `runtime.js`).
+    pub fn middle(&self) -> (i32, i32) {
+        match (self.control, &self.line[..]) {
+            (Some((cx, cy)), [(sx, sy), (ex, ey)]) => {
+                ((sx + 2 * cx + ex) / 4, (sy + 2 * cy + ey) / 4)
+            }
+            (_, line) if line.len() >= 2 => {
+                let k = (line.len() - 2) / 2;
+                let ((sx, sy), (ex, ey)) = (line[k], line[k + 1]);
+                ((sx + ex) / 2, (sy + ey) / 2)
+            }
+            _ => (0, 0),
+        }
+    }
+}
+
+/// The line and arrowhead of a link between two boxes (`linkGeometry` in
+/// `runtime.js`). A straight link runs from the middle of a named side, or
+/// from the border where the line toward the other end leaves the box. A
+/// bent link is orthogonal: it leaves and enters at right angles, with a
+/// short stub, and takes the fewest turns.
+pub fn link_geometry(from: &PixelBox, to: &PixelBox, shape: LinkShape) -> LinkPath {
+    let center = |b: &PixelBox| ((b.x1 + b.x2) as f64 / 2.0, (b.y1 + b.y2) as f64 / 2.0);
+    let toward = |b: &PixelBox, (px, py): (f64, f64)| {
+        let (cx, cy) = center(b);
+        let (x, y) = exit(b, px - cx, py - cy);
+        (round(x), round(y))
+    };
+    let fixed = |side: Option<Side>, b: &PixelBox| side.map(|side| side.point(b));
+    let as_f = |(x, y): (i32, i32)| (x as f64, y as f64);
+    let mut control = None;
+    let line = if shape.angled {
+        let fs = shape.from_side.unwrap_or_else(|| facing(from, to));
+        let ts = shape.to_side.unwrap_or_else(|| facing(to, from));
+        orthogonal(fs.point(from), fs, ts.point(to), ts)
+    } else if let Some(bend) = shape.bend {
+        // The control point sits off the middle of the straight line between
+        // the anchors (a named side, or the center), at right angles to it.
+        let pf = fixed(shape.from_side, from).map_or_else(|| center(from), as_f);
+        let pt = fixed(shape.to_side, to).map_or_else(|| center(to), as_f);
+        let (dx, dy) = (pt.0 - pf.0, pt.1 - pf.1);
+        let length = (dx * dx + dy * dy).sqrt();
+        if length == 0.0 {
+            return LinkPath::default();
+        }
+        let amount = match bend {
+            Bend::Auto => length * 0.2,
+            Bend::By(px) => px as f64,
+        };
+        let c = (
+            round((pf.0 + pt.0) / 2.0 + dy / length * amount),
+            round((pf.1 + pt.1) / 2.0 - dx / length * amount),
+        );
+        control = Some(c);
+        // An end without a side leaves its node toward the control point.
+        let start = fixed(shape.from_side, from).unwrap_or_else(|| toward(from, as_f(c)));
+        let end = fixed(shape.to_side, to).unwrap_or_else(|| toward(to, as_f(c)));
+        vec![start, end]
+    } else {
+        let (start, end) = match (fixed(shape.from_side, from), fixed(shape.to_side, to)) {
+            (Some(s), Some(e)) => (s, e),
+            (Some(s), None) => (s, toward(to, as_f(s))),
+            (None, Some(e)) => (toward(from, as_f(e)), e),
+            (None, None) => {
+                if center(from) == center(to) {
+                    return LinkPath::default();
+                }
+                (toward(from, center(to)), toward(to, center(from)))
+            }
+        };
+        vec![start, end]
+    };
+    let line = simplify(line);
+    if line.len() < 2 {
+        return LinkPath::default();
+    }
+    // A curve arrives along the tangent at its end: from the control point.
+    let head = match (shape.arrow, control) {
+        (false, _) => Vec::new(),
+        (true, Some(c)) => slanted_head(&[c, line[1]]),
+        (true, None) => slanted_head(&line),
+    };
+    LinkPath {
+        line,
+        control,
+        head,
+    }
+}
+
+/// An orthogonal route from `s` (leaving through side `fs`) to `e`
+/// (entering through side `ts`).
+fn orthogonal(s: (i32, i32), fs: Side, e: (i32, i32), ts: Side) -> Points {
+    let (nf, nt) = (fs.normal(), ts.normal());
+    let s1 = (s.0 + nf.0 * LINK_STUB, s.1 + nf.1 * LINK_STUB);
+    let e1 = (e.0 + nt.0 * LINK_STUB, e.1 + nt.1 * LINK_STUB);
+    match (fs.vertical(), ts.vertical()) {
+        (true, true) => {
+            if fs == ts {
+                // Both out of the bottom (or the top): run past the outer one.
+                let y = if fs == Side::Bottom {
+                    s1.1.max(e1.1)
+                } else {
+                    s1.1.min(e1.1)
+                };
+                vec![s, (s.0, y), (e.0, y), e]
+            } else if (e1.1 - s1.1) * nf.1 >= 0 {
+                let y = (s1.1 + e1.1) / 2;
+                vec![s, (s.0, y), (e.0, y), e]
+            } else {
+                let x = (s.0 + e.0) / 2;
+                vec![s, s1, (x, s1.1), (x, e1.1), e1, e]
+            }
+        }
+        (false, false) => {
+            if fs == ts {
+                let x = if fs == Side::Right {
+                    s1.0.max(e1.0)
+                } else {
+                    s1.0.min(e1.0)
+                };
+                vec![s, (x, s.1), (x, e.1), e]
+            } else if (e1.0 - s1.0) * nf.0 >= 0 {
+                let x = (s1.0 + e1.0) / 2;
+                vec![s, (x, s.1), (x, e.1), e]
+            } else {
+                let y = (s.1 + e.1) / 2;
+                vec![s, s1, (s1.0, y), (e1.0, y), e1, e]
+            }
+        }
+        (true, false) => {
+            if (e.1 - s.1) * nf.1 > 0 && (s.0 - e.0) * nt.0 > 0 {
+                vec![s, (s.0, e.1), e]
+            } else {
+                vec![s, s1, (e1.0, s1.1), e1, e]
+            }
+        }
+        (false, true) => {
+            if (e.0 - s.0) * nf.0 > 0 && (s.1 - e.1) * nt.1 > 0 {
+                vec![s, (e.0, s.1), e]
+            } else {
+                vec![s, s1, (s1.0, e1.1), e1, e]
+            }
+        }
+    }
+}
+
+/// Drop repeated points and the middle one of three points on a straight
+/// run.
+fn simplify(points: Points) -> Points {
+    let mut out: Points = Vec::with_capacity(points.len());
+    for point in points {
+        if out.last() == Some(&point) {
+            continue;
+        }
+        if let [.., a, b] = out[..] {
+            let cross = (b.0 - a.0) as i64 * (point.1 - b.1) as i64
+                - (b.1 - a.1) as i64 * (point.0 - b.0) as i64;
+            let forward = (b.0 - a.0) as i64 * (point.0 - b.0) as i64
+                + (b.1 - a.1) as i64 * (point.1 - b.1) as i64;
+            if cross == 0 && forward > 0 {
+                out.pop();
+            }
+        }
+        out.push(point);
+    }
+    out
+}
+
+/// An arrowhead on the last segment of a line, in any direction.
+fn slanted_head(line: &[(i32, i32)]) -> Points {
+    let [.., start, end] = line else {
+        return Vec::new();
+    };
+    let (lx, ly) = ((end.0 - start.0) as f64, (end.1 - start.1) as f64);
+    let length = (lx * lx + ly * ly).sqrt();
+    if length < 1.0 {
+        return Vec::new();
+    }
+    let (ux, uy) = (lx / length, ly / length);
+    let (bx, by) = (
+        end.0 as f64 - ux * HEAD_LENGTH as f64,
+        end.1 as f64 - uy * HEAD_LENGTH as f64,
+    );
+    let (px, py) = (-uy * HEAD_HALF_WIDTH as f64, ux * HEAD_HALF_WIDTH as f64);
+    vec![
+        *end,
+        (round(bx + px), round(by + py)),
+        (round(bx - px), round(by - py)),
+    ]
+}
+
+/// The box of a link label of `w` x `h`, centered on the middle of the
+/// link.
+pub fn link_label_box(path: &LinkPath, w: i32, h: i32) -> PixelBox {
+    let (mx, my) = path.middle();
+    let (x1, y1) = (mx - w / 2, my - h / 2);
+    PixelBox {
+        x1,
+        y1,
+        x2: x1 + w,
+        y2: y1 + h,
+    }
+}
+
+/// A polyline.
+type Points = Vec<(i32, i32)>;
+
+/// The nearest shown node at or above `index`.
+fn shown_ancestor(nodes: &[NodeLayout], mut index: usize) -> usize {
+    while !nodes[index].visible {
+        index = nodes[index].parent.expect("the root is always shown");
+    }
+    index
 }
 
 /// The label a node is drawn with.
@@ -457,10 +999,55 @@ pub fn layout_with(
         });
     }
 
-    let (width, height) = match orientation {
+    let (mut width, mut height) = match orientation {
         Orientation::Portrait => (breadth_total, depth_total),
         Orientation::Landscape => (depth_total, breadth_total),
     };
+
+    // 7. The links, drawn to the nearest shown node of each end. The errors
+    //    are reported by the caller; a broken link is left out here.
+    let links = resolve_links(tree)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|link| {
+            let (from, to) = (
+                shown_ancestor(&nodes, link.from),
+                shown_ancestor(&nodes, link.to),
+            );
+            let faded = from != link.from || to != link.to;
+            let path = if from == to {
+                LinkPath::default()
+            } else {
+                link_geometry(&nodes[from].box_, &nodes[to].box_, link.shape())
+            };
+            let label = link
+                .attr("label")
+                .filter(|label| !label.is_empty())
+                .map(|label| {
+                    let size = text.measure(label, Some((MAX_WIDTH - 2 * PADDING_X) as f32));
+                    let (w, h) = (
+                        size.width.ceil() as i32 + 2 * LABEL_PADDING,
+                        size.height.ceil() as i32 + 2 * LABEL_PADDING,
+                    );
+                    (label.to_string(), link_label_box(&path, w, h))
+                });
+            LinkLayout {
+                link,
+                path,
+                faded,
+                label,
+            }
+        })
+        .collect::<Vec<LinkLayout>>();
+    // The canvas grows to hold a link that runs past the nodes, and its label.
+    for link in &links {
+        let label = link.label.iter().map(|(_, b)| (b.x2, b.y2));
+        let middle = link.path.control.map(|_| link.path.middle());
+        for (x, y) in link.path.line.iter().copied().chain(middle).chain(label) {
+            width = width.max(x + LINK_MARGIN);
+            height = height.max(y + LINK_MARGIN);
+        }
+    }
 
     Layout {
         width,
@@ -468,6 +1055,7 @@ pub fn layout_with(
         nodes,
         trunks,
         edges,
+        links,
     }
 }
 
@@ -747,6 +1335,95 @@ mod tests {
         let some = laid_out("tree { A [edgestyle = dashed]; B; }");
         assert!(!some.trunks[0].stem_dashed);
         assert!(some.edges[0].dashed && !some.edges[1].dashed);
+    }
+
+    #[test]
+    fn a_link_runs_from_border_to_border() {
+        let layout = laid_out("tree { root R; A [id = a] { A1 [id = a1]; } B [id = b]; a1 -> b; }");
+        let link = &layout.links[0];
+        let (a1, b) = (layout.nodes[3].box_, layout.nodes[2].box_);
+        let [(sx, sy), (ex, ey)] = link.path.line[..] else {
+            panic!("a line has two points");
+        };
+        assert!(sx >= a1.x1 && sx <= a1.x2 && (sy == a1.y1 || sx == a1.x2));
+        assert!(ex >= b.x1 && ex <= b.x2 && (ey == b.y2 || ex == b.x1));
+        assert_eq!(link.path.head[0], (ex, ey));
+        assert!(!link.faded);
+    }
+
+    #[test]
+    fn a_folded_end_moves_to_its_shown_ancestor() {
+        let layout = laid_out(
+            "tree { root R; A [id = a, collapsed] { A1 [id = a1]; } B [id = b]; \
+             a1 -> b [arrow = no]; a1 -> a; }",
+        );
+        assert!(layout.links[0].faded);
+        assert!(layout.links[0].path.head.is_empty());
+        assert_eq!(layout.links[0].path.line[0].0, layout.nodes[1].box_.x2);
+        // Both ends inside one folded node: nothing to draw.
+        assert!(layout.links[1].path.line.is_empty());
+    }
+
+    #[test]
+    fn named_sides_and_bends() {
+        let layout = laid_out(
+            "tree { root R; A [id = a] { A1 [id = a1]; } B [id = b]; \
+             a1 -> b [from_side = bottom, to_side = bottom, angled]; \
+             a1 -> b [from_side = right]; a1 -> b [angled]; a1 -> b [bend = 30]; }",
+        );
+        let (a1, b) = (layout.nodes[3].box_, layout.nodes[2].box_);
+        let line = &layout.links[0].path.line;
+        assert_eq!(line.first(), Some(&a1.bottom()));
+        assert_eq!(line.last(), Some(&b.bottom()));
+        assert_eq!(line.len(), 4);
+        assert!(line[1].1 >= a1.y2 + LINK_STUB);
+        // The arrowhead points up into the bottom of B.
+        assert!(layout.links[0].path.head[1].1 > b.y2);
+        assert_eq!(layout.links[1].path.line[0], a1.right());
+        // Every bent segment is horizontal or vertical.
+        for pair in layout.links[2].path.line.windows(2) {
+            assert!(pair[0].0 == pair[1].0 || pair[0].1 == pair[1].1);
+        }
+        // A curve keeps its two ends and gets a control point off the line.
+        let curve = &layout.links[3].path;
+        assert_eq!(curve.line.len(), 2);
+        assert!(curve.control.is_some());
+        assert!(curve.d().contains(" Q"));
+    }
+
+    #[test]
+    fn bend_values() {
+        let attrs = |source: &str| parse(source).unwrap().trees.remove(0).links.remove(0).attrs;
+        let bend = |value: &str| Bend::parse(&attrs(&format!("tree {{ a -> b [{value}]; }}")));
+        assert_eq!(bend("bend"), Ok(Some(Bend::Auto)));
+        assert_eq!(bend("bend = -25"), Ok(Some(Bend::By(-25))));
+        assert_eq!(bend("bend = no"), Ok(None));
+        assert_eq!(bend("bend = 0"), Ok(None));
+        assert!(bend("bend = lots").is_err());
+        assert_eq!(bend("color = red"), Ok(None));
+    }
+
+    #[test]
+    fn simplify_drops_straight_and_repeated_points() {
+        assert_eq!(
+            simplify(vec![(0, 0), (0, 5), (0, 5), (0, 9), (4, 9)]),
+            vec![(0, 0), (0, 9), (4, 9)]
+        );
+    }
+
+    #[test]
+    fn link_ends_must_be_ids() {
+        let tree = |source: &str| parse(source).unwrap().trees.remove(0);
+        let error = resolve_links(&tree("tree { A; B [id = b]; A -> b; }")).unwrap_err();
+        assert!(error.contains("give the node \"A\" an `id`"), "{error}");
+        let error = resolve_links(&tree("tree { A [id = x]; B [id = x]; A -> x; }")).unwrap_err();
+        assert!(error.contains("used twice"), "{error}");
+        let error = resolve_links(&tree("tree { A [id = a]; a -> a; }")).unwrap_err();
+        assert!(error.contains("itself"), "{error}");
+        let source = "tree { A [id = a]; B [id = b]; a -> b [to_side = up]; }";
+        let error = resolve_links(&tree(source)).unwrap_err();
+        assert!(error.contains("not one of top"), "{error}");
+        assert!(resolve_links(&tree("tree { A; B; }")).unwrap().is_empty());
     }
 
     #[test]

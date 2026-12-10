@@ -1,0 +1,58 @@
+// helper-arrows.tree -- arrows between nodes that are not parent and child.
+//
+//   swimflow examples/tree/helper-arrows.tree -o helper-arrows.svg
+//
+// A node that an arrow uses needs an `id`; `a -> b [attrs];` inside the tree
+// block draws the arrow. Every arrow below shows a different option:
+//
+// * straight (the default), dashed or dotted with `edgestyle`, colored;
+// * `bend` for a smooth curve, `bend = N` to choose how far and which way;
+// * `angled` for right angles, with `from_side` / `to_side`;
+// * `arrow = no` for a plain line, `label` for text on it;
+// * `layer = under` to pass under the nodes it crosses;
+// * a chain `a -> b -> c` for one arrow per `->`.
+//
+// In an HTML bundle, fold "Release 1.x": the arrows into its children move
+// to the folded node and fade.
+
+tree "Releases" {
+  root "Product" [color = "#cfe8ff"];
+
+  "Customers" [color = "#fde0d0"] {
+    "Customer A" [id = custa];
+    "Customer B" [id = custb];
+  }
+  "Releases" [color = "#d9f2d9"] {
+    "Release 1.x" [color = "#d9f2d9"] {
+      "1.0" [id = r10];
+      "1.1" [id = r11];
+      "1.2 (LTS)" [id = r12, color = "#ffe9a8"];
+    }
+    "Release 2.x" [color = "#d9f2d9"] {
+      "2.0" [id = r20];
+      "2.1" [id = r21];
+    }
+  }
+  "Tooling" {
+    "Test suite" [id = tests];
+    "Docs" [id = docs];
+  }
+
+  // A chain: one arrow per `->`, all with the same look, curved a little.
+  r10 -> r11 -> r12 [bend = 20, color = "#cc3333"];
+
+  // Right angles under the tree, leaving and entering at the bottom.
+  r12 -> r20 [angled, from_side = bottom, to_side = bottom,
+              edgestyle = dashed, color = "#3366cc", label = "migrates to"];
+
+  // Curves: a bare `bend`, and one that bows the other way.
+  custa -> r10 [bend = -30, color = "#996600", label = "uses"];
+  custb -> r12 [bend, color = "#996600"];
+
+  // A straight dotted arrow with a label.
+  tests -> r21 [edgestyle = dotted, label = "covers"];
+
+  // A plain line without an arrowhead, drawn under the nodes it crosses
+  // (arrows are drawn over them by default).
+  docs -> r20 [arrow = no, layer = under, color = "#888888"];
+}

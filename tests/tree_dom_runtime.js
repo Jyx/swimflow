@@ -98,6 +98,23 @@ for (const cls of ['tree-stem', 'tree-bus', 'tree-drop', 'tree-head']) {
   const b = folded.querySelectorAll('.' + cls);
   a.forEach((element, i) => same(`${cls} ${element.getAttribute('data-for')}`, element.getAttribute('d'), b[i].getAttribute('d')));
 }
+open.querySelectorAll('.tree-link').forEach((element) => {
+  const i = element.getAttribute('data-link');
+  const other = folded.querySelectorAll('.tree-link').find((l) => l.getAttribute('data-link') === i);
+  same(`link ${i} display`, element.getAttribute('display'), other.getAttribute('display'));
+  same(`link ${i} opacity`, element.getAttribute('opacity'), other.getAttribute('opacity'));
+  for (const cls of ['tree-link-line', 'tree-link-head']) {
+    const a = element.querySelector('.' + cls);
+    if (a) same(`link ${i} ${cls}`, a.getAttribute('d'), other.querySelector('.' + cls).getAttribute('d'));
+  }
+  const label = open.querySelectorAll('.tree-link-label').find((l) => l.getAttribute('data-link') === i);
+  if (label) {
+    const want = folded.querySelectorAll('.tree-link-label').find((l) => l.getAttribute('data-link') === i);
+    same(`link ${i} label display`, label.getAttribute('display'), want.getAttribute('display'));
+    same(`link ${i} label x`, moved(label, 'x'), want.getAttribute('data-x'));
+    same(`link ${i} label y`, moved(label, 'y'), want.getAttribute('data-y'));
+  }
+});
 open.querySelectorAll('.tree-toggle').forEach((element, i) => {
   const other = folded.querySelectorAll('.tree-toggle')[i];
   same('aria-label ' + element.getAttribute('data-for'), element.getAttribute('aria-label'), other.getAttribute('aria-label'));

@@ -37,6 +37,20 @@ pub struct Tree {
     pub attrs: Vec<Attr>,
     /// The children of the root.
     pub children: Vec<Node>,
+    /// The `A -> B;` statements: extra arrows between any two nodes.
+    pub links: Vec<Link>,
+}
+
+/// An `A -> B [attrs];` statement: a line drawn on top of the tree between
+/// two nodes that need not be connected. The ends name a node by its `id`
+/// attribute or, when no node has that id, by its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    pub from: String,
+    pub to: String,
+    pub attrs: Vec<Attr>,
+    /// The line the statement starts on (for diagnostics).
+    pub line: usize,
 }
 
 /// A parsed file: one or more trees.

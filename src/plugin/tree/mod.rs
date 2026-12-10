@@ -17,6 +17,9 @@
 //! }
 //! ```
 //!
+//! `a -> b [edgestyle = dashed];` draws a straight helper arrow on top of
+//! the tree between the nodes with `id = a` and `id = b`.
+//!
 //! The whole tree is drawn as one SVG. In an HTML bundle a small script
 //! (`runtime.js`) folds and unfolds the branches in place.
 
@@ -129,6 +132,8 @@ impl DiagramPlugin for TreePlugin {
         let mut sections = Vec::new();
         let mut warnings = Vec::new();
         for (tree, (id, key)) in document.trees.iter().zip(ids) {
+            layout::resolve_links(tree)
+                .map_err(|e| PluginError::Message(format!("tree {id}: {e}")))?;
             warn_about_refs(&id, tree, &links, &mut warnings);
 
             // In a bundle the font is embedded once, in the page CSS, and the
@@ -177,6 +182,9 @@ impl DiagramPlugin for TreePlugin {
                         tree.root.name.as_deref().unwrap_or("-")
                     ));
                     dump_nodes(&tree.children, 1, &mut out);
+                    for link in &tree.links {
+                        out.push_str(&format!("  link {} -> {}\n", link.from, link.to));
+                    }
                 }
                 Ok(out)
             }
@@ -196,6 +204,12 @@ impl DiagramPlugin for TreePlugin {
                             node.box_.y1,
                             node.box_.width(),
                             node.box_.height()
+                        ));
+                    }
+                    for link in &layout.links {
+                        out.push_str(&format!(
+                            "  link n{} -> n{} line {:?}\n",
+                            link.link.from, link.link.to, link.path.line
                         ));
                     }
                 }

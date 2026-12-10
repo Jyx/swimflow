@@ -121,7 +121,11 @@ The activity diagrams, in ``activity/``:
      - message ``color``/``textcolor``/``linecolor`` attributes
    * - ``tree/org-chart.tree``
      - a company organization
-     - nested children, per-node ``color``
+     - nested children, per-node ``color``, ``id`` and ``a -> b`` helper arrows
+   * - ``tree/helper-arrows.tree``
+     - releases, customers and tooling joined by helper arrows
+     - ``a -> b`` arrows: straight, ``bend``, ``angled``, sides, labels,
+       ``arrow = no``, ``layer = under`` and chains
    * - ``tree/file-system.tree``
      - a directory layout
      - ``orientation = landscape;``, ``shape``, ``style``

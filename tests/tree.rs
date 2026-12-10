@@ -212,9 +212,13 @@ fn fixture(orientation: &str, folded: &[&str]) -> String {
     };
     format!(
         "tree \"T\" {{\n  orientation = {orientation};\n  root R{root};\n  \
-         A [color = red{a}] {{ A1 [edgestyle = dashed, arrow]; A2 [edge = x{a2}] {{ A21 [edgestyle = dashed]; A22 [edge = \"a longer label\", arrow]; }} }}\n  \
-         B [edge = yes{b}, edgestyle = dashed] {{ B1 [edgestyle = dashed]; B2 [edgestyle = dashed]; B3 [edge = \"label\"{b3}, edgestyle = dashed] {{ B31 [edge = \"two words here\", edgestyle = dashed, arrow]; }} }}\n  \
-         \"A very long node label that has to wrap onto several lines\";\n  C [edgestyle = dashed];\n}}\n",
+         A [color = red{a}] {{ A1 [id = a1, edgestyle = dashed, arrow]; A2 [edge = x{a2}] {{ A21 [id = a21, edgestyle = dashed]; A22 [edge = \"a longer label\", arrow]; }} }}\n  \
+         B [edge = yes{b}, edgestyle = dashed] {{ B1 [edgestyle = dashed]; B2 [edgestyle = dashed]; B3 [edge = \"label\"{b3}, edgestyle = dashed] {{ B31 [id = b31, edge = \"two words here\", edgestyle = dashed, arrow]; }} }}\n  \
+         \"A very long node label that has to wrap onto several lines\";\n  C [id = c, edgestyle = dashed];\n  \
+         a21 -> b31 [edgestyle = dashed, label = \"uses\"];\n  c -> a1 [color = blue, arrow = no];\n  \
+         a1 -> c [from_side = bottom, to_side = bottom, angled, label = \"back\"];\n  \
+         b31 -> a21 [from_side = right, angled, layer = under];\n  \
+         a1 -> b31 [bend, label = \"curve\"];\n  c -> a21 [bend = -30, to_side = left, layer = under];\n  c -> b31 [to_side = top];\n}}\n",
         a = flag("A"),
         a2 = flag("A2"),
         b = flag("B"),

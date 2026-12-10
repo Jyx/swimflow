@@ -122,7 +122,12 @@ pub fn render_with_links(
         options,
         layout::arrows_by_default(tree),
     );
+    // A link is drawn over the nodes it crosses, or under them with
+    // `layer = under`; every label stays on top.
+    draw_links(&mut out, &layout, true);
     draw_nodes(&mut out, &mut text, &layout, options, links);
+    draw_links(&mut out, &layout, false);
+    draw_link_labels(&mut out, &mut text, &layout, options);
     if !hide_toggles {
         draw_toggles(&mut out, &layout);
     }
@@ -222,6 +227,103 @@ fn draw_edges(
             ));
             svg::rect(out, box_, "#ffffff", "none", "");
             let style = text_style(TEXT_COLOR, options, false, false);
+            svg::draw_text(out, text, box_, label, &style);
+            out.push_str("</g>\n");
+        }
+    }
+}
+
+/// How much of a link shows when an end is folded away.
+const FADED_OPACITY: &str = "0.4";
+
+/// The `A -> B` arrows, on top of the nodes. The `data-*` attributes name the
+/// ends as written, so the runtime can move a link to the shown ancestors.
+fn draw_links(out: &mut String, layout: &Layout, under: bool) {
+    for (index, link) in layout.links.iter().enumerate() {
+        if link.link.under() != under {
+            continue;
+        }
+        let color = svg::escape_xml(paint(link.link.attr("color"), EDGE_COLOR));
+        let hidden = if link.path.line.is_empty() {
+            " display=\"none\""
+        } else {
+            ""
+        };
+        let faded = if link.faded {
+            format!(" opacity=\"{FADED_OPACITY}\"")
+        } else {
+            String::new()
+        };
+        let shape = link.link.shape();
+        let side = |name: &str, value: Option<layout::Side>| {
+            value
+                .map(|side| format!(" data-{name}=\"{}\"", side.name()))
+                .unwrap_or_default()
+        };
+        out.push_str(&format!(
+            "<g class=\"tree-link\" data-link=\"{index}\" data-from=\"{}\" data-to=\"{}\" \
+             data-arrow=\"{}\"{}{}{}{faded}{hidden}>\n",
+            node_id(link.link.from),
+            node_id(link.link.to),
+            u8::from(shape.arrow),
+            side("from-side", shape.from_side),
+            side("to-side", shape.to_side),
+            match (shape.angled, shape.bend) {
+                (true, _) => " data-angled=\"1\"".to_string(),
+                (false, Some(bend)) => format!(" data-bend=\"{}\"", bend.data()),
+                (false, None) => String::new(),
+            },
+        ));
+        out.push_str(&format!(
+            "<path class=\"tree-link-line\" d=\"{}\" fill=\"none\" stroke=\"{color}\"{}/>\n",
+            link.path.d(),
+            svg::dash_style(link.link.attr("edgestyle")),
+        ));
+        if link.link.has_arrow() {
+            let d = if link.path.head.is_empty() {
+                String::new()
+            } else {
+                format!("{} Z", svg::polyline_path(&link.path.head))
+            };
+            out.push_str(&format!(
+                "<path class=\"tree-link-head\" d=\"{d}\" fill=\"{color}\" stroke=\"none\"/>\n"
+            ));
+        }
+        out.push_str("</g>\n");
+    }
+}
+
+/// The labels of the links, on top of the nodes. `data-link` ties a label to
+/// its link; it fades and hides with it.
+fn draw_link_labels(
+    out: &mut String,
+    text: &mut TextMeasurer,
+    layout: &Layout,
+    options: &RenderOptions,
+) {
+    for (index, link) in layout.links.iter().enumerate() {
+        if let Some((label, box_)) = &link.label {
+            let hidden = if link.path.line.is_empty() {
+                " display=\"none\""
+            } else {
+                ""
+            };
+            let faded = if link.faded {
+                format!(" opacity=\"{FADED_OPACITY}\"")
+            } else {
+                String::new()
+            };
+            out.push_str(&format!(
+                "<g class=\"tree-link-label\" data-link=\"{index}\" data-x=\"{}\" data-y=\"{}\" \
+                 data-w=\"{}\" data-h=\"{}\"{faded}{hidden}>\n",
+                box_.x1,
+                box_.y1,
+                box_.width(),
+                box_.height()
+            ));
+            svg::rect(out, box_, "#ffffff", "none", "");
+            let textcolor = paint(link.link.attr("textcolor"), TEXT_COLOR);
+            let style = text_style(textcolor, options, false, false);
             svg::draw_text(out, text, box_, label, &style);
             out.push_str("</g>\n");
         }

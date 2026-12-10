@@ -17,7 +17,7 @@
 
 use std::fmt;
 
-use super::ast::{Attr, Document, Node, RootDecl, Tree};
+use super::ast::{Attr, Document, Link, Node, RootDecl, Tree};
 
 /// How deeply nodes may nest.
 const MAX_DEPTH: usize = 200;
@@ -211,9 +211,18 @@ fn scan(source: &str) -> Result<Vec<Spanned>, ParseError> {
                 }
                 push(Token::Str(String::from_utf8_lossy(&bytes).into_owned()));
             }
+            b'-' if src.get(pos + 1) == Some(&b'>') => {
+                bump!();
+                bump!();
+                push(Token::Word("->".to_string()));
+            }
             _ if is_word_byte(byte) => {
                 let start = pos;
-                while pos < src.len() && is_word_byte(src[pos]) {
+                // A word ends where the `->` of a link starts.
+                while pos < src.len()
+                    && is_word_byte(src[pos])
+                    && !(src[pos] == b'-' && src.get(pos + 1) == Some(&b'>'))
+                {
                     bump!();
                 }
                 push(Token::Word(
@@ -328,6 +337,7 @@ impl Parser {
             root: RootDecl::default(),
             attrs: Vec::new(),
             children: Vec::new(),
+            links: Vec::new(),
         };
         let mut seen_root = false;
 
@@ -385,9 +395,43 @@ impl Parser {
                 continue;
             }
 
+            // `A -> B [-> C ...] [attrs] ;` draws extra arrows.
+            if matches!(self.token(), Token::Word(_) | Token::Str(_)) && self.ahead_is_arrow() {
+                let links = self.links()?;
+                tree.links.extend(links);
+                continue;
+            }
+
             let node = self.node(1)?;
             tree.children.push(node);
         }
+    }
+
+    /// Whether the next token is the `->` of a link statement.
+    fn ahead_is_arrow(&self) -> bool {
+        matches!(self.ahead(), Token::Word(word) if word == "->")
+    }
+
+    /// A link statement; a chain `A -> B -> C` gives one link per arrow,
+    /// all with the same attributes.
+    fn links(&mut self) -> Result<Vec<Link>, ParseError> {
+        let line = self.current().line;
+        let mut ends = vec![self.name("a node name")?];
+        while matches!(self.token(), Token::Word(word) if word == "->") {
+            self.advance();
+            ends.push(self.name("a node name after '->'")?);
+        }
+        let attrs = self.attrs()?;
+        self.expect(&Token::Semi)?;
+        Ok(ends
+            .windows(2)
+            .map(|pair| Link {
+                from: pair[0].clone(),
+                to: pair[1].clone(),
+                attrs: attrs.clone(),
+                line,
+            })
+            .collect())
     }
 
     /// The nodes up to the closing brace (which is consumed).
@@ -568,6 +612,25 @@ mod tests {
 
         let err = parse("tree { \"abc; }").unwrap_err();
         assert!(err.message.contains("unterminated string"), "{err}");
+    }
+
+    #[test]
+    fn link_statements_and_chains() {
+        let document = parse(
+            "tree { root R { A [id = a]; B [id = b]; } a -> b [edgestyle = dashed];\n\
+             \"a\" -> b -> c; }",
+        )
+        .unwrap();
+        let links = &document.trees[0].links;
+        assert_eq!(links.len(), 3);
+        assert_eq!((links[0].from.as_str(), links[0].to.as_str()), ("a", "b"));
+        assert_eq!(links[0].attrs[0].key, "edgestyle");
+        assert_eq!((links[2].from.as_str(), links[2].to.as_str()), ("b", "c"));
+        assert_eq!(links[2].line, 2);
+        let tight = parse("tree { a->b; }").unwrap();
+        assert_eq!(tight.trees[0].links[0].to, "b");
+        assert!(parse("tree { a -> ; }").is_err());
+        assert!(parse("tree { a -> b }").is_err());
     }
 
     #[test]
