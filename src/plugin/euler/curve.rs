@@ -55,24 +55,13 @@ pub fn route(
 
     // How far each cell is from the nearest cell of a region the tube must
     // not touch, less half a cell so the estimate stays on the safe side.
-    let forbidden: Vec<usize> = (0..grid.len())
-        .filter(|&cell| !allowed(grid.masks[cell]))
-        .filter(|&cell| {
-            grid.neighbours(cell)
-                .any(|(next, _)| allowed(grid.masks[next]))
-        })
-        .collect();
-    let clearance: Vec<f64> = (0..grid.len())
-        .map(|cell| {
-            if !allowed(grid.masks[cell]) {
-                return 0.0;
-            }
-            let point = grid.point(cell);
-            forbidden
-                .iter()
-                .map(|&other| distance(point, grid.point(other)))
-                .fold(f64::INFINITY, f64::min)
-                - STEP / 2.0
+    let clearance: Vec<f64> = grid
+        .nearest(|cell| !allowed(grid.masks[cell]))
+        .iter()
+        .enumerate()
+        .map(|(cell, nearest)| match nearest {
+            Some(other) => distance(grid.point(cell), grid.point(*other)) - STEP / 2.0,
+            None => f64::INFINITY,
         })
         .collect();
     let walkable = |cell: usize| clearance[cell] >= tube + MARGIN;
@@ -204,9 +193,22 @@ pub fn route(
     // the routing grid: inside it only allowed regions, and all of them.
     let mut covered = Vec::new();
     let mut left = Vec::new();
+    let low = outline.iter().fold([f64::INFINITY; 2], |low, p| {
+        [low[0].min(p[0]), low[1].min(p[1])]
+    });
+    let high = outline.iter().fold([f64::NEG_INFINITY; 2], |high, p| {
+        [high[0].max(p[0]), high[1].max(p[1])]
+    });
+    let inside = |point: [f64; 2]| {
+        point[0] >= low[0]
+            && point[0] <= high[0]
+            && point[1] >= low[1]
+            && point[1] <= high[1]
+            && contains(&outline, point)
+    };
     for (cell, &room) in clearance.iter().enumerate() {
         let mask = grid.masks[cell];
-        if !contains(&outline, grid.point(cell)) {
+        if !inside(grid.point(cell)) {
             if !left.contains(&mask) {
                 left.push(mask);
             }
@@ -292,6 +294,49 @@ impl Grid {
             self.left + (cell % self.columns) as f64 * STEP,
             self.top + (cell / self.columns) as f64 * STEP,
         ]
+    }
+
+    /// For every cell, the nearest cell that is `source`, found with two
+    /// sweeps that pass each cell's nearest source on to its neighbours.
+    /// It is exact up to a fraction of a cell, which the margin covers.
+    fn nearest(&self, source: impl Fn(usize) -> bool) -> Vec<Option<usize>> {
+        let mut nearest: Vec<Option<usize>> = (0..self.len())
+            .map(|cell| source(cell).then_some(cell))
+            .collect();
+        let (columns, rows) = (self.columns as i64, self.rows as i64);
+        let mut sweep = |order: &mut dyn Iterator<Item = (i64, i64)>, offsets: &[(i64, i64)]| {
+            for (x, y) in order {
+                let cell = (y * columns + x) as usize;
+                let here = self.point(cell);
+                for &(dx, dy) in offsets {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if nx < 0 || ny < 0 || nx >= columns || ny >= rows {
+                        continue;
+                    }
+                    let Some(candidate) = nearest[(ny * columns + nx) as usize] else {
+                        continue;
+                    };
+                    let better = nearest[cell].is_none_or(|current| {
+                        distance(here, self.point(candidate)) < distance(here, self.point(current))
+                    });
+                    if better {
+                        nearest[cell] = Some(candidate);
+                    }
+                }
+            }
+        };
+        let forward: Vec<(i64, i64)> = (0..rows)
+            .flat_map(|y| (0..columns).map(move |x| (x, y)))
+            .collect();
+        sweep(
+            &mut forward.iter().copied(),
+            &[(-1, -1), (0, -1), (1, -1), (-1, 0)],
+        );
+        sweep(
+            &mut forward.iter().rev().copied(),
+            &[(1, 1), (0, 1), (-1, 1), (1, 0)],
+        );
+        nearest
     }
 
     /// The eight neighbours of a cell and the distance to each.
@@ -430,18 +475,25 @@ fn contour(centers: &[[f64; 2]], radius: f64) -> Vec<[f64; 2]> {
     let columns = ((right - left) / FINE).ceil() as usize + 1;
     let rows = ((bottom - top) / FINE).ceil() as usize + 1;
     let point = |i: usize, j: usize| [left + i as f64 * FINE, top + j as f64 * FINE];
-    // Positive inside the tube.
-    let values: Vec<f64> = (0..rows)
-        .flat_map(|j| (0..columns).map(move |i| (i, j)))
-        .map(|(i, j)| {
-            let p = point(i, j);
-            radius
-                - centers
-                    .iter()
-                    .map(|&center| distance(p, center))
-                    .fold(f64::INFINITY, f64::min)
-        })
-        .collect();
+    // Positive inside the tube. Each center only reaches the grid points
+    // near it; farther ones keep a value well outside.
+    let reach = radius + 2.0 * FINE;
+    let mut values = vec![radius - reach; columns * rows];
+    for &center in centers {
+        let from_i = ((center[0] - reach - left) / FINE).floor().max(0.0) as usize;
+        let to_i = (((center[0] + reach - left) / FINE).ceil() as usize).min(columns - 1);
+        let from_j = ((center[1] - reach - top) / FINE).floor().max(0.0) as usize;
+        let to_j = (((center[1] + reach - top) / FINE).ceil() as usize).min(rows - 1);
+        for j in from_j..=to_j {
+            for i in from_i..=to_i {
+                let value = radius - distance(point(i, j), center);
+                let slot = &mut values[j * columns + i];
+                if value > *slot {
+                    *slot = value;
+                }
+            }
+        }
+    }
     let value = |i: usize, j: usize| values[j * columns + i];
 
     // An edge key: 0 for the horizontal edge right of grid point (i, j),

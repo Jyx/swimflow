@@ -301,8 +301,16 @@ keeps the others as circles. It tries the leaf sets with the most overlaps
 first: the others are laid out as circles without it, and the curve is
 routed as a rounded tube that passes through every region the set shares
 and keeps clear of every region it does not. The source does not ask for a
-curve, and a diagram that circles can draw never gets one. The regions a
-curve cuts out are small, so short labels read best there. When no set can
+curve, and a diagram that circles can draw never gets one.
+
+To give the labels room, the circles around a curve are spread out. The
+layout tries a few arrangements: wider gaps between circles that do not
+overlap, so the curve has room to pass, and deeper overlaps, so the
+regions stay large. It keeps the arrangement in which the most labels
+are readable, and the most compact one of those. Some patterns still
+leave little room: a set touching a ring of four sets, for example, can
+have deep overlaps in the ring or a wide hole in the middle, not both.
+Short labels read best in the regions a curve cuts out. When no set can
 be drawn as a curve, the geometry check reports what is missing, as before.
 
 A single overlap naming five or more sets is rejected. No shape the layout

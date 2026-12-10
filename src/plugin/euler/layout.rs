@@ -908,7 +908,7 @@ fn shared_component_unit<'a>(
         }
     }
 
-    let positions = solve_component(&radii, &intersects, &triples);
+    let positions = solve_component(&radii, &intersects, &triples, &Spread::default());
     let members = if component_ok(&positions, &radii, &intersects, &triples) {
         members
     } else {
@@ -1049,30 +1049,33 @@ const LABEL_LINE: f64 = 16.0;
 struct ZoneGrid {
     left: f64,
     top: f64,
+    /// The spacing of the samples, in pixels.
+    step: f64,
     rows: Vec<Vec<u32>>,
 }
 
 impl ZoneGrid {
     fn new(ellipses: &[Ellipse], half: (f64, f64)) -> Self {
-        ZoneGrid::sample([-half.0, -half.1], [half.0, half.1], |point| {
+        ZoneGrid::sample([-half.0, -half.1], [half.0, half.1], 1.0, |point| {
             zone_mask(ellipses, point)
         })
     }
 
-    /// Sample `mask` on a one-pixel grid over the box from `low` to `high`.
-    fn sample(low: [f64; 2], high: [f64; 2], mask: impl Fn([f64; 2]) -> u32) -> Self {
-        let width = (high[0] - low[0]).ceil() as usize;
-        let height = (high[1] - low[1]).ceil() as usize;
+    /// Sample `mask` every `step` pixels over the box from `low` to `high`.
+    fn sample(low: [f64; 2], high: [f64; 2], step: f64, mask: impl Fn([f64; 2]) -> u32) -> Self {
+        let width = ((high[0] - low[0]) / step).ceil() as usize;
+        let height = ((high[1] - low[1]) / step).ceil() as usize;
         let rows = (0..=height)
             .map(|row| {
                 (0..=width)
-                    .map(|column| mask([low[0] + column as f64, low[1] + row as f64]))
+                    .map(|column| mask([low[0] + column as f64 * step, low[1] + row as f64 * step]))
                     .collect()
             })
             .collect();
         ZoneGrid {
             left: low[0],
             top: low[1],
+            step,
             rows,
         }
     }
@@ -1082,7 +1085,7 @@ impl ZoneGrid {
     /// that run. Rows nearer the middle of the band win ties, so a label
     /// does not hug an outline above or below it.
     fn label_point(&self, mask: u32) -> ([f64; 2], f64) {
-        let band = LABEL_LINE.round() as usize;
+        let band = (LABEL_LINE / self.step).round().max(1.0) as usize;
         let height = self.rows.len();
         let width = self.rows.first().map_or(0, Vec::len);
         let mut best: Option<(usize, usize, usize)> = None;
@@ -1105,8 +1108,12 @@ impl ZoneGrid {
         let Some((row, from, length)) = best else {
             return ([0.0, 0.0], 0.0);
         };
-        let x = self.left + from as f64 + (length as f64 - 1.0) / 2.0;
-        ([x, self.top + row as f64], length as f64 / 2.0)
+        let step = self.step;
+        let x = self.left + (from as f64 + (length as f64 - 1.0) / 2.0) * step;
+        (
+            [x, self.top + row as f64 * step],
+            length as f64 * step / 2.0,
+        )
     }
 }
 
@@ -1319,6 +1326,26 @@ const TUBE: f64 = 0.18;
 const TUBE_FACTORS: [f64; 5] = [1.6, 1.3, 1.0, 0.7, 0.5];
 /// How much longer than the shortest route a wider tube's route may be.
 const DETOUR: f64 = 1.25;
+/// The layouts tried for the circles around a curve, compact first: the
+/// change to the gap between circles that do not overlap, as a multiple
+/// of the smallest radius, and whether overlaps keep a firm depth. The
+/// first is the plain layout; the others trade gap for overlap depth.
+const CURVE_SPREADS: [(f64, bool); 5] = [
+    (0.0, false),
+    (-0.2, true),
+    (0.0, true),
+    (0.35, true),
+    (0.7, true),
+];
+/// The half-width, in pixels, beyond which more room for a label does not
+/// count when spreads are compared: enough for a short word.
+const ROOM_CAP: f64 = 20.0;
+/// The half-width, in pixels, a label needs to count as readable: about
+/// three letters.
+const MIN_ROOM: f64 = 12.0;
+/// The sample spacing, in pixels, used to compare the label room of
+/// spreads; coarser than the final placement, which is only done once.
+const SCORE_STEP: f64 = 2.0;
 /// The smallest tube radius, in pixels.
 const MIN_TUBE: f64 = 6.0;
 
@@ -1344,7 +1371,7 @@ fn curve_component_unit<'a>(
     members: Vec<(usize, Measured<'a>)>,
     graph: &Graph<'_>,
 ) -> Result<MeasuredUnit<'a>, Vec<(usize, Measured<'a>)>> {
-    use super::curve::{self, Circle};
+    use super::curve::Circle;
 
     let count = members.len();
     let zones: Vec<u32> = component
@@ -1385,16 +1412,6 @@ fn curve_component_unit<'a>(
                 Some(sorted_triple(a?, b?, c?))
             })
             .collect();
-        let positions = solve_component(&radii, &intersects, &triples);
-        if !component_ok(&positions, &radii, &intersects, &triples) {
-            continue;
-        }
-        let circles: Vec<Circle> = positions
-            .iter()
-            .zip(&radii)
-            .map(|(&center, &radius)| Circle { center, radius })
-            .collect();
-
         // The regions of the circles the curve must reach: each declared
         // region that has the curve in it, without the curve. The empty
         // mask is the part only the curve covers.
@@ -1414,29 +1431,70 @@ fn curve_component_unit<'a>(
                 keep.push(remap(zone));
             }
         }
+        // A pair whose shared region the curve enters overlaps deeply, so
+        // the piece the curve cuts out of it is large enough for a label.
+        let mut deep = vec![vec![false; others.len()]; others.len()];
+        for &mask in &required {
+            if mask.count_ones() == 2 {
+                let first = mask.trailing_zeros() as usize;
+                let second = (mask & !(1 << first)).trailing_zeros() as usize;
+                deep[first][second] = true;
+                deep[second][first] = true;
+            }
+        }
         let smallest = radii.iter().copied().fold(f64::INFINITY, f64::min);
-        // A wider tube leaves more room for labels, but may only fit on a
-        // long detour; take the widest whose path is not much longer than
-        // the shortest one.
-        let routes: Vec<(Vec<[f64; 2]>, f64)> = TUBE_FACTORS
-            .iter()
-            .filter_map(|factor| {
-                curve::route(
-                    &circles,
-                    &required,
-                    &keep,
-                    (TUBE * smallest * factor).max(MIN_TUBE),
-                )
-            })
-            .collect();
-        let shortest = routes
-            .iter()
-            .map(|(_, length)| *length)
-            .fold(f64::INFINITY, f64::min);
-        let Some((outline, _)) = routes
-            .into_iter()
-            .find(|(_, length)| *length <= shortest * DETOUR)
-        else {
+
+        // Spread the circles apart so the tube has room between them. A
+        // wider spread is only kept when its labels have more room, so the
+        // diagram stays as compact as the labels allow.
+        // Every region gets a label: the declared ones and each leaf's own.
+        let mut labelled = zones.clone();
+        labelled.extend(
+            (0..count)
+                .filter(|&local| members[local].1.units.is_empty())
+                .map(|local| 1u32 << local),
+        );
+        let mut best: Option<(LabelRoom, Vec<Circle>, Vec<[f64; 2]>)> = None;
+        for (gap, firm) in CURVE_SPREADS {
+            let spread = Spread {
+                gap: ROOT_GAP + gap * smallest,
+                deep: Some(&deep),
+                firm,
+            };
+            let positions = solve_component(&radii, &intersects, &triples, &spread);
+            if !component_ok(&positions, &radii, &intersects, &triples) {
+                continue;
+            }
+            let circles: Vec<Circle> = positions
+                .iter()
+                .zip(&radii)
+                .map(|(&center, &radius)| Circle { center, radius })
+                .collect();
+            let Some((_, outline)) = widest_route(&circles, &required, &keep, smallest) else {
+                continue;
+            };
+            // The spread is judged by the room of all its labels, each
+            // counted up to what a short word needs, so making a cramped
+            // label readable counts more than widening a roomy one.
+            let grid = CurveGrid::new(count, &others, &circles, &outline, SCORE_STEP).grid;
+            let rooms: Vec<f64> = labelled
+                .iter()
+                .map(|&zone| grid.label_point(zone).1)
+                .collect();
+            // First the labels that stay readable, then the total room.
+            let readable = rooms.iter().filter(|&&room| room >= MIN_ROOM).count();
+            let total: f64 = rooms.iter().map(|room| room.min(ROOM_CAP)).sum();
+            let room = (readable, total);
+            let better =
+                |best: &(usize, f64)| room.0 > best.0 || room.0 == best.0 && room.1 > best.1;
+            if best
+                .as_ref()
+                .is_none_or(|(best_room, _, _)| better(best_room))
+            {
+                best = Some((room, circles, outline));
+            }
+        }
+        let Some((_, circles, outline)) = best else {
             continue;
         };
         return Ok(curve_unit(
@@ -1444,6 +1502,107 @@ fn curve_component_unit<'a>(
         ));
     }
     Err(members)
+}
+
+/// Route the widest tube that does not need a long detour. Returns the
+/// index into [`TUBE_FACTORS`] (`0` is the widest) and the outline.
+fn widest_route(
+    circles: &[super::curve::Circle],
+    required: &[u32],
+    keep: &[u32],
+    smallest: f64,
+) -> Option<(usize, Vec<[f64; 2]>)> {
+    // A wider tube leaves more room for labels, but may only fit on a long
+    // detour; take the widest whose path is not much longer than the
+    // shortest one.
+    let routes: Vec<(usize, Vec<[f64; 2]>, f64)> = TUBE_FACTORS
+        .iter()
+        .enumerate()
+        .filter_map(|(index, factor)| {
+            super::curve::route(
+                circles,
+                required,
+                keep,
+                (TUBE * smallest * factor).max(MIN_TUBE),
+            )
+            .map(|(outline, length)| (index, outline, length))
+        })
+        .collect();
+    let shortest = routes
+        .iter()
+        .map(|(_, _, length)| *length)
+        .fold(f64::INFINITY, f64::min);
+    routes
+        .into_iter()
+        .find(|(_, _, length)| *length <= shortest * DETOUR)
+        .map(|(index, outline, _)| (index, outline))
+}
+
+/// The regions of a curve and its circles on a one-pixel grid, with the
+/// box around the drawing and the box around the curve.
+struct CurveGrid {
+    grid: ZoneGrid,
+    low: [f64; 2],
+    high: [f64; 2],
+    curve_low: [f64; 2],
+    curve_high: [f64; 2],
+}
+
+impl CurveGrid {
+    /// `others[bit]` is the member-local index of circle `bit`; the one
+    /// member that is not in `others` is the curve.
+    fn new(
+        count: usize,
+        others: &[usize],
+        circles: &[super::curve::Circle],
+        outline: &[[f64; 2]],
+        step: f64,
+    ) -> Self {
+        let curve_low = outline.iter().fold([f64::INFINITY; 2], |low, p| {
+            [low[0].min(p[0]), low[1].min(p[1])]
+        });
+        let curve_high = outline.iter().fold([f64::NEG_INFINITY; 2], |high, p| {
+            [high[0].max(p[0]), high[1].max(p[1])]
+        });
+        let mut low = curve_low;
+        let mut high = curve_high;
+        for circle in circles {
+            low[0] = low[0].min(circle.center[0] - circle.radius);
+            low[1] = low[1].min(circle.center[1] - circle.radius);
+            high[0] = high[0].max(circle.center[0] + circle.radius);
+            high[1] = high[1].max(circle.center[1] + circle.radius);
+        }
+        let circle_of = |local: usize| others.iter().position(|&other| other == local);
+        let in_curve = |point: [f64; 2]| {
+            point[0] >= curve_low[0]
+                && point[0] <= curve_high[0]
+                && point[1] >= curve_low[1]
+                && point[1] <= curve_high[1]
+                && super::curve::contains(outline, point)
+        };
+        // Which members hold a point, in member-local bits.
+        let mask = |point: [f64; 2]| {
+            let circles = super::curve::mask_of(circles, point);
+            let mut out = 0;
+            for local in 0..count {
+                let held = match circle_of(local) {
+                    Some(bit) => circles & 1 << bit != 0,
+                    None => in_curve(point),
+                };
+                if held {
+                    out |= 1 << local;
+                }
+            }
+            out
+        };
+        CurveGrid {
+            grid: ZoneGrid::sample(low, high, step, mask),
+            low,
+            high,
+            curve_low,
+            curve_high,
+        }
+    }
 }
 
 /// Assemble the unit of a routed curve and its circles: positions relative
@@ -1461,45 +1620,14 @@ fn curve_unit<'a>(
 ) -> MeasuredUnit<'a> {
     let count = members.len();
     let circle_of = |local: usize| others.iter().position(|&other| other == local);
-    let curve_low = outline.iter().fold([f64::INFINITY; 2], |low, p| {
-        [low[0].min(p[0]), low[1].min(p[1])]
-    });
-    let curve_high = outline.iter().fold([f64::NEG_INFINITY; 2], |high, p| {
-        [high[0].max(p[0]), high[1].max(p[1])]
-    });
-    let mut low = curve_low;
-    let mut high = curve_high;
-    for circle in circles {
-        low[0] = low[0].min(circle.center[0] - circle.radius);
-        low[1] = low[1].min(circle.center[1] - circle.radius);
-        high[0] = high[0].max(circle.center[0] + circle.radius);
-        high[1] = high[1].max(circle.center[1] + circle.radius);
-    }
+    let CurveGrid {
+        grid,
+        low,
+        high,
+        curve_low,
+        curve_high,
+    } = CurveGrid::new(count, others, circles, &outline, 1.0);
     let origin = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0];
-
-    // Which members hold a point, in member-local bits.
-    let in_curve = |point: [f64; 2]| {
-        point[0] >= curve_low[0]
-            && point[0] <= curve_high[0]
-            && point[1] >= curve_low[1]
-            && point[1] <= curve_high[1]
-            && super::curve::contains(&outline, point)
-    };
-    let mask = |point: [f64; 2]| {
-        let circles = super::curve::mask_of(circles, point);
-        let mut out = 0;
-        for local in 0..count {
-            let held = match circle_of(local) {
-                Some(bit) => circles & 1 << bit != 0,
-                None => in_curve(point),
-            };
-            if held {
-                out |= 1 << local;
-            }
-        }
-        out
-    };
-    let grid = ZoneGrid::sample(low, high, mask);
 
     let mut regions = Vec::new();
     for &group in component {
@@ -1601,6 +1729,36 @@ const SOLVER_STEPS: usize = 1_500;
 /// cases it must avoid (touching, containment, an accidental shared region).
 const SOLVER_MARGIN: f64 = 3.0;
 
+/// How well a layout fits its labels: how many are readable, then their
+/// total room.
+type LabelRoom = (usize, f64);
+
+/// The least share of the smaller radius two overlapping circles keep in
+/// common when a curve pushes the circles apart.
+const KEEP_OVERLAP: f64 = 0.45;
+
+/// How far apart the solver keeps circles. A curve passes between them,
+/// so the layout of a curve's circles asks for more room.
+struct Spread<'s> {
+    /// The smallest gap between two circles that do not overlap.
+    gap: f64,
+    /// The overlapping pairs whose shared region a curve enters; they
+    /// overlap as deeply as the pairs of a three-set region.
+    deep: Option<&'s [Vec<bool>]>,
+    /// Whether overlaps keep [`KEEP_OVERLAP`] of the smaller radius.
+    firm: bool,
+}
+
+impl Default for Spread<'_> {
+    fn default() -> Self {
+        Spread {
+            gap: ROOT_GAP,
+            deep: None,
+            firm: false,
+        }
+    }
+}
+
 /// Find circle centers that satisfy the declared intersection graph.
 ///
 /// Every pair has a range of acceptable distances: a declared pair must
@@ -1616,11 +1774,12 @@ fn solve_component(
     radii: &[f64],
     intersects: &[Vec<bool>],
     triples: &[[usize; 3]],
+    spread: &Spread<'_>,
 ) -> Vec<[f64; 2]> {
     let count = radii.len();
     let mut first_result = None;
     for attempt in 0..SOLVER_ATTEMPTS {
-        let positions = relax(radii, intersects, triples, attempt);
+        let positions = relax(radii, intersects, triples, attempt, spread);
         if component_ok(&positions, radii, intersects, triples) {
             return positions;
         }
@@ -1636,15 +1795,19 @@ fn pair_range(
     triples: &[[usize; 3]],
     first: usize,
     second: usize,
+    spread: &Spread<'_>,
 ) -> (f64, f64, f64) {
     let (a, b) = (radii[first], radii[second]);
     let small = a.min(b);
     if !intersects[first][second] {
-        let low = a + b + ROOT_GAP;
+        let low = a + b + spread.gap;
         return (low, f64::INFINITY, low);
     }
     let low = (a - b).abs() + (0.2 * small).max(SOLVER_MARGIN);
-    let high = a + b - (0.2 * small).max(SOLVER_MARGIN);
+    // When a curve spreads the circles apart, an overlap keeps a firm
+    // depth so its region stays large enough for a label.
+    let least = if spread.firm { KEEP_OVERLAP } else { 0.2 };
+    let high = a + b - (least * small).max(SOLVER_MARGIN);
     let mut in_declared = false;
     let mut in_undeclared = false;
     let shared = intersects[first]
@@ -1659,7 +1822,8 @@ fn pair_range(
             in_undeclared = true;
         }
     }
-    let preferred = if in_declared {
+    let deep = spread.deep.is_some_and(|deep| deep[first][second]);
+    let preferred = if in_declared || deep && !in_undeclared {
         // Close together, as in a three-set venn diagram, so the middle
         // region and the three lenses around it all have room for a label.
         a + b - TRIPLE_OVERLAP * small
@@ -1677,6 +1841,7 @@ fn relax(
     intersects: &[Vec<bool>],
     triples: &[[usize; 3]],
     attempt: usize,
+    spread: &Spread<'_>,
 ) -> Vec<[f64; 2]> {
     let count = radii.len();
     let scale = radii.iter().copied().fold(0.0, f64::max).max(1.0) * 2.15;
@@ -1694,7 +1859,7 @@ fn relax(
     let ranges: Vec<Vec<(f64, f64, f64)>> = (0..count)
         .map(|first| {
             (0..count)
-                .map(|second| pair_range(radii, intersects, triples, first, second))
+                .map(|second| pair_range(radii, intersects, triples, first, second, spread))
                 .collect()
         })
         .collect();
@@ -2447,6 +2612,11 @@ mod tests {
         assert_eq!(named(&layout, "A").shape, Shape::Curve, "{layout:?}");
         for label in ["B", "C", "D", "E"] {
             assert_eq!(named(&layout, label).shape, Shape::Circle, "{layout:?}");
+        }
+        // The circles are spread so every region, the ring's included, has
+        // room for a short label.
+        for region in layout.sets.iter().filter(|set| set.region) {
+            assert!(region.radius >= 8, "{region:?}");
         }
     }
 
