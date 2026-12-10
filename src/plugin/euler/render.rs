@@ -12,7 +12,7 @@ use crate::core::svg::{self, TextAlign, TextStyle};
 use crate::render::RenderOptions;
 use crate::text::TextMeasurer;
 
-use super::layout::{SetLayout, inside};
+use super::layout::{SetLayout, inside, irregular};
 use super::model::{Diagram, Shape};
 
 /// Fill of the outermost sets.
@@ -170,6 +170,18 @@ fn draw_outline(out: &mut String, set: &SetLayout, fill: &str, stroke: &str, ext
                 set.cx, set.cy, set.half_width, set.half_height
             ));
         }
+        Shape::Curve => {
+            let mut data = String::new();
+            for (at, point) in set.path.iter().enumerate() {
+                let command = if at == 0 { 'M' } else { 'L' };
+                data.push_str(&format!("{command}{} {} ", point[0], point[1]));
+            }
+            data.push('Z');
+            out.push_str(&format!(
+                "<path d=\"{data}\" fill=\"{fill}\" stroke=\"{stroke}\" \
+                 stroke-linejoin=\"round\"{extra}/>\n"
+            ));
+        }
     }
 }
 
@@ -192,7 +204,7 @@ fn draw_label(
                 let (top, width) = parent_label_band(text, set, index, sets, line_height);
                 (set.cx as f32, top + line_height / 2.0, width)
             }
-            Shape::Rect | Shape::Ellipse => {
+            Shape::Rect | Shape::Ellipse | Shape::Curve => {
                 let top = line_height / 2.0 + 8.0;
                 let width = if set.shape == Shape::Rect {
                     (half_w - top.min(half_w)) * 2.0
@@ -213,7 +225,7 @@ fn draw_label(
             let width = match set.shape {
                 Shape::Circle => set.radius as f32 * 1.4,
                 Shape::Rect => (half_w - 6.0).max(1.0) * 2.0,
-                Shape::Ellipse => half_w * 1.4,
+                Shape::Ellipse | Shape::Curve => half_w * 1.4,
             };
             (x as f32, width)
         };
@@ -315,7 +327,7 @@ fn wrap_label(
     let owner = *probe.members.first()?;
     let scope = sets[owner].parent;
     let in_scope = |set: &SetLayout| !set.region && set.parent == scope;
-    if !sets.iter().any(|set| in_scope(set) && set.angle != 0) {
+    if !sets.iter().any(|set| in_scope(set) && irregular(set)) {
         return None;
     }
     // Two lines need a taller band than the point the layout chose for
@@ -366,6 +378,10 @@ fn wrap_label(
         if first.is_empty() || second.is_empty() {
             continue;
         }
+        // A word is only broken when both parts keep a few letters.
+        if kind >= 2 && (at < MIN_PART || chars.len() - at < MIN_PART) {
+            continue;
+        }
         let longest = text
             .measure(&first, None)
             .width
@@ -396,7 +412,7 @@ fn region_span(region: &SetLayout, sets: &[SetLayout], line_height: f32) -> (f32
     let (x, y) = (region.cx as f32, region.cy as f32);
     let lines = [y - line_height / 2.0, y + line_height / 2.0];
     let in_scope = |set: &SetLayout| !set.region && set.parent == scope;
-    if sets.iter().any(|set| in_scope(set) && set.angle != 0) {
+    if sets.iter().any(|set| in_scope(set) && irregular(set)) {
         return walked_span(region, sets, &lines, in_scope).unwrap_or(fallback);
     }
     // The half-width of a shape at both edges of the text line, if it
@@ -414,6 +430,8 @@ fn region_span(region: &SetLayout, sets: &[SetLayout], line_height: f32) -> (f32
                     Shape::Rect if dy.abs() <= h => w,
                     Shape::Rect => 0.0,
                     Shape::Ellipse => w * (1.0 - (dy / h.max(1.0)).powi(2)).max(0.0).sqrt(),
+                    // Only reached outside the scopes that are walked.
+                    Shape::Curve => 0.0,
                 }
             })
             .fold(f32::INFINITY, f32::min)
@@ -470,6 +488,9 @@ fn walked_span(
     let width = right - left - 2.0 * WALK_INSET;
     (width > 1.0).then_some(((left + right) / 2.0, width))
 }
+
+/// The fewest letters on each side of a break inside a word.
+const MIN_PART: usize = 3;
 
 /// How far above and below its center a two-line label must stay in its
 /// region, in line heights. Less than one, since a line height includes

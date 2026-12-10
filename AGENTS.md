@@ -67,7 +67,10 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   A set may belong to several two-set overlap groups. A three-set
   overlap is accepted when every pair of it has its own overlap statement;
   four sets in one overlap (with every smaller combination declared) are
-  drawn as rotated ellipses, and five or more are rejected. `disjoint A, B;` declares an empty intersection. The
+  drawn as rotated ellipses, and five or more are rejected. When circles
+  cannot show exactly the declared regions, one leaf set is routed as a
+  free-form curve (`curve.rs`) and the others stay circles; scopes with
+  ellipses or curves are checked by sampling the drawing. `disjoint A, B;` declares an empty intersection. The
   outermost sets sit next to each other. A parent grows until its children fit. `class
   NAME [attrs];` and `[class = NAME]` work like the venn diagram's classes.
   Static: no runtime or toolbar.

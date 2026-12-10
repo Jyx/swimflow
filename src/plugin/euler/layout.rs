@@ -105,6 +105,9 @@ pub struct SetLayout {
     /// The clockwise rotation of the shape in degrees around its center.
     /// Only the ellipses of a four-set overlap are rotated.
     pub angle: i32,
+    /// The outline of a [`Shape::Curve`] in canvas coordinates; empty for
+    /// every other shape.
+    pub path: Vec<[i32; 2]>,
     /// The line the set starts on (for diagnostics).
     pub line: usize,
 }
@@ -133,6 +136,8 @@ struct Measured<'a> {
     shape: Shape,
     /// The clockwise rotation in degrees.
     angle: f64,
+    /// The outline of a curve, relative to the center.
+    outline: Vec<[f64; 2]>,
     /// The radius of the smallest circle around the set's center that holds
     /// the shape; for a circle, its radius.
     radius: f64,
@@ -262,7 +267,7 @@ fn validate_scope(
 
     if scope_layout
         .iter()
-        .any(|&index| layout.sets[index].angle != 0)
+        .any(|&index| irregular(&layout.sets[index]))
     {
         validate_zones(sets, overlaps, layout, &scope_layout, layout_parent)?;
         return validate_children(sets, layout, &scope_layout);
@@ -485,6 +490,7 @@ const OUTLINE_POINTS: usize = 128;
 /// Points on the outline of a placed set, in order. The polygon is convex.
 fn outline(set: &SetLayout) -> Vec<[f64; 2]> {
     let (cx, cy) = (set.cx as f64, set.cy as f64);
+
     if set.angle != 0 {
         let (sin, cos) = (set.angle as f64).to_radians().sin_cos();
         let (w, h) = (set.half_width as f64, set.half_height as f64);
@@ -498,6 +504,11 @@ fn outline(set: &SetLayout) -> Vec<[f64; 2]> {
     }
     let (w, h) = (set.half_width as f64, set.half_height as f64);
     match set.shape {
+        Shape::Curve => set
+            .path
+            .iter()
+            .map(|point| [point[0] as f64, point[1] as f64])
+            .collect(),
         Shape::Circle | Shape::Ellipse => {
             let (rx, ry) = if set.shape == Shape::Circle {
                 (set.radius as f64, set.radius as f64)
@@ -544,6 +555,7 @@ pub fn inside(set: &SetLayout, x: f64, y: f64) -> bool {
     let dy = (rx * sin + ry * cos).abs();
     let (w, h) = (set.half_width as f64, set.half_height as f64);
     match set.shape {
+        Shape::Curve => super::curve::contains(&outline(set), [x, y]),
         Shape::Circle => dx.hypot(dy) <= set.radius as f64 + tolerance,
         Shape::Ellipse => {
             let (rx, ry) = (w + tolerance, h + tolerance);
@@ -897,6 +909,21 @@ fn shared_component_unit<'a>(
     }
 
     let positions = solve_component(&radii, &intersects, &triples);
+    let members = if component_ok(&positions, &radii, &intersects, &triples) {
+        members
+    } else {
+        let graph = Graph {
+            local_of: &local_of,
+            radii: &radii,
+            intersects: &intersects,
+            triples: &triples,
+        };
+        match curve_component_unit(component, overlaps, members, &graph) {
+            Ok(unit) => return unit,
+            // Keep the circles; validation then reports what is missing.
+            Err(members) => members,
+        }
+    };
     let origin_x = positions.iter().map(|point| point[0]).sum::<f64>() / positions.len() as f64;
     let origin_y = positions.iter().map(|point| point[1]).sum::<f64>() / positions.len() as f64;
 
@@ -1027,22 +1054,25 @@ struct ZoneGrid {
 
 impl ZoneGrid {
     fn new(ellipses: &[Ellipse], half: (f64, f64)) -> Self {
-        let (width, height) = (
-            (2.0 * half.0).ceil() as usize,
-            (2.0 * half.1).ceil() as usize,
-        );
+        ZoneGrid::sample([-half.0, -half.1], [half.0, half.1], |point| {
+            zone_mask(ellipses, point)
+        })
+    }
+
+    /// Sample `mask` on a one-pixel grid over the box from `low` to `high`.
+    fn sample(low: [f64; 2], high: [f64; 2], mask: impl Fn([f64; 2]) -> u32) -> Self {
+        let width = (high[0] - low[0]).ceil() as usize;
+        let height = (high[1] - low[1]).ceil() as usize;
         let rows = (0..=height)
             .map(|row| {
                 (0..=width)
-                    .map(|column| {
-                        zone_mask(ellipses, [column as f64 - half.0, row as f64 - half.1])
-                    })
+                    .map(|column| mask([low[0] + column as f64, low[1] + row as f64]))
                     .collect()
             })
             .collect();
         ZoneGrid {
-            left: -half.0,
-            top: -half.1,
+            left: low[0],
+            top: low[1],
             rows,
         }
     }
@@ -1263,6 +1293,12 @@ fn validate_zones(
     Ok(())
 }
 
+/// Whether the set is a shape whose regions are checked by sampling: a
+/// rotated ellipse or a curve.
+pub fn irregular(set: &SetLayout) -> bool {
+    set.angle != 0 || set.shape == Shape::Curve
+}
+
 /// Whether the point lies inside the set, without a tolerance.
 fn inside_strict(set: &SetLayout, x: f64, y: f64) -> bool {
     let (sin, cos) = (-(set.angle as f64)).to_radians().sin_cos();
@@ -1273,7 +1309,281 @@ fn inside_strict(set: &SetLayout, x: f64, y: f64) -> bool {
         Shape::Ellipse => {
             (dx / set.half_width as f64).powi(2) + (dy / set.half_height as f64).powi(2) < 1.0
         }
-        Shape::Rect => inside(set, x, y),
+        Shape::Rect | Shape::Curve => inside(set, x, y),
+    }
+}
+
+/// The radius of a curve's tube as a fraction of the smallest circle.
+const TUBE: f64 = 0.18;
+/// The tube widths tried, as multiples of [`TUBE`], widest first.
+const TUBE_FACTORS: [f64; 5] = [1.6, 1.3, 1.0, 0.7, 0.5];
+/// How much longer than the shortest route a wider tube's route may be.
+const DETOUR: f64 = 1.25;
+/// The smallest tube radius, in pixels.
+const MIN_TUBE: f64 = 6.0;
+
+/// The overlap graph of a component, in member-local indices.
+struct Graph<'g> {
+    local_of: &'g BTreeMap<usize, usize>,
+    radii: &'g [f64],
+    intersects: &'g [Vec<bool>],
+    triples: &'g [[usize; 3]],
+}
+
+/// Lay out a component that circles cannot draw by turning one set into a
+/// free-form curve (see [`super::curve`]).
+///
+/// The candidates are the leaf circles with the most overlaps first. For
+/// each, the other sets are laid out as circles without it, and the curve
+/// is routed through exactly the regions it must share with them. The
+/// first candidate that works wins; when none does, the members come back
+/// unchanged.
+fn curve_component_unit<'a>(
+    component: &[usize],
+    overlaps: &'a [Overlap],
+    members: Vec<(usize, Measured<'a>)>,
+    graph: &Graph<'_>,
+) -> Result<MeasuredUnit<'a>, Vec<(usize, Measured<'a>)>> {
+    use super::curve::{self, Circle};
+
+    let count = members.len();
+    let zones: Vec<u32> = component
+        .iter()
+        .map(|&group| {
+            overlaps[group]
+                .members
+                .iter()
+                .fold(0, |mask, member| mask | 1 << graph.local_of[member])
+        })
+        .collect();
+    let degree = |local: usize| {
+        (0..count)
+            .filter(|&other| other != local && graph.intersects[local][other])
+            .count()
+    };
+    let mut candidates: Vec<usize> = (0..count)
+        .filter(|&local| {
+            let node = &members[local].1;
+            node.units.is_empty() && node.set.shape == Shape::Circle
+        })
+        .collect();
+    candidates.sort_by_key(|&local| (std::cmp::Reverse(degree(local)), local));
+
+    for chosen in candidates {
+        let others: Vec<usize> = (0..count).filter(|&local| local != chosen).collect();
+        let at = |local: usize| others.iter().position(|&other| other == local);
+        let radii: Vec<f64> = others.iter().map(|&local| graph.radii[local]).collect();
+        let intersects: Vec<Vec<bool>> = others
+            .iter()
+            .map(|&a| others.iter().map(|&b| graph.intersects[a][b]).collect())
+            .collect();
+        let triples: Vec<[usize; 3]> = graph
+            .triples
+            .iter()
+            .filter_map(|triple| {
+                let [a, b, c] = triple.map(at);
+                Some(sorted_triple(a?, b?, c?))
+            })
+            .collect();
+        let positions = solve_component(&radii, &intersects, &triples);
+        if !component_ok(&positions, &radii, &intersects, &triples) {
+            continue;
+        }
+        let circles: Vec<Circle> = positions
+            .iter()
+            .zip(&radii)
+            .map(|(&center, &radius)| Circle { center, radius })
+            .collect();
+
+        // The regions of the circles the curve must reach: each declared
+        // region that has the curve in it, without the curve. The empty
+        // mask is the part only the curve covers.
+        let remap = |mask: u32| {
+            others
+                .iter()
+                .enumerate()
+                .filter(|(_, local)| mask & 1 << **local != 0)
+                .fold(0u32, |out, (bit, _)| out | 1 << bit)
+        };
+        let mut required = vec![0];
+        let mut keep: Vec<u32> = (0..others.len()).map(|bit| 1 << bit).collect();
+        for &zone in &zones {
+            if zone & 1 << chosen != 0 {
+                required.push(remap(zone & !(1 << chosen)));
+            } else {
+                keep.push(remap(zone));
+            }
+        }
+        let smallest = radii.iter().copied().fold(f64::INFINITY, f64::min);
+        // A wider tube leaves more room for labels, but may only fit on a
+        // long detour; take the widest whose path is not much longer than
+        // the shortest one.
+        let routes: Vec<(Vec<[f64; 2]>, f64)> = TUBE_FACTORS
+            .iter()
+            .filter_map(|factor| {
+                curve::route(
+                    &circles,
+                    &required,
+                    &keep,
+                    (TUBE * smallest * factor).max(MIN_TUBE),
+                )
+            })
+            .collect();
+        let shortest = routes
+            .iter()
+            .map(|(_, length)| *length)
+            .fold(f64::INFINITY, f64::min);
+        let Some((outline, _)) = routes
+            .into_iter()
+            .find(|(_, length)| *length <= shortest * DETOUR)
+        else {
+            continue;
+        };
+        return Ok(curve_unit(
+            component, overlaps, members, graph, chosen, &others, &circles, outline,
+        ));
+    }
+    Err(members)
+}
+
+/// Assemble the unit of a routed curve and its circles: positions relative
+/// to the unit center, and the labels on the widest line of their regions.
+#[allow(clippy::too_many_arguments)]
+fn curve_unit<'a>(
+    component: &[usize],
+    overlaps: &'a [Overlap],
+    members: Vec<(usize, Measured<'a>)>,
+    graph: &Graph<'_>,
+    chosen: usize,
+    others: &[usize],
+    circles: &[super::curve::Circle],
+    outline: Vec<[f64; 2]>,
+) -> MeasuredUnit<'a> {
+    let count = members.len();
+    let circle_of = |local: usize| others.iter().position(|&other| other == local);
+    let curve_low = outline.iter().fold([f64::INFINITY; 2], |low, p| {
+        [low[0].min(p[0]), low[1].min(p[1])]
+    });
+    let curve_high = outline.iter().fold([f64::NEG_INFINITY; 2], |high, p| {
+        [high[0].max(p[0]), high[1].max(p[1])]
+    });
+    let mut low = curve_low;
+    let mut high = curve_high;
+    for circle in circles {
+        low[0] = low[0].min(circle.center[0] - circle.radius);
+        low[1] = low[1].min(circle.center[1] - circle.radius);
+        high[0] = high[0].max(circle.center[0] + circle.radius);
+        high[1] = high[1].max(circle.center[1] + circle.radius);
+    }
+    let origin = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0];
+
+    // Which members hold a point, in member-local bits.
+    let in_curve = |point: [f64; 2]| {
+        point[0] >= curve_low[0]
+            && point[0] <= curve_high[0]
+            && point[1] >= curve_low[1]
+            && point[1] <= curve_high[1]
+            && super::curve::contains(&outline, point)
+    };
+    let mask = |point: [f64; 2]| {
+        let circles = super::curve::mask_of(circles, point);
+        let mut out = 0;
+        for local in 0..count {
+            let held = match circle_of(local) {
+                Some(bit) => circles & 1 << bit != 0,
+                None => in_curve(point),
+            };
+            if held {
+                out |= 1 << local;
+            }
+        }
+        out
+    };
+    let grid = ZoneGrid::sample(low, high, mask);
+
+    let mut regions = Vec::new();
+    for &group in component {
+        let local_members: Vec<usize> = overlaps[group]
+            .members
+            .iter()
+            .map(|member| graph.local_of[member])
+            .collect();
+        let zone = local_members
+            .iter()
+            .fold(0, |zone, local| zone | 1 << local);
+        let (point, room) = grid.label_point(zone);
+        let mut region = measure(&overlaps[group].region);
+        let limit = room.max(0.01) * PAIR_REGION;
+        if region.radius > limit {
+            let factor = limit / region.radius;
+            scale_measured(&mut region, factor);
+        }
+        region.region = true;
+        regions.push(RegionPlaced {
+            parent: local_members[0],
+            members: local_members,
+            placed: Placed {
+                dx: point[0] - origin[0],
+                dy: point[1] - origin[1],
+                node: region,
+            },
+        });
+    }
+
+    let labels = members
+        .iter()
+        .enumerate()
+        .map(|(local, (_, node))| {
+            if !node.units.is_empty() {
+                return None;
+            }
+            let (point, room) = grid.label_point(1 << local);
+            Some(([point[0] - origin[0], point[1] - origin[1]], room))
+        })
+        .collect();
+    let placed: Vec<Placed<'a>> = members
+        .into_iter()
+        .enumerate()
+        .map(|(local, (_, mut node))| {
+            if let Some(bit) = circle_of(local) {
+                let center = circles[bit].center;
+                return Placed {
+                    dx: center[0] - origin[0],
+                    dy: center[1] - origin[1],
+                    node,
+                };
+            }
+            debug_assert_eq!(local, chosen);
+            let center = [
+                (curve_low[0] + curve_high[0]) / 2.0,
+                (curve_low[1] + curve_high[1]) / 2.0,
+            ];
+            node.shape = Shape::Curve;
+            node.outline = outline
+                .iter()
+                .map(|point| [point[0] - center[0], point[1] - center[1]])
+                .collect();
+            node.half_w = (curve_high[0] - curve_low[0]) / 2.0;
+            node.half_h = (curve_high[1] - curve_low[1]) / 2.0;
+            node.radius = node
+                .outline
+                .iter()
+                .map(|point| point[0].hypot(point[1]))
+                .fold(0.0, f64::max);
+            Placed {
+                dx: center[0] - origin[0],
+                dy: center[1] - origin[1],
+                node,
+            }
+        })
+        .collect();
+    MeasuredUnit {
+        extent: members_radius(&placed),
+        half_w: (high[0] - low[0]) / 2.0,
+        half_h: (high[1] - low[1]) / 2.0,
+        members: placed,
+        regions,
+        labels,
     }
 }
 
@@ -1571,6 +1881,10 @@ fn common_point(positions: &[[f64; 2]], radii: &[f64], members: &[usize]) -> ([f
 /// Scale a measured subtree so an intersection set fits its lens.
 fn scale_measured(node: &mut Measured<'_>, factor: f64) {
     node.radius *= factor;
+    for point in &mut node.outline {
+        point[0] *= factor;
+        point[1] *= factor;
+    }
     node.half_w *= factor;
     node.half_h *= factor;
     for unit in &mut node.units {
@@ -1612,6 +1926,7 @@ fn measure(set: &Set) -> Measured<'_> {
             set,
             shape: set.shape,
             angle: 0.0,
+            outline: Vec::new(),
             radius: requested,
             half_w: requested,
             half_h: requested,
@@ -1632,6 +1947,7 @@ fn measure(set: &Set) -> Measured<'_> {
         set,
         shape: set.shape,
         angle: 0.0,
+        outline: Vec::new(),
         radius,
         half_w: radius,
         half_h: radius,
@@ -1682,6 +1998,7 @@ fn measure_box(set: &Set, requested: f64) -> Measured<'_> {
         set,
         shape: set.shape,
         angle: 0.0,
+        outline: Vec::new(),
         radius,
         half_w,
         half_h,
@@ -1892,6 +2209,16 @@ fn emit(
         half_width: radius(node.half_w),
         half_height: radius(node.half_h),
         angle: node.angle.round() as i32,
+        path: node
+            .outline
+            .iter()
+            .map(|point| {
+                [
+                    (cx + point[0] + shift_x).round() as i32,
+                    (cy + point[1] + shift_y).round() as i32,
+                ]
+            })
+            .collect(),
         line: node.set.line,
     });
     for child in &node.units {
@@ -2108,6 +2435,41 @@ mod tests {
         // The widest line of an upright ellipse is through its center.
         assert!(point[0].abs() <= 1.0 && point[1].abs() <= 1.0, "{point:?}");
         assert!(half > 90.0 && half <= 100.0, "{half}");
+    }
+
+    #[test]
+    fn a_wheel_draws_its_hub_as_a_curve_and_the_rim_as_circles() {
+        // A touches a ring of four sets but none of the regions they share.
+        let layout = checked(
+            "euler { A; B; C; D; E; overlap A,B {x;} overlap A,C {x;} overlap A,D {x;} \
+             overlap A,E {x;} overlap B,C {x;} overlap C,D {x;} overlap D,E {x;} overlap E,B {x;} }",
+        );
+        assert_eq!(named(&layout, "A").shape, Shape::Curve, "{layout:?}");
+        for label in ["B", "C", "D", "E"] {
+            assert_eq!(named(&layout, label).shape, Shape::Circle, "{layout:?}");
+        }
+    }
+
+    #[test]
+    fn four_sets_that_overlap_only_in_pairs_get_one_curve() {
+        let layout = checked(
+            "euler { A; B; C; D; overlap A,B {x;} overlap A,C {x;} overlap A,D {x;} \
+             overlap B,C {x;} overlap B,D {x;} overlap C,D {x;} }",
+        );
+        let curves = layout
+            .sets
+            .iter()
+            .filter(|set| set.shape == Shape::Curve)
+            .count();
+        assert_eq!(curves, 1, "{layout:?}");
+    }
+
+    #[test]
+    fn sets_that_circles_can_draw_stay_circles() {
+        let layout = checked(
+            "euler { A; B; C; overlap A, B { AB; } overlap B, C { BC; } overlap A, C { AC; } }",
+        );
+        assert!(layout.sets.iter().all(|set| set.shape == Shape::Circle));
     }
 
     #[test]

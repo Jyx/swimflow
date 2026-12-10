@@ -539,7 +539,8 @@ middle region with
 when each of their pairs is declared as well. Four sets may share a region
 when every smaller combination is declared too; they are drawn as rotated
 ellipses, because circles cannot show every region of four sets. Five or
-more names are rejected.
+more names are rejected. When no arrangement of circles shows exactly the
+declared regions, the layout draws one set as a free-form curve.
 The content in the braces labels the shared area; it does not add another
 set or boundary. The outermost sets sit next to each other and follow the
 same rule. Unlike a venn diagram it shows the containment,
@@ -946,6 +947,7 @@ Render an euler diagram:
     swimflow examples/euler/pet-owners.elr -o pet-owners.svg
     swimflow examples/euler/team-work.elr -o team-work.svg
     swimflow examples/euler/four-skills.elr -o four-skills.svg
+    swimflow examples/euler/release-crew.elr -o release-crew.svg
 .fi
 .PP
 Render a sankey diagram:

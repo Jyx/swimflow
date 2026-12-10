@@ -372,3 +372,39 @@ fn a_tiny_set_can_overlap_a_huge_one_or_is_told_to_grow() {
     assert!(err.contains("too small next to"), "{err}");
     assert!(err.contains("make \"A\" larger"), "{err}");
 }
+
+#[test]
+fn every_example_renders_and_passes_the_geometry_check() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/euler");
+    let mut sources: Vec<_> = std::fs::read_dir(&root)
+        .expect("examples/euler")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "elr"))
+        .collect();
+    sources.sort();
+    assert!(sources.len() >= 7, "{sources:?}");
+    for path in sources {
+        let source = std::fs::read_to_string(&path).expect("read");
+        let svg = svg(&source);
+        assert!(svg.starts_with("<svg") || svg.contains("<svg"), "{path:?}");
+    }
+}
+
+#[test]
+fn a_set_that_circles_cannot_draw_becomes_a_curve() {
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/euler/release-crew.elr"),
+    )
+    .expect("read");
+    let layout = layout_of(&source);
+    let curves: Vec<&SetLayout> = layout
+        .sets
+        .iter()
+        .filter(|set| set.shape == model::Shape::Curve)
+        .collect();
+    assert_eq!(curves.len(), 1, "{layout:?}");
+    assert_eq!(curves[0].label, "Code");
+    assert!(curves[0].path.len() > 8);
+    let svg = svg(&source);
+    assert_eq!(svg.matches("<path d=\"M").count(), 1, "{svg}");
+}

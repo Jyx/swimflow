@@ -158,6 +158,9 @@ The activity diagrams, in ``activity/``:
    * - ``euler/four-skills.elr``
      - four skills where every combination exists
      - ``overlap A, B, C, D { All; }`` drawn as rotated ellipses
+   * - ``euler/release-crew.elr``
+     - a set that circles cannot draw
+     - the layout draws one set as a free-form curve
    * - ``euler/layered-architecture.elr``
      - a system drawn as stacked layers of parts
      - ``shape = rect`` / ``ellipse``, ``arrange = row`` / ``column``, a rect
@@ -416,6 +419,7 @@ as the other types:
    swimflow examples/euler/pet-owners.elr                # overlapping sets
    swimflow examples/euler/team-work.elr                 # a middle region of three
    swimflow examples/euler/four-skills.elr               # four sets as ellipses
+   swimflow examples/euler/release-crew.elr              # one set as a curve
    swimflow examples/euler/layered-architecture.elr      # rect and ellipse sets
 
 .. include:: euler/animal-classes.elr

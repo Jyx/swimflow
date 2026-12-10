@@ -293,6 +293,18 @@ hyphen, between a lower-case and an upper-case letter, or anywhere with an
 added hyphen (``Dash-`` / ``boards``). Only when two lines do not fit either is
 it shortened with three dots.
 
+Some combinations of overlaps cannot be drawn with circles at all: four sets
+that overlap two at a time but never three, a set that touches a ring of sets
+without entering the regions they share, or two chained three-set regions.
+When the circles fail, the layout draws one set as a free-form curve and
+keeps the others as circles. It tries the leaf sets with the most overlaps
+first: the others are laid out as circles without it, and the curve is
+routed as a rounded tube that passes through every region the set shares
+and keeps clear of every region it does not. The source does not ask for a
+curve, and a diagram that circles can draw never gets one. The regions a
+curve cuts out are small, so short labels read best there. When no set can
+be drawn as a curve, the geometry check reports what is missing, as before.
+
 A single overlap naming five or more sets is rejected. No shape the layout
 knows can draw such a region without adding regions the source does not
 declare, and reporting an error is safer than drawing a different
@@ -459,7 +471,8 @@ the canvas with ``width``/``height``. ``examples/euler/pet-owners.elr`` has two
 sets with one real shared region next to a third that stays separate.
 ``examples/euler/team-work.elr`` has three sets with a labelled middle
 region. ``examples/euler/four-skills.elr`` has four sets drawn as ellipses
-with every region labelled. ``examples/euler/layered-architecture.elr`` nests rect layers in a
+with every region labelled. ``examples/euler/release-crew.elr`` has a set
+the layout draws as a free-form curve. ``examples/euler/layered-architecture.elr`` nests rect layers in a
 column, with two overlapping rect parts and an ellipse group:
 
 .. code-block:: console
@@ -469,4 +482,5 @@ column, with two overlapping rect parts and an ellipse group:
    swimflow examples/euler/pet-owners.elr -o pet-owners.svg
    swimflow examples/euler/team-work.elr -o team-work.svg
    swimflow examples/euler/four-skills.elr -o four-skills.svg
+   swimflow examples/euler/release-crew.elr -o release-crew.svg
    swimflow examples/euler/layered-architecture.elr -o layers.svg

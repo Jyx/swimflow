@@ -1,0 +1,27 @@
+// release-crew.elr -- a set that circles cannot draw.
+//
+//   swimflow examples/euler/release-crew.elr -o release-crew.svg
+//
+// Code, Design and Test share work in every combination, and Ops works
+// with Test. Code also works with Ops, but Ops never joins Design. No
+// circle for Code can reach Ops without also cutting into regions the
+// source does not declare, so the layout draws Code as a free-form curve
+// and keeps the other sets as circles.
+
+euler "Release crew" {
+  size = 150;
+  class code [color = "#fde0d0", linecolor = "#c0392b"];
+  class team [color = "#cfe8ff", linecolor = "#33415c"];
+
+  Code [class = code];
+  Design [class = team];
+  Test [class = team];
+  Ops [class = team];
+
+  overlap Code, Design { Specs; }
+  overlap Code, Test { Units; }
+  overlap Design, Test { Plans; }
+  overlap Code, Design, Test { Review [bold]; }
+  overlap Test, Ops { Soak; }
+  overlap Code, Ops { Deploy; }
+}

@@ -31,6 +31,7 @@
 //! diagram is static.
 
 pub mod ast;
+pub mod curve;
 pub mod layout;
 pub mod model;
 pub mod parser;

@@ -51,6 +51,9 @@ pub enum Shape {
     Rect,
     /// An ellipse, wider than it is tall.
     Ellipse,
+    /// A free-form outline. The source cannot ask for it: the layout picks
+    /// it for a set that circles cannot draw.
+    Curve,
 }
 
 impl Shape {
@@ -60,6 +63,7 @@ impl Shape {
             Shape::Circle => "circle",
             Shape::Rect => "rect",
             Shape::Ellipse => "ellipse",
+            Shape::Curve => "curve",
         }
     }
 }
