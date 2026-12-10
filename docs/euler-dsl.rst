@@ -287,6 +287,12 @@ statement that declares it:
       overlap Rust, Python, Web, Embedded { Platform; }
     }
 
+Each label goes on the widest line of its region. A label that does not fit
+there is broken onto two lines, at a space if it has one, else after a
+hyphen, between a lower-case and an upper-case letter, or anywhere with an
+added hyphen (``Dash-`` / ``boards``). Only when two lines do not fit either is
+it shortened with three dots.
+
 A single overlap naming five or more sets is rejected. No shape the layout
 knows can draw such a region without adding regions the source does not
 declare, and reporting an error is safer than drawing a different

@@ -207,17 +207,8 @@ fn draw_label(
         // A shared region's label may use the whole width of the shared
         // area at its line; an ordinary leaf keeps a margin to its outline.
         let (x, y) = set.label_at.unwrap_or((set.cx, set.cy));
-        let (x, width) = if set.region {
-            region_span(set, sets, line_height)
-        } else if set.label_at.is_some() {
-            // A set in a group of overlaps labels the part only it covers.
-            let mut own = set.clone();
-            own.region = true;
-            own.cx = x;
-            own.cy = y;
-            own.radius = set.label_room;
-            own.members = vec![index];
-            region_span(&own, sets, line_height)
+        let (x, width) = if let Some(probe) = label_probe(set, index) {
+            region_span(&probe, sets, line_height)
         } else {
             let width = match set.shape {
                 Shape::Circle => set.radius as f32 * 1.4,
@@ -230,10 +221,21 @@ fn draw_label(
     };
 
     let bold = is_bold(set);
-    let Some(label) = fit(text, &set.label, max_width, bold) else {
-        return;
+    let wrapped = if set.has_children {
+        None
+    } else {
+        wrap_label(text, set, index, sets, max_width, bold)
     };
-    let half_height = (line_height / 2.0).ceil() as i32;
+    let (anchor_x, anchor_y, max_width, rows, label) = match wrapped {
+        Some((x, y, width, label)) => (x, y, width, 2.0, label),
+        None => {
+            let Some(label) = fit(text, &set.label, max_width, bold) else {
+                return;
+            };
+            (anchor_x, anchor_y, max_width, 1.0, label)
+        }
+    };
+    let half_height = (rows * line_height / 2.0).ceil() as i32;
     let half_width = (max_width / 2.0).ceil() as i32;
     let box_ = PixelBox {
         x1: anchor_x as i32 - half_width,
@@ -268,6 +270,118 @@ fn draw_label(
         out.push_str("</a>\n");
     }
     out.push_str("</g>\n");
+}
+
+/// The set that stands for the area a leaf label names: the region itself,
+/// or for a set in a group of overlaps the part only it covers. `None` for
+/// a label that is simply centered in its shape.
+fn label_probe(set: &SetLayout, index: usize) -> Option<SetLayout> {
+    if set.region {
+        return Some(set.clone());
+    }
+    let (x, y) = set.label_at?;
+    let mut own = set.clone();
+    own.region = true;
+    own.cx = x;
+    own.cy = y;
+    own.radius = set.label_room;
+    own.members = vec![index];
+    Some(own)
+}
+
+/// A label that does not fit on one line of a narrow region, broken onto
+/// two lines: its center (x and y), the width both lines may use, and the text with
+/// a line break. Only the regions of rotated shapes wrap, as their widths
+/// are found by walking along the lines; elsewhere a long label is
+/// shortened as before.
+///
+/// A break at a space is preferred, then one after a hyphen, then one
+/// between a lower-case and an upper-case letter, and last one anywhere
+/// in a word, which adds a hyphen. Within the best kind that fits, the
+/// break that makes the longer line shortest wins.
+fn wrap_label(
+    text: &mut TextMeasurer,
+    set: &SetLayout,
+    index: usize,
+    sets: &[SetLayout],
+    one_line: f32,
+    bold: bool,
+) -> Option<(f32, f32, f32, String)> {
+    let extra = bold_extra(bold);
+    if text.measure(&set.label, None).width + extra <= one_line {
+        return None;
+    }
+    let probe = label_probe(set, index)?;
+    let owner = *probe.members.first()?;
+    let scope = sets[owner].parent;
+    let in_scope = |set: &SetLayout| !set.region && set.parent == scope;
+    if !sets.iter().any(|set| in_scope(set) && set.angle != 0) {
+        return None;
+    }
+    // Two lines need a taller band than the point the layout chose for
+    // one, so look around it for the widest place that holds both.
+    let line_height = text.line_height();
+    let reach = (2.0 * line_height).ceil() as i32;
+    let target = scope_mask(sets, in_scope, probe.cx as f32, probe.cy as f32);
+    let mut span: Option<(f32, f32, i32)> = None;
+    for dy in (-reach..=reach).step_by(2) {
+        for dx in (-reach..=reach).step_by(4) {
+            let mut moved = probe.clone();
+            moved.cx += dx;
+            moved.cy += dy;
+            if scope_mask(sets, in_scope, moved.cx as f32, moved.cy as f32) != target {
+                continue;
+            }
+            let y = moved.cy as f32;
+            let lines = [y - WRAP_BAND * line_height, y + WRAP_BAND * line_height];
+            if let Some((x, width)) = walked_span(&moved, sets, &lines, in_scope)
+                && span.is_none_or(|(_, best, _)| width > best)
+            {
+                span = Some((x, width, moved.cy));
+            }
+        }
+    }
+    let (x, width, y) = span?;
+
+    let chars: Vec<char> = set.label.chars().collect();
+    let mut best: Option<(u8, f32, String)> = None;
+    for at in 1..chars.len() {
+        let (before, after) = (&chars[..at], &chars[at..]);
+        let (kind, first, second): (u8, String, String) = if after[0] == ' ' {
+            (0, before.iter().collect(), after[1..].iter().collect())
+        } else if before[at - 1] == ' ' {
+            continue;
+        } else if before[at - 1] == '-' {
+            (1, before.iter().collect(), after.iter().collect())
+        } else if before[at - 1].is_lowercase() && after[0].is_uppercase() {
+            let mut first: String = before.iter().collect();
+            first.push('-');
+            (2, first, after.iter().collect())
+        } else {
+            let mut first: String = before.iter().collect();
+            first.push('-');
+            (3, first, after.iter().collect())
+        };
+        let (first, second) = (first.trim().to_string(), second.trim().to_string());
+        if first.is_empty() || second.is_empty() {
+            continue;
+        }
+        let longest = text
+            .measure(&first, None)
+            .width
+            .max(text.measure(&second, None).width)
+            + extra;
+        if longest > width {
+            continue;
+        }
+        let better = best.as_ref().is_none_or(|(best_kind, best_width, _)| {
+            kind < *best_kind || kind == *best_kind && longest < *best_width
+        });
+        if better {
+            best = Some((kind, longest, format!("{first}\n{second}")));
+        }
+    }
+    best.map(|(_, _, label)| (x, y as f32, width, label))
 }
 
 /// The center and width a region label can use: the part of its text line
@@ -338,12 +452,7 @@ fn walked_span(
     lines: &[f32; 2],
     in_scope: impl Fn(&SetLayout) -> bool,
 ) -> Option<(f32, f32)> {
-    let mask = |x: f32, y: f32| {
-        sets.iter()
-            .enumerate()
-            .filter(|(_, set)| in_scope(set) && inside(set, x as f64, y as f64))
-            .fold(0u64, |mask, (bit, _)| mask | 1 << (bit % 64))
-    };
+    let mask = |x: f32, y: f32| scope_mask(sets, &in_scope, x, y);
     let x = region.cx as f32;
     let target = mask(x, region.cy as f32);
     let same = |x: f32| lines.iter().all(|&y| mask(x, y) == target);
@@ -360,6 +469,19 @@ fn walked_span(
     let (left, right) = (x - walk(-1.0), x + walk(1.0));
     let width = right - left - 2.0 * WALK_INSET;
     (width > 1.0).then_some(((left + right) / 2.0, width))
+}
+
+/// How far above and below its center a two-line label must stay in its
+/// region, in line heights. Less than one, since a line height includes
+/// the space between lines and the letters do not fill it.
+const WRAP_BAND: f32 = 0.6;
+
+/// Which sets of the scope hold the point, one bit each.
+fn scope_mask(sets: &[SetLayout], in_scope: impl Fn(&SetLayout) -> bool, x: f32, y: f32) -> u64 {
+    sets.iter()
+        .enumerate()
+        .filter(|(_, set)| in_scope(set) && inside(set, x as f64, y as f64))
+        .fold(0u64, |mask, (bit, _)| mask | 1 << (bit % 64))
 }
 
 /// Space kept to the outlines of a label walked along its line; small, as
@@ -662,6 +784,22 @@ mod tests {
         assert_eq!(svg.matches("transform=\"rotate(").count(), 4, "{svg}");
         assert_eq!(svg.matches("data-angle=").count(), 4, "{svg}");
         assert!(!svg.contains("<circle"), "{svg}");
+    }
+
+    #[test]
+    fn a_long_label_in_a_narrow_ellipse_region_wraps_onto_two_lines() {
+        let svg = svg_of(
+            "euler { A; B; C; D; \
+             overlap A, B {x;} overlap A, C {x;} overlap A, D {x;} overlap B, C {x;} \
+             overlap B, D {x;} overlap C, D {x;} overlap A, B, C {x;} overlap A, B, D {x;} \
+             overlap A, C, D { Dashboards; } overlap B, C, D { MicroPython; } \
+             overlap A, B, C, D { All; } }",
+        );
+        // The region of A, C and D is narrow; the one of B, C and D is not.
+        assert!(svg.contains(">Dash-<"), "{svg}");
+        assert!(svg.contains(">boards<"), "{svg}");
+        assert!(svg.contains(">MicroPython<"), "{svg}");
+        assert!(!svg.contains("..."), "{svg}");
     }
 
     #[test]
