@@ -290,8 +290,15 @@ fn place(
     let layer_count = layers.len();
     let available_height = (height - TOP - BOTTOM).max(1) as f32;
     let max_count = layers.iter().map(Vec::len).max().unwrap_or(1).max(1);
+    // A middle column's labels sit in the gap above their bars, so with a
+    // middle column the gap is larger: it holds a label line and some air.
+    let (share, widest) = if layer_count > 2 {
+        (0.30, 30.0)
+    } else {
+        (0.18, 14.0)
+    };
     let gap = if max_count > 1 {
-        (available_height * 0.18 / (max_count - 1) as f32).clamp(1.0, 14.0)
+        (available_height * share / (max_count - 1) as f32).clamp(1.0, widest)
     } else {
         0.0
     };
@@ -891,6 +898,22 @@ mod tests {
         let y = |label: &str| layout.nodes.iter().find(|n| n.label == label).unwrap().y;
         assert!(y("A") < y("C"));
         assert!(y("B") < y("D"), "B {} D {}", y("B"), y("D"));
+    }
+
+    #[test]
+    fn a_middle_column_leaves_room_for_labels_between_its_nodes() {
+        // The labels of a middle column sit above their bars, so the gap
+        // between two nodes must hold a line of text.
+        let layout = laid_out(
+            "sankey { A -> B: 1; A -> C: 1; A -> D: 1; B -> E: 1; C -> E: 1; D -> E: 1; }",
+        );
+        let mut middle: Vec<_> = layout.nodes.iter().filter(|n| n.layer == 1).collect();
+        middle.sort_by(|a, b| a.y.total_cmp(&b.y));
+        assert_eq!(middle.len(), 3);
+        for pair in middle.windows(2) {
+            let gap = pair[1].y - (pair[0].y + pair[0].height);
+            assert!(gap >= 24.0, "gap {gap}");
+        }
     }
 
     #[test]
