@@ -25,6 +25,7 @@
 //! modules here are *diagram-type* plugins.
 
 pub mod activity;
+pub mod bst;
 pub mod euler;
 pub mod gantt;
 pub mod manifest;
@@ -250,6 +251,7 @@ impl Registry {
             plugins: vec![
                 Box::new(sequence::SequencePlugin),
                 Box::new(tree::TreePlugin),
+                Box::new(bst::BstPlugin),
                 Box::new(treemap::TreemapPlugin),
                 Box::new(venn::VennPlugin),
                 Box::new(euler::EulerPlugin),
@@ -459,8 +461,8 @@ mod tests {
         assert_eq!(
             registry.names(),
             vec![
-                "sequence", "tree", "treemap", "venn", "euler", "sankey", "sunburst", "manifest",
-                "gantt", "timing", "activity"
+                "sequence", "tree", "bst", "treemap", "venn", "euler", "sankey", "sunburst",
+                "manifest", "gantt", "timing", "activity"
             ]
         );
         assert!(registry.find("activity").is_some());

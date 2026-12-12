@@ -51,6 +51,7 @@ fn collect_diagrams(dir: &Path, prefix: &Path, out: &mut Vec<PathBuf>) {
             Some("diag")
                 | Some("seq")
                 | Some("tree")
+                | Some("bst")
                 | Some("tmap")
                 | Some("venn")
                 | Some("elr")

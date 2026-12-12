@@ -5,6 +5,7 @@ The tree diagram DSL
 
    Other languages: `dsl.rst <dsl.rst>`_ (activity),
    `sequence-dsl.rst <sequence-dsl.rst>`_ (sequence),
+   `bst-dsl.rst <bst-dsl.rst>`_ (binary search tree),
    `treemap-dsl.rst <treemap-dsl.rst>`_ (treemap),
    `venn-dsl.rst <venn-dsl.rst>`_ (venn),
    `euler-dsl.rst <euler-dsl.rst>`_ (euler),

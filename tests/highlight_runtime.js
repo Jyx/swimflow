@@ -94,6 +94,12 @@ check(treeOut.includes('<span class="tok-keyword">tree</span>'), 'the tree keywo
 check(treeOut.includes('<span class="tok-keyword">root</span>'), 'root is highlighted');
 check(treeOut.includes('<span class="tok-attr">color</span>'), 'tree attributes are highlighted');
 check(!treeOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for trees');
+// The bst grammar is the tree grammar under another keyword.
+const bstOut = highlight('bst "T" {\n  root 50;\n  30 { 20; }\n}', 'bst');
+check(bstOut.includes('<span class="tok-keyword">bst</span>'), 'the bst keyword is highlighted');
+check(bstOut.includes('<span class="tok-keyword">root</span>'), 'the bst root is highlighted');
+check(bstOut.includes('<span class="tok-number">50</span>'), 'bst keys are numbers');
+check(!bstOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for bst');
 // The treemap grammar knows `treemap`, `root` and the numeric settings.
 const treemapOut = highlight(
   'treemap "Budget" {\n  class warm [color = "red"];\n  width = 800;\n  root "Budget";\n  A: 1 [class = warm];\n}',

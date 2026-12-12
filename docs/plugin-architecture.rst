@@ -3,7 +3,7 @@ The diagram-type plugin architecture
 
 .. note::
 
-   Built-in types: activity, sequence, tree, treemap, venn, euler, sankey,
+   Built-in types: activity, sequence, tree, bst, treemap, venn, euler, sankey,
    sunburst, manifest, gantt and timing.
 
 1. The problem
@@ -176,10 +176,38 @@ touch the bundle runtime: the section carries its script
 (``Section::with_script``) and the bundle includes each script once. The
 language is documented in `tree-dsl.rst <tree-dsl.rst>`_.
 
-4.4 ``treemap`` — ``src/plugin/treemap/``
+4.4 ``bst`` — ``src/plugin/bst/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The fourth plugin: a binary search tree, the tree language again under the
+block keyword ``bst`` (``.bst`` files). It adds no layout and no renderer:
+the tree syntax tree, the tidy-tree layout, the SVG writer, the fold circles
+and the browser runtime are reused as they are. What the plugin adds is the
+rule that a node is a *key* and the check that what was written really is
+ordered.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``mod.rs``
+     - ``DiagramPlugin`` over the tree front end (``tree::parser::parse_with``),
+       the tree layout and the tree renderer; the same ``runtime.js`` and the
+       same folding toolbar as a tree diagram
+   * - ``check.rs``
+     - the BST rules: a key is a whole number, a node has at most two children,
+       every subtree stays inside the range its position allows; the first
+       violation names the line it happened on
+
+Reusing the tree plugin means the two types move together: a change to the
+tree grammar, the tree layout or ``runtime.js`` also changes every BST
+diagram. The language is documented in `bst-dsl.rst <bst-dsl.rst>`_.
+
+4.5 ``treemap`` — ``src/plugin/treemap/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The fourth plugin: a hierarchy drawn as nested rectangles whose areas follow a
+The fifth plugin: a hierarchy drawn as nested rectangles whose areas follow a
 number (``.tmap`` files).
 
 .. list-table::
@@ -206,10 +234,10 @@ number (``.tmap`` files).
 There is no ``ref`` or folding. The language is
 documented in `treemap-dsl.rst <treemap-dsl.rst>`_.
 
-4.5 ``venn`` — ``src/plugin/venn/``
+4.6 ``venn`` — ``src/plugin/venn/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The fifth plugin: overlapping circles around an inner circle (``.venn``
+The sixth plugin: overlapping circles around an inner circle (``.venn``
 files), each with a size in percent.
 
 .. list-table::
@@ -233,10 +261,10 @@ files), each with a size in percent.
 It is static: there is no runtime, no toolbar and no folding. The language is
 documented in `venn-dsl.rst <venn-dsl.rst>`_.
 
-4.6 ``euler`` — ``src/plugin/euler/``
+4.7 ``euler`` — ``src/plugin/euler/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The sixth plugin: nested sets drawn as circles (``.elr`` files). A set's
+The seventh plugin: nested sets drawn as circles (``.elr`` files). A set's
 children are inside its circle; siblings are separate unless an
 ``overlap A, B, ... { Region }`` statement gives a group of sets a real shared
 region. The body is an intersection label and adds no curve. A set may
@@ -268,10 +296,10 @@ empty intersection. The outermost sets sit next to each other.
 It is static: there is no runtime, no toolbar and no folding. The language is
 documented in `euler-dsl.rst <euler-dsl.rst>`_.
 
-4.7 ``sankey`` — ``src/plugin/sankey/``
+4.8 ``sankey`` — ``src/plugin/sankey/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The seventh plugin: flows whose thickness follows a value (``.skey`` files).
+The eighth plugin: flows whose thickness follows a value (``.skey`` files).
 Nodes are placed in layers by the longest path through the flows; the graph
 must be acyclic.
 
@@ -295,10 +323,10 @@ must be acyclic.
 It is static: there is no runtime, no toolbar and no folding. The language is
 documented in `sankey-dsl.rst <sankey-dsl.rst>`_.
 
-4.8 ``sunburst`` — ``src/plugin/sunburst/``
+4.9 ``sunburst`` — ``src/plugin/sunburst/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The eighth plugin: a hierarchy drawn as rings (``.sbrst`` files). The root is
+The ninth plugin: a hierarchy drawn as rings (``.sbrst`` files). The root is
 the center circle; every deeper level is an annular ring.
 
 .. list-table::
@@ -323,10 +351,10 @@ the center circle; every deeper level is an annular ring.
 
 The language is documented in `sunburst-dsl.rst <sunburst-dsl.rst>`_.
 
-4.9 ``manifest`` — ``src/plugin/manifest/``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+4.10 ``manifest`` — ``src/plugin/manifest/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The ninth plugin: which rows belong to which columns (``.mfst`` files), with
+The tenth plugin: which rows belong to which columns (``.mfst`` files), with
 column groups and column inheritance (``extends``, ``remove``, ``override``).
 
 .. list-table::
@@ -349,10 +377,10 @@ column groups and column inheritance (``extends``, ``remove``, ``override``).
 
 The language is documented in `manifest-dsl.rst <manifest-dsl.rst>`_.
 
-4.10 ``gantt`` — ``src/plugin/gantt/``
+4.11 ``gantt`` — ``src/plugin/gantt/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The tenth plugin: tasks and milestones on a generic time axis, in lanes that
+The eleventh plugin: tasks and milestones on a generic time axis, in lanes that
 fold (``.gantt`` files).
 
 .. list-table::
@@ -375,10 +403,10 @@ fold (``.gantt`` files).
 
 The language is documented in `gantt-dsl.rst <gantt-dsl.rst>`_.
 
-4.11 ``timing`` — ``src/plugin/timing/``
+4.12 ``timing`` — ``src/plugin/timing/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The eleventh plugin: the waveforms of digital signals over time (``.timing``
+The twelfth plugin: the waveforms of digital signals over time (``.timing``
 files), the kind seen in a microcontroller datasheet for SPI or I2C. A
 ``clock`` is a periodic square wave, a ``signal`` a hand-written waveform of
 levels (``0``, ``1``, ``X``, ``Z`` or a quoted bus value), and a ``marker``
@@ -412,13 +440,14 @@ documented in `timing-dsl.rst <timing-dsl.rst>`_.
 1. the type given with ``--type`` (an error lists the known types);
 2. the file extension (``.diag`` and its legacy alias → activity; ``.seq``,
    ``.seqdiag``, ``.sdiag`` → sequence; ``.tree``, ``.treediag`` → tree;
-   ``.tmap``, ``.treemap`` → treemap; ``.venn`` → venn; ``.elr`` → euler;
-   ``.skey``, ``.sankey`` → sankey; ``.sbrst``, ``.sunburst`` → sunburst;
-   ``.mfst``, ``.manifest`` → manifest; ``.gantt`` → gantt; ``.timing`` →
-   timing);
+   ``.bst``, ``.bstdiag`` → bst; ``.tmap``, ``.treemap`` → treemap; ``.venn``
+   → venn; ``.elr`` → euler; ``.skey``, ``.sankey`` → sankey; ``.sbrst``,
+   ``.sunburst`` → sunburst; ``.mfst``, ``.manifest`` → manifest; ``.gantt``
+   → gantt; ``.timing`` → timing);
 3. the content of the file (``sequence {`` or a ``participant`` declaration
-   → sequence; a ``tree … {`` block header → tree; a ``treemap … {`` block
-   header → treemap; a ``venn … {`` block header → venn; an ``euler … {``
+   → sequence; a ``tree … {`` block header → tree; a ``bst … {`` block header
+   → bst; a ``treemap … {`` block header → treemap; a ``venn … {`` block
+   header → venn; an ``euler … {``
    block header → euler; a ``sankey … {`` block header → sankey; a
    ``sunburst … {`` block header → sunburst; a ``manifest … {`` block header
    → manifest; a ``gantt … {`` block header → gantt; a ``timing … {`` block
@@ -451,8 +480,8 @@ hidden rows of a manifest and the focused segment of a sunburst — and sends it
 with the export request (``view:active``, ``view:collapsed:<key>``,
 ``view:hidden:<key>``, ``view:focus:<key>``). The server turns it into a
 ``ViewState`` (``core/view.rs``) in the render options; a plugin reads the
-parts it understands (the tree plugin applies the folds, the sunburst plugin
-re-roots the drawing, the server puts the open diagram first). The treemap
+parts it understands (the tree and the BST plugin apply the folds, the sunburst
+plugin re-roots the drawing, the server puts the open diagram first). The treemap
 value toggle is not part of ``ViewState``, so an export follows
 ``showvalue``. The source is never changed.
 
@@ -474,8 +503,8 @@ Two things made this possible:
 -----------------------------
 
 * **The Neovim syntax file** highlights the activity DSL. Sequence, tree,
-  treemap, venn, euler, sankey, sunburst, manifest, gantt and timing syntax
-  files would be separate ``ft`` groups
+  bst, treemap, venn, euler, sankey, sunburst, manifest, gantt and timing
+  syntax files would be separate ``ft`` groups
   (the live preview's editor does highlight all of them).
 * **Cross-file ``ref`` values** are an activity feature. A plugin that wants
   them needs a way to load other files; the interface passes the source, the
@@ -511,7 +540,8 @@ Two things made this possible:
 1. Add ``src/plugin/<name>/`` with an ``ast.rs``, a ``parser.rs``, a
    ``model.rs``, a ``layout.rs`` and a ``render.rs`` (the split is a
    convention, not a rule — a plugin only has to implement
-   ``DiagramPlugin``).
+   ``DiagramPlugin``, and it may reuse another plugin outright, the way
+   ``bst`` reuses the tree front end, layout, renderer and runtime).
 2. Implement ``DiagramPlugin`` for ``<Name>Plugin``.
 3. Register it in ``Registry::builtin``.
 4. Add an example under ``examples/``, a grammar for the editor highlighter in

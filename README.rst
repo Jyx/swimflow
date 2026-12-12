@@ -1,7 +1,7 @@
 swimflow
 ========
 
-Activity, sequence, tree, treemap, venn, euler, sankey, sunburst, manifest, gantt and timing diagrams from a small text DSL.
+Activity, sequence, tree, bst, treemap, venn, euler, sankey, sunburst, manifest, gantt and timing diagrams from a small text DSL.
 
 ``swimflow`` is a single static binary. It reads a diagram source, lays it out
 deterministically and writes standalone files: self-contained SVG by default,
@@ -9,11 +9,12 @@ PNG or PDF derived from the same SVG, and an interactive HTML bundle with
 drill-down navigation. The live-preview server edits sources in the browser;
 a download reproduces exactly what is on screen.
 
-Eleven diagram types are built in:
+Twelve diagram types are built in:
 
 * activity/swimlane (``.diag``)
 * sequence (``.seq``)
 * tree (``.tree``)
+* bst (``.bst``)
 * treemap (``.tmap``)
 * venn (``.venn``)
 * euler (``.elr``)
@@ -140,6 +141,20 @@ in an HTML bundle or in the live preview. From ``examples/tree/org-chart.tree``:
    :end-line: 28
 
 The complete grammar is in `docs/tree-dsl.rst <docs/tree-dsl.rst>`_.
+
+BST
+~~~
+
+A binary search tree draws a tree whose nodes are keys: the keys of a node's
+left subtree are smaller, those of its right subtree larger, and a source
+that is not ordered is an error naming the line. From
+``examples/bst/search-tree.bst``:
+
+.. include:: examples/bst/search-tree.bst
+   :literal:
+   :start-line: 4
+
+The complete grammar is in `docs/bst-dsl.rst <docs/bst-dsl.rst>`_.
 
 Treemap
 ~~~~~~~

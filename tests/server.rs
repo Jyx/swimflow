@@ -389,6 +389,89 @@ fn the_shell_offers_a_tree_tab() {
 }
 
 #[test]
+fn the_shell_offers_a_bst_tab() {
+    let dir = temp_dir("bst-tab");
+    std::fs::write(dir.join("search.bst"), "bst { root 50; 30; 70; }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let shell = http(addr, "GET", "/", "");
+    assert!(shell.contains("data-type=\"bst\""), "{shell}");
+    assert!(shell.contains("id=\"tree-bst\""), "{shell}");
+    assert!(shell.contains("\"source\":\"bst\""), "{shell}");
+    assert!(shell.contains("search.bst"), "{shell}");
+    // The type catalog carries the extensions and the starter template.
+    assert!(shell.contains("[\"bst\",\"bstdiag\"]"), "{shell}");
+    assert!(shell.contains("binary search trees"), "{shell}");
+}
+
+#[test]
+fn a_bst_file_is_rendered_exported_and_folded_like_a_tree() {
+    let dir = temp_dir("bst-render");
+    std::fs::write(
+        dir.join("search.bst"),
+        "bst { root 50; 30 { 20; 40; } 70; }\n",
+    )
+    .unwrap();
+    let addr = spawn(&dir, None);
+    let source =
+        "bst \"Search\" {\n  root 50;\n\n  30 {\n    20;\n    40;\n  }\n  70 {\n    60;\n  }\n}\n";
+
+    let rendered = http(addr, "POST", "/api/render?path=search.bst&type=bst", source);
+    assert!(rendered.starts_with("HTTP/1.1 200"), "{rendered}");
+    assert!(rendered.contains(">50</text>"), "{rendered}");
+    assert!(rendered.contains("class=\"tree-toggle\""), "{rendered}");
+
+    let svg = http_form(
+        addr,
+        "POST",
+        "/api/export?path=search.bst&format=svg",
+        &form(&[("source", source)]),
+    );
+    assert!(svg.starts_with("HTTP/1.1 200"), "{svg}");
+    assert!(svg.contains("filename=\"search.svg\""), "{svg}");
+
+    // A source that is not a search tree is refused by the preview, too.
+    let broken = http(
+        addr,
+        "POST",
+        "/api/render?path=search.bst&type=bst",
+        "bst { root 50; 30 { 20; 55; } }",
+    );
+    assert!(!broken.starts_with("HTTP/1.1 200"), "{broken}");
+    assert!(broken.contains("is not smaller than 50"), "{broken}");
+
+    // The download carries the folds of the page: n1 is the branch 30.
+    let wide = http_form_bytes(
+        addr,
+        "POST",
+        "/api/export?path=search.bst&format=svg",
+        &form(&[("source", source)]),
+    );
+    let folded = http_form_bytes(
+        addr,
+        "POST",
+        "/api/export?path=search.bst&format=svg",
+        &form(&[("source", source), ("view:collapsed:Search", "1")]),
+    );
+    let canvas = |body: &[u8]| -> usize {
+        let text = String::from_utf8_lossy(payload_of(body)).into_owned();
+        let tag = text.split("<svg").nth(1).expect("the svg tag");
+        let value = tag
+            .split("width=\"")
+            .nth(1)
+            .expect("a width")
+            .split('"')
+            .next();
+        value.expect("a width").parse().expect("a number")
+    };
+    let (wide, small) = (canvas(&wide), canvas(&folded));
+    assert!(
+        small < wide,
+        "the folded branch takes no room: {small} vs {wide}"
+    );
+    assert!(String::from_utf8_lossy(payload_of(&folded)).contains("aria-label=\"Expand\""));
+}
+
+#[test]
 fn the_shell_offers_a_treemap_tab() {
     let dir = temp_dir("treemap-tab");
     std::fs::write(dir.join("budget.tmap"), "treemap { A: 1; }\n").unwrap();

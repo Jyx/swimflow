@@ -51,8 +51,8 @@ fn the_registry_lists_the_built_in_types() {
     assert_eq!(
         registry.names(),
         vec![
-            "sequence", "tree", "treemap", "venn", "euler", "sankey", "sunburst", "manifest",
-            "gantt", "timing", "activity"
+            "sequence", "tree", "bst", "treemap", "venn", "euler", "sankey", "sunburst",
+            "manifest", "gantt", "timing", "activity"
         ]
     );
     let sequence = registry.find("sequence").expect("the sequence plugin");
@@ -69,11 +69,12 @@ fn the_registry_describes_every_type() {
     assert_eq!(types[0].name, "activity");
     assert_eq!(types[1].name, "sequence");
     assert_eq!(types[2].name, "tree");
-    assert_eq!(types[3].name, "treemap");
-    assert_eq!(types[4].name, "venn");
-    assert_eq!(types[5].name, "euler");
-    assert_eq!(types[6].name, "sankey");
-    assert_eq!(types[7].name, "sunburst");
+    assert_eq!(types[3].name, "bst");
+    assert_eq!(types[4].name, "treemap");
+    assert_eq!(types[5].name, "venn");
+    assert_eq!(types[6].name, "euler");
+    assert_eq!(types[7].name, "sankey");
+    assert_eq!(types[8].name, "sunburst");
 
     let activity = &types[0];
     assert_eq!(activity.source_extension(), "diag");
@@ -90,44 +91,51 @@ fn the_registry_describes_every_type() {
     assert!(tree.claims("TREEDIAG"));
     assert_eq!(registry.type_for_extension("tree"), Some("tree"));
 
-    let treemap = &types[3];
+    let bst = &types[3];
+    assert_eq!(bst.source_extension(), "bst");
+    assert!(bst.claims("BST"));
+    assert!(bst.claims("BSTDIAG"));
+    assert!(!bst.claims("tree"));
+    assert_eq!(registry.type_for_extension("bst"), Some("bst"));
+
+    let treemap = &types[4];
     assert_eq!(treemap.source_extension(), "tmap");
     assert!(treemap.claims("TMAP"));
     assert_eq!(registry.type_for_extension("tmap"), Some("treemap"));
 
-    let venn = &types[4];
+    let venn = &types[5];
     assert_eq!(venn.source_extension(), "venn");
     assert!(venn.claims("VENN"));
     assert_eq!(registry.type_for_extension("venn"), Some("venn"));
 
-    let euler = &types[5];
+    let euler = &types[6];
     assert_eq!(euler.source_extension(), "elr");
     assert!(euler.claims("ELR"));
     assert_eq!(registry.type_for_extension("elr"), Some("euler"));
 
-    let sankey = &types[6];
+    let sankey = &types[7];
     assert_eq!(sankey.source_extension(), "skey");
     assert!(sankey.claims("SKEY"));
     assert_eq!(registry.type_for_extension("skey"), Some("sankey"));
 
-    let sunburst = &types[7];
+    let sunburst = &types[8];
     assert_eq!(sunburst.source_extension(), "sbrst");
     assert!(sunburst.claims("SBRST"));
     assert_eq!(registry.type_for_extension("sbrst"), Some("sunburst"));
 
-    let manifest = &types[8];
+    let manifest = &types[9];
     assert_eq!(manifest.name, "manifest");
     assert_eq!(manifest.source_extension(), "mfst");
     assert!(manifest.claims("MFST"));
     assert_eq!(registry.type_for_extension("mfst"), Some("manifest"));
 
-    let gantt = &types[9];
+    let gantt = &types[10];
     assert_eq!(gantt.name, "gantt");
     assert_eq!(gantt.source_extension(), "gantt");
     assert!(gantt.claims("GANTT"));
     assert_eq!(registry.type_for_extension("gantt"), Some("gantt"));
 
-    let timing = &types[10];
+    let timing = &types[11];
     assert_eq!(timing.name, "timing");
     assert_eq!(timing.source_extension(), "timing");
     assert!(timing.claims("TIMING"));
@@ -155,6 +163,8 @@ fn every_type_has_a_starter_template() {
     assert!(sequence.contains("sequence"), "{sequence}");
     let tree = registry.template("tree").expect("the tree template");
     assert!(tree.contains("tree"), "{tree}");
+    let bst = registry.template("bst").expect("the bst template");
+    assert!(bst.contains("bst"), "{bst}");
     let treemap = registry.template("treemap").expect("the treemap template");
     assert!(treemap.contains("treemap"), "{treemap}");
     let venn = registry.template("venn").expect("the venn template");
@@ -246,6 +256,26 @@ fn render(
     plugin.render(&context).expect("render")
 }
 
+/// Render a source with a plugin and return the error text it reports.
+fn render_err(plugin: &dyn DiagramPlugin, source: &str) -> String {
+    let options = RenderOptions::default();
+    let load = LoadOptions::default();
+    let overlay = Overlay::new();
+    let context = RenderContext {
+        source,
+        path: None,
+        options: &options,
+        mode: RenderMode::Standalone,
+        load: &load,
+        pixels: false,
+        overlay: &overlay,
+    };
+    match plugin.render(&context) {
+        Ok(_) => panic!("this source must be rejected"),
+        Err(err) => err.to_string(),
+    }
+}
+
 #[test]
 fn the_sequence_plugin_renders_a_valid_svg() {
     let registry = registry();
@@ -272,6 +302,7 @@ fn every_diagram_type_gets_png_and_pdf_for_free() {
         let source = match name {
             "sequence" => SEQUENCE,
             "tree" => "tree demo { A { B; } }",
+            "bst" => "bst demo { root 50; 30; 70 { 60; 80; } }",
             "treemap" => "treemap demo { A: 1; B: 2; }",
             "venn" => "venn demo { A: 100%; B: 50%; }",
             "euler" => "euler demo { Root { A; B; } }",
@@ -347,6 +378,60 @@ fn a_tree_is_detected_by_its_content() {
         .resolve(&request(None, None, "{ tree -> B; }"))
         .expect("resolve by content");
     assert_eq!(activity.name(), "activity");
+}
+
+#[test]
+fn a_bst_diagram_is_detected_by_its_content() {
+    let registry = registry();
+    let by_content = registry
+        .resolve(&request(None, None, "bst \"x\" {\n  root 50;\n}\n"))
+        .expect("resolve by content");
+    assert_eq!(by_content.name(), "bst");
+    // An activity node that happens to be called `bst` stays activity.
+    let activity = registry
+        .resolve(&request(None, None, "{ bst -> B; }"))
+        .expect("resolve by content");
+    assert_eq!(activity.name(), "activity");
+}
+
+#[test]
+fn the_bst_plugin_renders_a_valid_svg_and_reports_a_bad_tree() {
+    let registry = registry();
+    let plugin = registry.find("bst").expect("the bst plugin");
+    let rendered = render(
+        plugin,
+        "bst \"T\" {\n  root 50;\n\n  30 { 20; 40; }\n  70 { 60; }\n}\n",
+        RenderMode::Standalone,
+    );
+    let section = rendered.first().expect("a section");
+    for key in ["50", "30", "20", "40", "70", "60"] {
+        assert!(section.svg.contains(&format!(">{key}</text>")), "{key}");
+    }
+    usvg::Tree::from_str(&section.svg, &usvg::Options::default())
+        .expect("the bst diagram is a valid SVG");
+
+    // A source that is not ordered is an error that names the line.
+    let broken = render_err(plugin, "bst { root 50; 30 { 20; 55; } }");
+    assert!(broken.contains("not smaller than 50"), "{broken}");
+    // A key that is not a number is an error, too.
+    let not_a_key = render_err(plugin, "bst { root 50; top; }");
+    assert!(not_a_key.contains("not a whole number"), "{not_a_key}");
+}
+
+#[test]
+fn the_bst_plugin_dumps_its_model_and_geometry() {
+    let registry = registry();
+    let plugin = registry.find("bst").expect("the bst plugin");
+    let options = RenderOptions::default();
+    let load = LoadOptions::default();
+    let overlay = Overlay::new();
+    let context = RenderContext::new("bst { root 50; 30 { 20; } }", &options, &load, &overlay);
+    let model = plugin.dump(DumpKind::Model, &context).expect("model dump");
+    assert!(model.contains("  key 30\n    key 20"), "{model}");
+    let geometry = plugin
+        .dump(DumpKind::Geometry, &context)
+        .expect("geometry dump");
+    assert!(geometry.contains("depth 2"), "{geometry}");
 }
 
 #[test]

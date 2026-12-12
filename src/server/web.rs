@@ -269,6 +269,10 @@ body.splitting iframe { pointer-events: none; }
       keywords: { tree: true, root: true, orientation: true },
       relations: ['->']
     },
+    bst: {
+      keywords: { bst: true, root: true, orientation: true },
+      relations: ['->']
+    },
     treemap: {
       keywords: { treemap: true, root: true, class: true },
       relations: []

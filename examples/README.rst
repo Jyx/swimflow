@@ -4,7 +4,8 @@ swimflow examples
 Small, runnable diagram files that show the language and the output modes,
 one directory per diagram type (plugin): ``activity/`` holds ``.diag``
 activity/swimlane diagrams, ``sequence/`` holds ``.seq`` sequence diagrams,
-``tree/`` holds ``.tree`` tree diagrams, ``treemap/`` holds ``.tmap`` treemaps,
+``tree/`` holds ``.tree`` tree diagrams, ``bst/`` holds ``.bst`` binary
+search trees, ``treemap/`` holds ``.tmap`` treemaps,
 ``venn/`` holds ``.venn`` venn diagrams, ``euler/`` holds ``.elr`` euler
 diagrams, ``sankey/`` holds ``.skey`` sankey diagrams, ``sunburst/`` holds
 ``.sbrst`` sunburst diagrams, ``manifest/`` holds ``.mfst`` manifest
@@ -135,6 +136,15 @@ The activity diagrams, in ``activity/``:
    * - ``tree/product-map.tree``
      - two trees in one file
      - several ``tree`` blocks, ``href`` and ``ref`` links, ``collapsed``
+   * - ``bst/search-tree.bst``
+     - a search tree of ten keys
+     - keys as node names, two children per node, nested subtrees
+   * - ``bst/unbalanced.bst``
+     - sorted inserts degenerate into one chain
+     - ``orientation = landscape;`` and ``collapsed``
+   * - ``bst/delete-a-node.bst``
+     - the tree before and after a key is deleted
+     - two ``bst`` blocks, ``ref`` drill-down, ``label``
    * - ``treemap/budget.tmap``
      - a monthly budget as nested rectangles
      - values (areas), nested containers, reusable ``class`` colors
@@ -336,6 +346,33 @@ shows what upstream has rather than what a local copy has.
 versions, by comma-separated shell patterns; ``--version-pattern`` (default
 ``v[0-9]*``) says what a version looks like and ``--no-releases`` leaves them
 out.
+
+BST diagrams
+------------
+
+The ``bst/`` directory holds binary search trees: the tree language again, with
+the block keyword ``bst`` and every node named by a whole number, its *key*.
+A node has at most two children, written left first: the left one holds a
+smaller key, the right one a larger key, and the whole subtree stays inside
+the range its position allows. A source that is not a search tree is an
+error naming the line, which is what makes the diagram worth drawing:
+
+.. code-block:: console
+
+   swimflow examples/bst/search-tree.bst             # writes examples/bst/search-tree.svg
+
+.. include:: bst/search-tree.bst
+   :literal:
+   :start-line: 4
+
+Every rule of the tree diagram applies: ``root 50;`` (or a block named with a
+number) sets the root key, ``orientation = landscape;`` grows the tree to the
+right, ``collapsed`` starts a branch folded, and in a bundle the same
+**Collapse all** / **Expand all** / **Hide folding** buttons fold the
+branches; a helper arrow names its ends by their ``id`` attribute, never by a
+key, as in a tree. ``bst/delete-a-node.bst`` keeps two ``bst`` blocks in one
+file and uses ``ref = "After"`` to open the second one from the node 70 of
+the first.
 
 Treemap diagrams
 ----------------

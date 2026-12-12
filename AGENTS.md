@@ -11,11 +11,12 @@ deterministically, and emits **standalone files**: self-contained SVG by
 default, PNG/PDF derived from the same SVG, and an interactive HTML bundle for
 drill-down navigation.
 
-Eleven built-in **diagram types** — activity/swimlane, sequence, tree, treemap,
-venn, euler, sankey, sunburst, manifest, gantt and timing (`.diag`, `.seq`, `.tree`,
-`.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`, `.gantt`, `.timing`) — each a plugin that
-owns parsing and drawing; fonts, PNG/PDF conversion and the HTML bundle are
-shared (see [`docs/plugin-architecture.rst`](docs/plugin-architecture.rst)). The
+Twelve built-in **diagram types** — activity/swimlane, sequence, tree, bst,
+treemap, venn, euler, sankey, sunburst, manifest, gantt and timing (`.diag`,
+`.seq`, `.tree`, `.bst`, `.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`,
+`.gantt`, `.timing`) — each a plugin that owns parsing and drawing; fonts, PNG/PDF
+conversion and the HTML bundle are shared (see
+[`docs/plugin-architecture.rst`](docs/plugin-architecture.rst)). The
 live-preview server (`swimflow --serve`) edits sources in the browser, with
 session buffers, and downloads reproduce the view on screen.
 
@@ -25,7 +26,7 @@ the committed corpora. On top of that grammar it adds edge labels, legends,
 node sequence numbers, per-edge exit/entry sides (`from_side`/`to_side`) and
 drill-down (`ref`) across diagrams and files. The
 language references live in [`docs/`](docs/): `dsl.rst` (activity),
-`sequence-dsl.rst`, `tree-dsl.rst`, `treemap-dsl.rst`, `venn-dsl.rst`,
+`sequence-dsl.rst`, `tree-dsl.rst`, `bst-dsl.rst`, `treemap-dsl.rst`, `venn-dsl.rst`,
 `euler-dsl.rst`, `manifest-dsl.rst`, `gantt-dsl.rst` and `timing-dsl.rst`, plus
 `architecture.rst`.
 
@@ -44,6 +45,14 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   port of the Rust layout that the Node harnesses keep in step with it); `ref`
   opens another `tree` block; `collapsed` starts a branch folded; a tree with
   branches has **Collapse all** / **Expand all** buttons in a bundle.
+* **BST** (`.bst`, `src/plugin/bst/`): a binary search tree, the tree grammar
+  read under the block keyword `bst` (`tree::parser::parse_with`) with every
+  node named by its whole-number *key*; `src/plugin/bst/check.rs` rejects
+  anything that is not ordered (a name that is not a key, a third child, a
+  key outside the range its position allows, two children written the wrong
+  way round, a key used twice) with the line it happened on. The layout,
+  the SVG, the fold circles, the folding toolbar and `runtime.js` are the
+  tree's, unchanged.
 * **Treemap** (`.tmap`, `src/plugin/treemap/`): nested rectangles sized by a
   number after a colon (`Rent: 1200;`), laid out with a deterministic
   squarified treemap; a bundle gets a **Hide values / Show values** toggle and a
@@ -126,7 +135,7 @@ src/
   ast.rs, error.rs    the activity diagram's front end (still at the crate root)
   core/               diagram-agnostic services: geometry, SVG primitives,
                       SVG->PNG/PDF, HTML shell, zoom.js, ViewState
-  plugin/             the diagram types (activity.rs, sequence/, tree/,
+  plugin/             the diagram types (activity.rs, sequence/, tree/, bst/,
                       treemap/, venn/, euler/, sankey/, sunburst/, manifest/,
                       gantt/, timing/);
                       each owns ast/parser, and most add
@@ -260,6 +269,10 @@ which files we accept:
   `layout.rs`) are ported in `runtime.js` too; `tests/tree_runtime.js`
   compares the stem and both bus paths, and the fixture in `tests/tree.rs`
   carries `edgestyle` attributes for that.
+* `src/plugin/bst/` owns only its parser call (`tree::parser::parse_with("bst", …)`)
+  and `check.rs`; the grammar, the layout, the SVG classes, the folding toolbar
+  and `runtime.js` are the tree plugin's, so a change to any of them moves the
+  BST diagram too. Run `cargo test --test tree --test bst`.
 * `src/plugin/sunburst/layout.rs` and `src/plugin/sunburst/runtime.js` both
   draw the re-rooted rings. Change one and the other, then run
   `cargo test --test sunburst`: `tests/sunburst_runtime.js` clicks through a

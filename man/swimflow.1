@@ -1,7 +1,7 @@
 .\" Man page for swimflow. -*- nroff -*-
 .TH SWIMFLOW 1 "2025" "swimflow" "User Commands"
 .SH NAME
-swimflow \- generate activity/swimlane, sequence, tree, treemap, venn, euler, \
+swimflow \- generate activity/swimlane, sequence, tree, bst, treemap, venn, euler, \
 sankey, sunburst, manifest, gantt and timing diagrams from a text DSL
 .SH SYNOPSIS
 .B swimflow
@@ -19,10 +19,10 @@ The
 language is a small DOT-like language, compatible with the reference
 implementation.
 .PP
-Eleven diagram types are supported. Each one is a plugin: it owns the reading of
+Twelve diagram types are supported. Each one is a plugin: it owns the reading of
 the source and the drawing, while fonts, PNG/PDF conversion and the HTML
 bundle are shared. The type is detected from the file extension
-.RB ( .diag ", " .seq ", " .tree ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .mfst ", " .gantt ", " .timing )
+.RB ( .diag ", " .seq ", " .tree ", " .bst ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .mfst ", " .gantt ", " .timing )
 or from the content of the file, and can be selected explicitly with
 .BR \-\-type .
 Run
@@ -58,6 +58,8 @@ Select the diagram type of the input:
 (sequence diagrams), or
 .B tree
 (tree diagrams), or
+.B bst
+(binary search trees), or
 .B treemap
 (nested rectangles sized by a number) or
 .B venn
@@ -400,6 +402,31 @@ makes the tree grow from left to right.
 .B arrows = yes;
 gives every connector an arrowhead
 (\fBarrow = false\fR on a node turns it off).
+The binary search tree language is the tree language with the block keyword
+.B bst
+and every node named by a whole number, its
+.BR key .
+A node has at most two children, written left first: the left one holds a
+smaller key than the node, the right one a larger key, and the whole subtree
+stays within the range its position allows. Anything the tree grammar accepts
+that is not a search tree is an error naming the line: a name that is not a
+number, a third child, a key outside the range of its parent, two children
+written the wrong way round, a key used twice. Everything else works exactly
+as in a tree:
+.B orientation = landscape;
+grows the tree to the right,
+.B collapsed
+starts a branch folded and the fold circles, the
+.B Collapse all
+and
+.B Expand all
+and
+.B Hide folding
+buttons and
+.B ref
+open another
+.B bst
+block of the same file.
 .PP
 The treemap language looks like this:
 .PP
@@ -930,6 +957,13 @@ Render a tree diagram:
     swimflow examples/tree/file-system.tree -f png -o layout.png
 .fi
 .PP
+Render a binary search tree:
+.PP
+.nf
+    swimflow examples/bst/search-tree.bst
+    swimflow examples/bst/unbalanced.bst -f png -o unbalanced.png
+.fi
+.PP
 Render a treemap:
 .PP
 .nf
@@ -1022,6 +1056,8 @@ directory). Only files of a known diagram type below it are served:
 (sequence),
 .I .tree
 (tree),
+.I .bst
+(binary search tree),
 .I .tmap
 (treemap),
 .I .venn
