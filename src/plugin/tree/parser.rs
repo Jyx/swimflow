@@ -5,15 +5,19 @@
 //! line and a column.
 //!
 //! ```text
-//! document := tree*
-//! tree     := 'tree' [name] '{' statement* '}'
+//! document := block*
+//! block    := 'tree' [name] '{' statement* '}'
 //! statement:= 'root' [name] [attrs] ( ';' | '{' node* '}' )
 //!           | word '=' value ';'
+//!           | name '->' name ('->' name)* [attrs] ';'
 //!           | node
 //! node     := name [attrs] ( ';' | '{' node* '}' )
 //! attrs    := '[' [ attr ( ',' attr )* ] ']'
 //! attr     := word [ '=' value ]
 //! ```
+//!
+//! [`parse_with`] accepts another block keyword; the BST diagram
+//! (`src/plugin/bst/`) reads the same grammar under `bst`.
 
 use std::fmt;
 
@@ -252,6 +256,8 @@ fn scan(source: &str) -> Result<Vec<Spanned>, ParseError> {
 struct Parser {
     tokens: Vec<Spanned>,
     index: usize,
+    /// The block keyword this parser accepts (`tree` or `bst`).
+    keyword: String,
 }
 
 impl Parser {
@@ -312,9 +318,10 @@ impl Parser {
     fn document(&mut self) -> Result<Document, ParseError> {
         let mut document = Document::default();
         while *self.token() != Token::Eof {
-            if !self.is_word("tree") {
+            if !self.is_word(self.keyword.as_str()) {
                 return self.fail(format!(
-                    "expected \"tree\", found {}",
+                    "expected {:?}, found {}",
+                    self.keyword,
                     self.token().describe()
                 ));
             }
@@ -527,8 +534,22 @@ impl Parser {
 
 /// Parse a tree diagram source.
 pub fn parse(source: &str) -> Result<Document, ParseError> {
+    parse_with("tree", source)
+}
+
+/// Parse a document written with another block keyword.
+///
+/// The tree grammar is shared by the BST diagram (`bst`, see
+/// `src/plugin/bst/`): the same scanner, the same statements and the same
+/// syntax tree; only the block header differs.
+pub fn parse_with(keyword: &str, source: &str) -> Result<Document, ParseError> {
     let tokens = scan(source)?;
-    Parser { tokens, index: 0 }.document()
+    Parser {
+        tokens,
+        index: 0,
+        keyword: keyword.to_string(),
+    }
+    .document()
 }
 
 #[cfg(test)]

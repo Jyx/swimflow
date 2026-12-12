@@ -35,12 +35,13 @@ use crate::core::Section;
 use super::{DiagramPlugin, DumpKind, PluginError, RenderContext, RenderMode, Rendered};
 
 /// The script that folds and unfolds the branches of a tree in an HTML bundle.
-const RUNTIME: &str = include_str!("runtime.js");
+/// Shared by the BST diagram, whose SVG uses the same classes.
+pub const RUNTIME: &str = include_str!("runtime.js");
 
 /// The buttons in the page bar of an HTML bundle that fold or unfold every
 /// branch, and the one that hides or shows the fold circles. The runtime
 /// gives them their behavior; a file or an image has no buttons.
-const FOLD_ALL: &str = "<div class=\"swimflow-toolbar\">\
+pub const FOLD_ALL: &str = "<div class=\"swimflow-toolbar\">\
 <button type=\"button\" class=\"tree-collapse-all\">Collapse all</button>\
 <button type=\"button\" class=\"tree-expand-all\">Expand all</button>\
 <button type=\"button\" class=\"tree-folding-toggle\" aria-pressed=\"true\">Hide folding</button>\
