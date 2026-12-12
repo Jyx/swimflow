@@ -328,6 +328,8 @@ fn list_types_prints_the_known_diagram_types() {
     assert!(stdout.contains(".skey"), "{stdout}");
     assert!(stdout.contains("sunburst"), "{stdout}");
     assert!(stdout.contains(".sbrst"), "{stdout}");
+    assert!(stdout.contains("pie"), "{stdout}");
+    assert!(stdout.contains(".pie"), "{stdout}");
 }
 
 #[test]

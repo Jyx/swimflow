@@ -1,7 +1,8 @@
 swimflow
 ========
 
-Activity, sequence, tree, bst, treemap, venn, euler, sankey, sunburst, manifest, gantt and timing diagrams from a small text DSL.
+Activity, sequence, tree, bst, treemap, venn, euler, sankey, sunburst, pie,
+manifest, gantt and timing diagrams from a small text DSL.
 
 ``swimflow`` is a single static binary. It reads a diagram source, lays it out
 deterministically and writes standalone files: self-contained SVG by default,
@@ -9,7 +10,7 @@ PNG or PDF derived from the same SVG, and an interactive HTML bundle with
 drill-down navigation. The live-preview server edits sources in the browser;
 a download reproduces exactly what is on screen.
 
-Twelve diagram types are built in:
+Thirteen diagram types are built in:
 
 * activity/swimlane (``.diag``)
 * sequence (``.seq``)
@@ -20,6 +21,7 @@ Twelve diagram types are built in:
 * euler (``.elr``)
 * sankey (``.skey``)
 * sunburst (``.sbrst``)
+* pie (``.pie``)
 * manifest (``.mfst``)
 * gantt (``.gantt``)
 * timing (``.timing``)
@@ -231,6 +233,19 @@ depth as radius. In an HTML bundle, clicking a segment makes it the center;
    :literal:
 
 The complete grammar is in `docs/sunburst-dsl.rst <docs/sunburst-dsl.rst>`_.
+
+Pie
+~~~
+
+A pie divides a circle into one slice per item: each slice spans its share of
+the total, and a legend under the circle lists every slice with its colour,
+value and percent. ``donut = true;`` punches a hole with the total in the
+middle. From ``examples/pie/budget.pie``:
+
+.. include:: examples/pie/budget.pie
+   :literal:
+
+The complete grammar is in `docs/pie-dsl.rst <docs/pie-dsl.rst>`_.
 
 Manifest
 ~~~~~~~~

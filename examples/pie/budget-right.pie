@@ -1,0 +1,12 @@
+// The budget of budget.pie with the legend in a column beside the circle:
+// a `legend` statement asks for the block, `position` names its side and
+// `title` heads it.
+pie "Monthly budget" {
+  legend [title = "Where the month goes", position = right];
+
+  Rent: 1200;
+  Groceries: 600;
+  Utilities: 350;
+  Transport: 250;
+  Savings: 600;
+}

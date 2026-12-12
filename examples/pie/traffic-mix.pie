@@ -1,0 +1,16 @@
+pie "Where the traffic comes from" {
+  donut = true;
+  root "Sessions";
+
+  class direct [color = "#d9f2d9"];
+  class paid [color = "#fde0d0"];
+
+  Organic: 8200;
+  Direct: 3100 [class = direct];
+  Referral: 1900;
+  Email: 1200 [class = paid];
+  Ads: 800 [class = paid];
+
+  // Tiny channels keep their slice; the legend below still lists them.
+  RSS: 90;
+}

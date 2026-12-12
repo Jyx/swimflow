@@ -10,7 +10,8 @@ The sunburst diagram DSL
    `treemap-dsl.rst <treemap-dsl.rst>`_ (treemap),
    `venn-dsl.rst <venn-dsl.rst>`_ (venn),
    `euler-dsl.rst <euler-dsl.rst>`_ (euler),
-   `sankey-dsl.rst <sankey-dsl.rst>`_ (sankey) and
+   `sankey-dsl.rst <sankey-dsl.rst>`_ (sankey),
+   `pie-dsl.rst <pie-dsl.rst>`_ (pie chart) and
    `manifest-dsl.rst <manifest-dsl.rst>`_ (manifest).
 
 A sunburst draws a **hierarchy as rings**: the root is the center circle and

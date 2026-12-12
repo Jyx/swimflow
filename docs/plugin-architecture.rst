@@ -4,7 +4,7 @@ The diagram-type plugin architecture
 .. note::
 
    Built-in types: activity, sequence, tree, bst, treemap, venn, euler, sankey,
-   sunburst, manifest, gantt and timing.
+   sunburst, pie, manifest, gantt and timing.
 
 1. The problem
 --------------
@@ -351,10 +351,37 @@ the center circle; every deeper level is an annular ring.
 
 The language is documented in `sunburst-dsl.rst <sunburst-dsl.rst>`_.
 
-4.10 ``manifest`` — ``src/plugin/manifest/``
+4.10 ``pie`` — ``src/plugin/pie/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The tenth plugin: a circle divided into one slice per item (``.pie`` files),
+each spanning its share of the total, with a legend listing every slice.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``ast.rs``, ``parser.rs``
+     - the syntax tree and a recursive-descent parser over the treemap
+       scanner (``Rent: 1200;``)
+   * - ``model.rs``
+     - values resolved: a slice without a number weighs 1, and the total is
+       the sum of the slices
+   * - ``layout.rs``
+     - angular spans proportional to the weights, the donut hole and the
+       legend rows
+   * - ``render.rs``
+     - the geometry → SVG with ``core::svg``; wedges, in-slice labels, the
+       donut center and the legend; it reuses the sunburst's label fitting
+
+It is static: there is no runtime, no toolbar and no folding. The language is
+documented in `pie-dsl.rst <pie-dsl.rst>`_.
+
+4.11 ``manifest`` — ``src/plugin/manifest/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The tenth plugin: which rows belong to which columns (``.mfst`` files), with
+The eleventh plugin: which rows belong to which columns (``.mfst`` files), with
 column groups and column inheritance (``extends``, ``remove``, ``override``).
 
 .. list-table::
@@ -377,10 +404,10 @@ column groups and column inheritance (``extends``, ``remove``, ``override``).
 
 The language is documented in `manifest-dsl.rst <manifest-dsl.rst>`_.
 
-4.11 ``gantt`` — ``src/plugin/gantt/``
+4.12 ``gantt`` — ``src/plugin/gantt/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The eleventh plugin: tasks and milestones on a generic time axis, in lanes that
+The twelfth plugin: tasks and milestones on a generic time axis, in lanes that
 fold (``.gantt`` files).
 
 .. list-table::
@@ -403,10 +430,10 @@ fold (``.gantt`` files).
 
 The language is documented in `gantt-dsl.rst <gantt-dsl.rst>`_.
 
-4.12 ``timing`` — ``src/plugin/timing/``
+4.13 ``timing`` — ``src/plugin/timing/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The twelfth plugin: the waveforms of digital signals over time (``.timing``
+The thirteenth plugin: the waveforms of digital signals over time (``.timing``
 files), the kind seen in a microcontroller datasheet for SPI or I2C. A
 ``clock`` is a periodic square wave, a ``signal`` a hand-written waveform of
 levels (``0``, ``1``, ``X``, ``Z`` or a quoted bus value), and a ``marker``
@@ -442,14 +469,15 @@ documented in `timing-dsl.rst <timing-dsl.rst>`_.
    ``.seqdiag``, ``.sdiag`` → sequence; ``.tree``, ``.treediag`` → tree;
    ``.bst``, ``.bstdiag`` → bst; ``.tmap``, ``.treemap`` → treemap; ``.venn``
    → venn; ``.elr`` → euler; ``.skey``, ``.sankey`` → sankey; ``.sbrst``,
-   ``.sunburst`` → sunburst; ``.mfst``, ``.manifest`` → manifest; ``.gantt``
+   ``.sunburst`` → sunburst; ``.pie``, ``.piechart`` → pie; ``.mfst``, ``.manifest`` → manifest; ``.gantt``
    → gantt; ``.timing`` → timing);
 3. the content of the file (``sequence {`` or a ``participant`` declaration
    → sequence; a ``tree … {`` block header → tree; a ``bst … {`` block header
    → bst; a ``treemap … {`` block header → treemap; a ``venn … {`` block
    header → venn; an ``euler … {``
    block header → euler; a ``sankey … {`` block header → sankey; a
-   ``sunburst … {`` block header → sunburst; a ``manifest … {`` block header
+   ``sunburst … {`` block header → sunburst; a ``pie … {`` block header → pie;
+   a ``manifest … {`` block header
    → manifest; a ``gantt … {`` block header → gantt; a ``timing … {`` block
    header → timing; otherwise activity).
 
@@ -503,7 +531,7 @@ Two things made this possible:
 -----------------------------
 
 * **The Neovim syntax file** highlights the activity DSL. Sequence, tree,
-  bst, treemap, venn, euler, sankey, sunburst, manifest, gantt and timing
+  bst, treemap, venn, euler, sankey, sunburst, pie, manifest, gantt and timing
   syntax files would be separate ``ft`` groups
   (the live preview's editor does highlight all of them).
 * **Cross-file ``ref`` values** are an activity feature. A plugin that wants

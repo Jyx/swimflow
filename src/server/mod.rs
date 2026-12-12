@@ -8,7 +8,7 @@
 //! Every diagram type is supported: the server asks the plugin registry which
 //! plugin owns the requested file and renders it with that plugin, so the
 //! live preview offers the same features for a `.diag`, `.seq`, `.tree`,
-//! `.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`, `.gantt` or `.timing`
+//! `.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.pie`, `.mfst`, `.gantt` or `.timing`
 //! file.
 //!
 //! It is meant for a trusted network. By default it binds all interfaces and

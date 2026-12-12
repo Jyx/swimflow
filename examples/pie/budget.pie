@@ -1,0 +1,7 @@
+pie "Monthly budget" {
+  Rent: 1200;
+  Groceries: 600;
+  Utilities: 350;
+  Transport: 250;
+  Savings: 600;
+}

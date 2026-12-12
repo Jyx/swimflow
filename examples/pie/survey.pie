@@ -1,0 +1,23 @@
+// Weighted answers: the numbers decide the wedges.
+pie "Which editor do you open first?" {
+  start = 30;
+  showvalue = value;
+
+  "Neovim": 34;
+  "VS Code": 41;
+  Emacs: 18;
+  "Helix": 9;
+  Other: 6;
+}
+
+// A donut with a shallow hole, names only in the wedges and no legend.
+pie "shares only" {
+  donut = 0.35;
+  root "total";
+  showvalue = false;
+  legend = false;
+
+  Yes: 50;
+  No: 33;
+  "No opinion": 17;
+}

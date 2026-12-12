@@ -40,6 +40,7 @@ fn collect_diagrams(dir: &Path, out: &mut Vec<PathBuf>) {
                 | Some("elr")
                 | Some("skey")
                 | Some("sbrst")
+                | Some("pie")
                 | Some("mfst")
                 | Some("gantt")
                 | Some("timing")

@@ -244,7 +244,7 @@ body.splitting iframe { pointer-events: none; }
 // it is a highlighter, not a parser, and must never throw on partial input.
 // The grammar depends on the diagram type, so the editor can highlight an
 // activity, a sequence, a tree, a treemap, a venn, an euler, a sankey, a
-// sunburst, a manifest, a gantt or a timing diagram alike. Exposed on `window` so the Node regression harness can
+// sunburst, a pie, a manifest, a gantt or a timing diagram alike. Exposed on `window` so the Node regression harness can
 // exercise it without a DOM.
 // See `tests/highlight_runtime.js`.
 (function (global) {
@@ -291,6 +291,10 @@ body.splitting iframe { pointer-events: none; }
     },
     sunburst: {
       keywords: { sunburst: true, root: true, class: true },
+      relations: []
+    },
+    pie: {
+      keywords: { pie: true, root: true, class: true, legend: true },
       relations: []
     },
     manifest: {
@@ -1965,6 +1969,7 @@ mod tests {
         assert!(html.contains("data-type=\"euler\""), "{html}");
         assert!(html.contains("data-type=\"sankey\""), "{html}");
         assert!(html.contains("data-type=\"sunburst\""), "{html}");
+        assert!(html.contains("data-type=\"pie\""), "{html}");
         assert!(html.contains("data-type=\"manifest\""), "{html}");
         assert!(html.contains("aria-selected=\"true\""), "{html}");
         assert!(html.contains("aria-controls=\"tree-activity\""), "{html}");
@@ -1976,6 +1981,7 @@ mod tests {
         assert!(html.contains(">Euler</button>"), "{html}");
         assert!(html.contains(">Sankey</button>"), "{html}");
         assert!(html.contains(">Sunburst</button>"), "{html}");
+        assert!(html.contains(">Pie</button>"), "{html}");
         assert!(html.contains(">Manifest</button>"), "{html}");
         assert!(html.contains("data-type=\"gantt\""), "{html}");
         assert!(html.contains(">Gantt</button>"), "{html}");

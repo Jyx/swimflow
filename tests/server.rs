@@ -629,6 +629,18 @@ fn the_shell_offers_a_sunburst_tab() {
 }
 
 #[test]
+fn the_shell_offers_a_pie_tab() {
+    let dir = temp_dir("pie-tab");
+    std::fs::write(dir.join("budget.pie"), "pie { A: 1; }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let shell = http(addr, "GET", "/", "");
+    assert!(shell.contains("data-type=\"pie\""), "{shell}");
+    assert!(shell.contains("id=\"tree-pie\""), "{shell}");
+    assert!(shell.contains("\"source\":\"pie\""), "{shell}");
+    assert!(shell.contains("budget.pie"), "{shell}");
+}
+
+#[test]
 fn a_sunburst_file_is_rendered_and_exported() {
     let dir = temp_dir("sunburst-render");
     std::fs::write(dir.join("budget.sbrst"), "sunburst { A: 1; }\n").unwrap();

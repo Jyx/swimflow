@@ -51,7 +51,7 @@ fn the_registry_lists_the_built_in_types() {
     assert_eq!(
         registry.names(),
         vec![
-            "sequence", "tree", "bst", "treemap", "venn", "euler", "sankey", "sunburst",
+            "sequence", "tree", "bst", "treemap", "venn", "euler", "sankey", "sunburst", "pie",
             "manifest", "gantt", "timing", "activity"
         ]
     );
@@ -75,6 +75,7 @@ fn the_registry_describes_every_type() {
     assert_eq!(types[6].name, "euler");
     assert_eq!(types[7].name, "sankey");
     assert_eq!(types[8].name, "sunburst");
+    assert_eq!(types[9].name, "pie");
 
     let activity = &types[0];
     assert_eq!(activity.source_extension(), "diag");
@@ -123,19 +124,26 @@ fn the_registry_describes_every_type() {
     assert!(sunburst.claims("SBRST"));
     assert_eq!(registry.type_for_extension("sbrst"), Some("sunburst"));
 
-    let manifest = &types[9];
+    let pie = &types[9];
+    assert_eq!(pie.source_extension(), "pie");
+    assert!(pie.claims("PIE"));
+    assert!(pie.claims("piechart"));
+    assert!(!pie.claims("sbrst"));
+    assert_eq!(registry.type_for_extension("pie"), Some("pie"));
+
+    let manifest = &types[10];
     assert_eq!(manifest.name, "manifest");
     assert_eq!(manifest.source_extension(), "mfst");
     assert!(manifest.claims("MFST"));
     assert_eq!(registry.type_for_extension("mfst"), Some("manifest"));
 
-    let gantt = &types[10];
+    let gantt = &types[11];
     assert_eq!(gantt.name, "gantt");
     assert_eq!(gantt.source_extension(), "gantt");
     assert!(gantt.claims("GANTT"));
     assert_eq!(registry.type_for_extension("gantt"), Some("gantt"));
 
-    let timing = &types[11];
+    let timing = &types[12];
     assert_eq!(timing.name, "timing");
     assert_eq!(timing.source_extension(), "timing");
     assert!(timing.claims("TIMING"));
@@ -177,6 +185,8 @@ fn every_type_has_a_starter_template() {
         .template("sunburst")
         .expect("the sunburst template");
     assert!(sunburst.contains("sunburst"), "{sunburst}");
+    let pie = registry.template("pie").expect("the pie template");
+    assert!(pie.contains("pie"), "{pie}");
     let manifest = registry
         .template("manifest")
         .expect("the manifest template");
@@ -211,6 +221,7 @@ fn the_sankey_and_sunburst_extensions_and_content_pick_the_plugin() {
     for (path, source, expected) in [
         ("energy.skey", "sankey { A -> B: 1; }", "sankey"),
         ("budget.sbrst", "sunburst { A: 1; }", "sunburst"),
+        ("budget.pie", "pie { A: 1; }", "pie"),
     ] {
         let by_extension = registry
             .resolve(&request(None, Some(Path::new(path)), ""))
@@ -308,6 +319,7 @@ fn every_diagram_type_gets_png_and_pdf_for_free() {
             "euler" => "euler demo { Root { A; B; } }",
             "sankey" => "sankey demo { A -> B: 2; }",
             "sunburst" => "sunburst demo { A: 1 { A1: 1; } }",
+            "pie" => "pie demo { A: 1; B: 2; }",
             "manifest" => "manifest demo { column a { x; } }",
             "gantt" => "gantt demo { task a at 0 for 2; }",
             "timing" => "timing demo { signal A { 0 for 2; 1 for 2; } }",

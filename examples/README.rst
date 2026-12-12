@@ -571,6 +571,51 @@ them with ``[class = NAME]`` and override individual values on the node. The
 that do not fit are shortened with ``...``. The complete grammar is in
 `../docs/sunburst-dsl.rst <../docs/sunburst-dsl.rst>`_.
 
+Pie charts
+----------
+
+The ``pie/`` directory holds pie charts: a circle divided into one slice per
+item, each spanning its share of the total. They use the ``.pie`` extension
+and the same fonts, palette and output formats as the other types:
+
+.. code-block:: console
+
+   swimflow examples/pie/budget.pie                    # writes examples/pie/budget.svg
+   swimflow examples/pie/budget-right.pie              # the same, legend beside the circle
+   swimflow examples/pie/traffic-mix.pie -f png --scale 2 -o traffic.png
+
+.. include:: pie/budget.pie
+   :literal:
+
+A slice without a number weighs 1. Each slice spans its weight divided by the
+sum of all weights, drawn clockwise from the top (``start = 30;`` rotates the
+first slice). The label in the wedge shows the name and the percentage;
+``showvalue = value;`` prints the number instead and ``showvalue = false;``
+keeps the name. The legend lists every slice with its colour, value and
+percent, so a slice too thin for text stays readable; ``legend = false;``
+leaves it out. ``donut = true;`` (or ``donut = 0.35;``) punches a hole and
+draws the ``root "…";`` label and the total in the middle.
+Slice attributes: ``label``, ``class``, ``color``, ``fillopacity``
+(``opacity`` is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``,
+``href`` and ``target = _blank``; ``class NAME [attrs];`` defines reusable
+attributes as in the other types. Labels that do not fit are shortened with
+``...``. The complete grammar is in
+`../docs/pie-dsl.rst <../docs/pie-dsl.rst>`_.
+
+``budget-right.pie`` places the legend with a statement instead: ``legend
+[position = right, title = "…"];`` moves the block beside the circle under a
+heading. ``position`` takes ``top``, ``bottom``, ``left`` or ``right`` — the
+values the activity diagram's legend takes — and a statement without one goes
+to the right, while a pie that says nothing keeps its legend under the circle.
+
+``traffic-mix.pie`` is a donut: ``donut = true;`` punches a hole and draws
+the ``root`` label and the total in the middle, classes tint the paid channels,
+and a tiny channel (``RSS: 90;``) keeps its percent out of the wedge but in
+the legend. ``survey.pie`` rotates the first slice (``start = 30;``), shows
+the numbers instead of percents (``showvalue = value;``) and, in its second
+block, uses a shallow donut (``donut = 0.35;``) and leaves the legend and the
+labels' values out entirely.
+
 Manifest diagrams
 -----------------
 

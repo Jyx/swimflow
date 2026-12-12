@@ -2,7 +2,7 @@
 .TH SWIMFLOW 1 "2025" "swimflow" "User Commands"
 .SH NAME
 swimflow \- generate activity/swimlane, sequence, tree, bst, treemap, venn, euler, \
-sankey, sunburst, manifest, gantt and timing diagrams from a text DSL
+sankey, sunburst, pie, manifest, gantt and timing diagrams from a text DSL
 .SH SYNOPSIS
 .B swimflow
 .RI [ options ]
@@ -19,10 +19,10 @@ The
 language is a small DOT-like language, compatible with the reference
 implementation.
 .PP
-Twelve diagram types are supported. Each one is a plugin: it owns the reading of
+Thirteen diagram types are supported. Each one is a plugin: it owns the reading of
 the source and the drawing, while fonts, PNG/PDF conversion and the HTML
 bundle are shared. The type is detected from the file extension
-.RB ( .diag ", " .seq ", " .tree ", " .bst ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .mfst ", " .gantt ", " .timing )
+.RB ( .diag ", " .seq ", " .tree ", " .bst ", " .tmap ", " .venn ", " .elr ", " .skey ", " .sbrst ", " .pie ", " .mfst ", " .gantt ", " .timing )
 or from the content of the file, and can be selected explicitly with
 .BR \-\-type .
 Run
@@ -70,6 +70,8 @@ Select the diagram type of the input:
 (flows whose thickness follows a value) or
 .B sunburst
 (a hierarchy drawn as rings) or
+.B pie
+(a circle divided into slices sized by a number) or
 .B manifest
 (which rows belong to which columns) or
 .B gantt
@@ -734,6 +736,73 @@ Enter or Space acts like a click and Escape goes one level up. A standalone SVG,
 toolbar, but the core zoom works on a sunburst like on every other diagram
 type.
 .PP
+The pie language looks like this:
+.PP
+.nf
+pie "Budget" {
+  class essentials [color = "#cfe8ff"];
+
+  Rent: 1200 [class = essentials];
+  Groceries: 600 [class = essentials];
+  Utilities: 350;
+  Savings: 600;
+}
+.fi
+.PP
+A pie divides a circle into one slice per item: each slice spans its weight
+divided by the sum of all weights, drawn clockwise from the top. A slice
+without a number weighs 1. The label in the wedge shows the name and the
+percentage;
+.B showvalue
+can be set to
+.B value
+(to print the number) or
+.B false
+(name only), per diagram or per slice. The legend lists
+every slice with its colour, value and percent, so a slice too thin for text
+stays readable.
+.BR "legend [position = right]"
+moves that block to the top, the bottom, the left or the right of the circle,
+and a statement without a
+.B position
+defaults to the right, while a pie that says nothing at all keeps its legend
+under the circle.
+.B title
+gives the block a heading. A pie may also write
+.BR "legend = right"
+as an attribute,
+.B "legend = false"
+leaves the block out.
+.B "donut = true"
+(or a fraction such as
+.BR "donut = 0.35" )
+punches a hole and draws the
+.B root
+label and the total in the middle;
+.B "start = 90"
+rotates the first slice. Slice attributes are
+.BR label ,
+.BR class ,
+.BR color ,
+.BR fillopacity
+(or
+.BR opacity ),
+.BR textcolor ,
+.BR bold ,
+.BR linecolor ,
+.BR style ,
+.B href
+and
+.BR target .
+The diagram attributes
+.B width
+and
+.B height
+set the canvas (default 720 by 720 pixels). Labels that do not fit are
+truncated with three dots. A pie chart is static: it has no runtime, no
+toolbar and no folding, but the core zoom works on it like on every other
+diagram type.
+.PP
 The manifest language looks like this:
 .PP
 .nf
@@ -999,6 +1068,13 @@ Render a sunburst:
     swimflow examples/sunburst/disk-usage.sbrst --bundle disk.html
 .fi
 .PP
+Render a pie chart:
+.PP
+.nf
+    swimflow examples/pie/budget.pie -o budget.svg
+    swimflow examples/pie/traffic-mix.pie -f png --scale 2 -o traffic.png
+.fi
+.PP
 Render a gantt chart:
 .PP
 .nf
@@ -1067,7 +1143,9 @@ directory). Only files of a known diagram type below it are served:
 .I .skey
 (sankey),
 .I .sbrst
-(sunburst) and
+(sunburst),
+.I .pie
+(pie chart) and
 .I .mfst
 (manifest),
 .I .gantt

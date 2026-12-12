@@ -397,9 +397,10 @@ pub fn box_fits(
 }
 
 /// The widest box of `height` centred on (`x`, `y`) that [`box_fits`] the
-/// sector, or 0 when not even a sliver fits.
+/// sector, or 0 when not even a sliver fits. The pie reuses it for its
+/// in-wedge labels.
 #[allow(clippy::too_many_arguments)]
-fn fit_box_width(
+pub fn fit_box_width(
     cx: f64,
     cy: f64,
     r0: f64,

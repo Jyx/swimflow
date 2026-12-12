@@ -9,7 +9,7 @@ DSL specification
    `bst-dsl.rst <bst-dsl.rst>`_,
    `treemap-dsl.rst <treemap-dsl.rst>`_, `venn-dsl.rst <venn-dsl.rst>`_,
    `euler-dsl.rst <euler-dsl.rst>`_, `sankey-dsl.rst <sankey-dsl.rst>`_,
-   `sunburst-dsl.rst <sunburst-dsl.rst>`_ and
+   `sunburst-dsl.rst <sunburst-dsl.rst>`_, `pie-dsl.rst <pie-dsl.rst>`_ and
    `manifest-dsl.rst <manifest-dsl.rst>`_.
 
 Two layers:

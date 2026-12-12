@@ -11,9 +11,9 @@ deterministically, and emits **standalone files**: self-contained SVG by
 default, PNG/PDF derived from the same SVG, and an interactive HTML bundle for
 drill-down navigation.
 
-Twelve built-in **diagram types** — activity/swimlane, sequence, tree, bst,
-treemap, venn, euler, sankey, sunburst, manifest, gantt and timing (`.diag`,
-`.seq`, `.tree`, `.bst`, `.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.mfst`,
+Thirteen built-in **diagram types** — activity/swimlane, sequence, tree, bst,
+treemap, venn, euler, sankey, sunburst, pie, manifest, gantt and timing (`.diag`,
+`.seq`, `.tree`, `.bst`, `.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.pie`, `.mfst`,
 `.gantt`, `.timing`) — each a plugin that owns parsing and drawing; fonts, PNG/PDF
 conversion and the HTML bundle are shared (see
 [`docs/plugin-architecture.rst`](docs/plugin-architecture.rst)). The
@@ -95,6 +95,15 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   children. `class NAME [attrs];` and `[class = NAME]` work like the treemap's
   classes. In an HTML bundle, clicking a segment makes it the center and
   **Reset view** returns to the root.
+* **Pie** (`.pie`, `src/plugin/pie/`): a circle divided into one slice per
+  item (`Rent: 1200;`), each spanning its share of the total, drawn clockwise
+  from the top (`start = 90;` rotates it). The label in the wedge shows the
+  name and the percent (`showvalue = value` shows the number, `false` the bare
+  name); a legend under the circle lists every slice with its colour, value and
+  percent, so a slice too thin for text stays readable (`legend = false` drops
+  it). `donut = true` (or a fraction) punches a hole and draws the `root` label
+  and the total in the middle. `class NAME [attrs];` and `[class = NAME]` work
+  like the other types. Static: no runtime or toolbar.
 * **Manifest** (`.mfst`, `src/plugin/manifest/`): rows × columns with a mark
   per member cell; columns can be grouped and can `extends` another column
   (`remove` / `override` edit the inherited rows). A bundle highlights the
@@ -136,7 +145,7 @@ src/
   core/               diagram-agnostic services: geometry, SVG primitives,
                       SVG->PNG/PDF, HTML shell, zoom.js, ViewState
   plugin/             the diagram types (activity.rs, sequence/, tree/, bst/,
-                      treemap/, venn/, euler/, sankey/, sunburst/, manifest/,
+                      treemap/, venn/, euler/, sankey/, sunburst/, pie/, manifest/,
                       gantt/, timing/);
                       each owns ast/parser, and most add
                       model/layout/render plus a runtime.js for the bundle

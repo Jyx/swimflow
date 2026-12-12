@@ -141,6 +141,15 @@ check(sankeyOut.includes('<span class="tok-keyword">sankey</span>'), 'the sankey
 check(sankeyOut.includes('<span class="tok-keyword">class</span>'), 'the sankey class keyword is highlighted');
 check(sankeyOut.includes('<span class="tok-edge">-></span>'), 'the sankey flow arrow is highlighted');
 check(!sankeyOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for sankey diagrams');
+// The pie grammar knows its block, root and class keywords.
+const pieOut = highlight(
+  'pie "Split" {\n  root "Total";\n  class warm [color = "red"];\n  Rent: 1200;\n}',
+  'pie'
+);
+check(pieOut.includes('<span class="tok-keyword">pie</span>'), 'the pie keyword is highlighted');
+check(pieOut.includes('<span class="tok-keyword">root</span>'), 'the pie root is highlighted');
+check(pieOut.includes('<span class="tok-keyword">class</span>'), 'the pie class keyword is highlighted');
+check(!pieOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for pie diagrams');
 // The sunburst grammar knows its block, root and class keywords.
 const sunburstOut = highlight(
   'sunburst "Budget" {\n  root "Monthly";\n  class warm [color = "red"];\n  Housing: 10 { Rent: 5; }\n}',
