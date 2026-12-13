@@ -194,6 +194,12 @@ $ cargo test
 Rules:
 
 - Commit **only** when the gate is green.
+- **`cargo test` is the final gate only.** The whole suite takes minutes, so
+  while working use the narrow thing that checks what you changed:
+  `cargo build`, a targeted `cargo test -q --test <area>` or `--lib <path>`
+  (for example `cargo test -q --lib plugin::pie`), or the binary itself
+  (`swimflow file.diag --dump-geometry`) to see the result. Run the full
+  suite once, before committing, and again only when it reports an error.
 - One commit per logical change, with a short `area: summary` message.
 - Keep `Cargo.lock` committed.
 - When running the gate by hand, keep the terminal output small: `cargo test`
