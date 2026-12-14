@@ -481,13 +481,13 @@ mod tests {
     fn regions_and_segment_attributes_parse() {
         let t = one(
             "timing { region \"Address\" from 6 to 12 [color = red, signals = \"A, B\"]; \
-             signal A { \"0x48\" for 4 [fill = \"#ccffcc\"]; 0; } }",
+             signal A { \"0x48\" for 4 [buscolor = \"#ccffcc\"]; 0; } }",
         );
         assert_eq!(t.regions.len(), 1);
         assert_eq!(t.regions[0].name, "Address");
         assert_eq!((t.regions[0].from, t.regions[0].to), (6.0, 12.0));
         assert_eq!(t.regions[0].attrs.len(), 2);
-        assert_eq!(t.body[0].segments[0].attrs[0].key, "fill");
+        assert_eq!(t.body[0].segments[0].attrs[0].key, "buscolor");
         assert!(t.body[0].segments[1].attrs.is_empty());
         let err = parse("timing { region R from 1 until 2; }").unwrap_err();
         assert!(err.message.contains("\"to\""), "{err:?}");

@@ -126,9 +126,8 @@ Node attributes:
    * - ``color``
      - fill (default: lane-header yellow for the root, a soft palette for the
        rings)
-   * - ``fillopacity``
-     - fill opacity from ``0`` to ``1`` (default ``1``). ``opacity`` is an
-       alias
+   * - ``opacity``
+     - fill opacity from ``0`` to ``1`` (default ``1``)
    * - ``textcolor``
      - label color (default black)
    * - ``bold``

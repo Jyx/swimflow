@@ -538,7 +538,38 @@ Two things made this possible:
   them needs a way to load other files; the interface passes the source, the
   path and the overlay, and the plugin decides what to do with them.
 
-8. Lessons / decisions
+8. The shared attribute vocabulary
+----------------------------------
+
+Every type spells the common styling attributes the same way: one
+lowercase word, no separators (``textcolor``, never ``text_color`` or
+``text-color``). A plugin may add type-specific attributes, but the ones
+below keep their name and meaning everywhere they are supported:
+
+* ``color`` — the fill; ``linecolor`` — the outline; ``textcolor`` — the
+  label. In a sequence message ``color`` also stands in for the line and
+  the label unless ``linecolor`` / ``textcolor`` override it.
+* ``style`` — the dash pattern of an outline or of an edge: ``dashed``,
+  ``dotted``, ``none`` or a comma-separated pattern of digit groups
+  (the tree puts the same attribute on a connector under ``edgestyle``,
+  because ``style`` on a tree node means the node's own outline).
+* ``opacity`` — how strong the fill is, 0 to 1.
+* ``bold`` — the label in bold.
+* ``shape`` — a geometry variant of the item (``roundedbox``, ``rect``,
+  ``ellipse``, …; each type documents its values).
+* ``class`` / ``[class = NAME]`` — reusable attribute sets; an explicit
+  attribute always wins over the class.
+* ``label`` — the display text of an item; ``title`` — the heading of a
+  diagram or of a legend.
+* ``href`` with ``target`` — a link; ``ref`` — a drill-down.
+
+Booleans accept ``true`` / ``false``, ``yes`` / ``no``, ``on`` / ``off``
+and ``1`` / ``0``, and a bare attribute means ``true``. Things that
+*show* or *hide* an optional part are named after the part and turned off
+with ``= false`` (``legend = false``, ``showvalue = false``), never after
+the hiding (no ``hidethings``).
+
+9. Lessons / decisions
 ----------------------
 
 * **SVG is the only contract between a plugin and the core.** Everything else
@@ -562,8 +593,8 @@ Two things made this possible:
   *less* code than expected precisely because the core already provided the
   fonts, the SVG primitives and the formats.
 
-9. How to add another diagram type
-----------------------------------
+10. How to add another diagram type
+-----------------------------------
 
 1. Add ``src/plugin/<name>/`` with an ``ast.rs``, a ``parser.rs``, a
    ``model.rs``, a ``layout.rs`` and a ``render.rs`` (the split is a

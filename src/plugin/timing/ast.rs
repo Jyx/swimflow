@@ -23,7 +23,7 @@ pub struct Segment {
     pub level: Level,
     /// `for N`; `None` means one tick.
     pub duration: Option<f64>,
-    /// `[fill = ...]` after the segment.
+    /// `[buscolor = ...]` after the segment.
     pub attrs: Vec<Attr>,
     /// The line the segment starts on (for diagnostics).
     pub line: usize,

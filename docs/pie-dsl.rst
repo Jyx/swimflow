@@ -166,8 +166,8 @@ slice, so the statement carries no entries.
      - slice fill (default: the palette, cycling per slice)
    * - ``linecolor``
      - slice outline (default black)
-   * - ``fillopacity``
-     - fill opacity 0..1 (``opacity`` is an alias)
+   * - ``opacity``
+     - fill opacity 0..1
    * - ``textcolor``
      - label colour (default black)
    * - ``bold``

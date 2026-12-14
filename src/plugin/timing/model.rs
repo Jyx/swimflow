@@ -26,7 +26,7 @@ pub struct Segment {
     pub from: f64,
     pub to: f64,
     pub level: Level,
-    /// The fill of an `X` or bus hexagon: the segment's `fill`, else the
+    /// The fill of an `X` or bus hexagon: the segment's `buscolor`, else the
     /// signal's, else `None` for the default.
     pub fill: Option<String>,
 }
@@ -205,8 +205,8 @@ fn build_one(timing: &ast::Timing) -> Result<Diagram, String> {
                         ));
                     }
                     let own = resolve_attrs(&segment.attrs, &classes, segment.line)?;
-                    let fill = attr_value(&own, "fill")
-                        .or_else(|| attr_value(&attrs, "fill"))
+                    let fill = attr_value(&own, "buscolor")
+                        .or_else(|| attr_value(&attrs, "buscolor"))
                         .map(str::to_string);
                     segments.push(Segment {
                         from: at,
@@ -474,8 +474,8 @@ mod tests {
     #[test]
     fn a_segment_fill_beats_the_signal_fill() {
         let d = built(
-            "timing { class ack [fill = green]; \
-             signal A [fill = yellow] { \"a\"; \"b\" [fill = red]; X [class = ack]; } }",
+            "timing { class ack [buscolor = green]; \
+             signal A [buscolor = yellow] { \"a\"; \"b\" [buscolor = red]; X [class = ack]; } }",
         );
         let fills: Vec<_> = d.signals[0]
             .segments

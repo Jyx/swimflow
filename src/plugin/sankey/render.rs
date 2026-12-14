@@ -471,8 +471,7 @@ fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
 }
 
 fn fill_opacity(flow: &FlowLayout) -> f64 {
-    flow.attr("fillopacity")
-        .or_else(|| flow.attr("opacity"))
+    flow.attr("opacity")
         .and_then(|value| value.trim().parse::<f64>().ok())
         .filter(|value| value.is_finite())
         .map(|value| value.clamp(0.0, 1.0))
@@ -579,7 +578,7 @@ mod tests {
         let svg = svg_of(
             "sankey { A [color = \"#cfe8ff\", textcolor = red, linecolor = blue, \
              label = Alpha, href = \"https://example.com\", target = _blank]; \
-             A -> B: 2 [color = \"#d9f2d9\", fillopacity = 0.3, label = \"two\"]; }",
+             A -> B: 2 [color = \"#d9f2d9\", opacity = 0.3, label = \"two\"]; }",
         );
         assert!(svg.contains("fill=\"#cfe8ff\""), "{svg}");
         assert!(svg.contains("fill=\"#d9f2d9\""), "{svg}");
@@ -606,7 +605,7 @@ mod tests {
             "{svg}"
         );
         // A custom fill opacity carries over, doubled and capped at 1.
-        let svg = svg_of("sankey { A -> B: 2 [fillopacity = 0.7]; }");
+        let svg = svg_of("sankey { A -> B: 2 [opacity = 0.7]; }");
         assert!(svg.contains("stroke-opacity=\"1\""), "{svg}");
     }
 

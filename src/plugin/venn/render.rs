@@ -467,11 +467,10 @@ fn fit(text: &mut TextMeasurer, value: &str, max_width: f32) -> Option<String> {
     Some(fitted)
 }
 
-/// The `fillopacity` attribute (or its alias `opacity`), clamped to 0..1.
+/// The `opacity` attribute, clamped to 0..1.
 fn fill_opacity(circle: &CircleLayout, center: bool) -> f64 {
     circle
-        .attr("fillopacity")
-        .or_else(|| circle.attr("opacity"))
+        .attr("opacity")
         .and_then(|value| value.trim().parse::<f64>().ok())
         .filter(|value| value.is_finite())
         .map(|value| value.clamp(0.0, 1.0))
@@ -553,7 +552,7 @@ mod tests {
     fn colors_labels_links_and_targets_are_applied() {
         let svg = svg_of(
             "venn { A: 80% [label = Alpha, color = \"#cfe8ff\", textcolor = red, \
-             linecolor = blue, fillopacity = 0.3, href = \"https://example.com\", \
+             linecolor = blue, opacity = 0.3, href = \"https://example.com\", \
              target = _blank, bold]; }",
         );
         assert!(svg.contains("fill=\"#cfe8ff\""), "{svg}");

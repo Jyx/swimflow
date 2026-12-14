@@ -234,7 +234,7 @@ fn apply_node_attr(
                 diagram.node_mut(id).label = value;
             }
         }
-        "numbered" | "number" => {
+        "numbered" => {
             if let Some(value) = value {
                 if value.eq_ignore_ascii_case("none") {
                     diagram.node_mut(id).number = None;
@@ -272,7 +272,7 @@ fn apply_node_attr(
     Ok(())
 }
 
-/// Parse a `from_side` / `to_side` value; a bare attribute means "automatic".
+/// Parse a `from` / `to` value; a bare attribute means "automatic".
 fn parse_side(name: &str, value: Option<&str>) -> Result<Option<Side>, BuildError> {
     let Some(value) = value else {
         return Ok(None);
@@ -284,7 +284,7 @@ fn parse_side(name: &str, value: Option<&str>) -> Result<Option<Side>, BuildErro
     })
 }
 
-/// Parse a `corner` / `edge_corner` value.
+/// Parse a `corner` / `edgecorner` value.
 fn parse_corner(name: &str, value: Option<&str>) -> Result<Corner, BuildError> {
     value.and_then(Corner::parse).ok_or_else(|| {
         BuildError::Message(format!(
@@ -306,8 +306,8 @@ fn apply_edge_attrs(
             "label" => diagram.edges[idx].label = value,
             "color" => diagram.edges[idx].color = value,
             "style" => diagram.edges[idx].style = value,
-            "from_side" => diagram.edges[idx].from_side = parse_side(&name, value.as_deref())?,
-            "to_side" => diagram.edges[idx].to_side = parse_side(&name, value.as_deref())?,
+            "from" => diagram.edges[idx].from_side = parse_side(&name, value.as_deref())?,
+            "to" => diagram.edges[idx].to_side = parse_side(&name, value.as_deref())?,
             "corner" => diagram.edges[idx].corner = Some(parse_corner(&name, value.as_deref())?),
             _ => {}
         }
@@ -359,11 +359,11 @@ fn apply_diagram_attr(
             };
         }
         // Pixel-metrics defaults (`Diagram.int_attrs`).
-        "node_width" => diagram.node_width = Some(parse_int_attr(name, value.as_deref())?),
-        "node_height" => diagram.node_height = Some(parse_int_attr(name, value.as_deref())?),
-        "span_width" => diagram.span_width = Some(parse_int_attr(name, value.as_deref())?),
-        "span_height" => diagram.span_height = Some(parse_int_attr(name, value.as_deref())?),
-        "edge_corner" => diagram.edge_corner = parse_corner(name, value.as_deref())?,
+        "nodewidth" => diagram.node_width = Some(parse_int_attr(name, value.as_deref())?),
+        "nodeheight" => diagram.node_height = Some(parse_int_attr(name, value.as_deref())?),
+        "spanwidth" => diagram.span_width = Some(parse_int_attr(name, value.as_deref())?),
+        "spanheight" => diagram.span_height = Some(parse_int_attr(name, value.as_deref())?),
+        "edgecorner" => diagram.edge_corner = parse_corner(name, value.as_deref())?,
         _ => {}
     }
     Ok(())

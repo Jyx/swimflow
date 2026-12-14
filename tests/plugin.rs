@@ -343,7 +343,7 @@ fn the_tree_plugin_renders_a_valid_svg() {
     let plugin = registry.find("tree").expect("the tree plugin");
     let rendered = render(
         plugin,
-        "tree \"T\" { root R; A { B; C; } D [edge = x]; }",
+        "tree \"T\" { root R; A { B; C; } D [edgelabel = x]; }",
         RenderMode::Standalone,
     );
     let section = rendered.first().expect("a section");

@@ -84,19 +84,19 @@ const CASES: &[(&str, &str)] = &[
         r##"{"diagrams":[{"pagesize":[448,440],"nodes":[{"name":"A","box":[64,120,384,240]},{"name":"B","box":[64,280,192,320]},{"name":"C","box":[64,360,192,400]}],"lanes":[{"textbox":[64,38,384,100],"headerbox":[32,38,416,100]}],"frame":{"headerbox":[32,38,416,100],"outline":[32,38,416,420],"separators":[[[32,100],[416,100]]]}}]}"##,
     ),
     (
-        r##"{ node_width = 100; A -> B; }"##,
+        r##"{ nodewidth = 100; A -> B; }"##,
         r##"{"diagrams":[{"pagesize":[228,280],"nodes":[{"name":"A","box":[64,120,164,160]},{"name":"B","box":[64,200,164,240]}],"lanes":[{"textbox":[64,38,164,100],"headerbox":[32,38,196,100]}],"frame":{"headerbox":[32,38,196,100],"outline":[32,38,196,260],"separators":[[[32,100],[196,100]]]}}]}"##,
     ),
     (
-        r##"{ node_width = 100; node_height = 30; A -> B; }"##,
+        r##"{ nodewidth = 100; nodeheight = 30; A -> B; }"##,
         r##"{"diagrams":[{"pagesize":[228,250],"nodes":[{"name":"A","box":[64,110,164,140]},{"name":"B","box":[64,180,164,210]}],"lanes":[{"textbox":[64,38,164,90],"headerbox":[32,38,196,90]}],"frame":{"headerbox":[32,38,196,90],"outline":[32,38,196,230],"separators":[[[32,90],[196,90]]]}}]}"##,
     ),
     (
-        r##"{ span_width = 20; span_height = 10; A -> B; }"##,
+        r##"{ spanwidth = 20; spanheight = 10; A -> B; }"##,
         r##"{"diagrams":[{"pagesize":[168,160],"nodes":[{"name":"A","box":[20,60,148,100]},{"name":"B","box":[20,110,148,150]}],"lanes":[{"textbox":[20,8,148,55],"headerbox":[10,8,158,55]}],"frame":{"headerbox":[10,8,158,55],"outline":[10,8,158,155],"separators":[[[10,55],[158,55]]]}}]}"##,
     ),
     (
-        r##"{ span_width = 20; span_height = 10; lane a { A; } lane b { B; } A -> B; }"##,
+        r##"{ spanwidth = 20; spanheight = 10; lane a { A; } lane b { B; } A -> B; }"##,
         r##"{"diagrams":[{"pagesize":[316,160],"nodes":[{"name":"A","box":[20,60,148,100]},{"name":"B","box":[168,110,296,150]}],"lanes":[{"textbox":[20,8,148,55],"headerbox":[10,8,158,55]},{"textbox":[168,8,296,55],"headerbox":[158,8,306,55]}],"frame":{"headerbox":[10,8,306,55],"outline":[10,8,306,155],"separators":[[[10,55],[306,55]],[[158,8],[158,155]]]}}]}"##,
     ),
     (

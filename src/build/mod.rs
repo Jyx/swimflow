@@ -488,8 +488,8 @@ fn resolve_links(
     Ok(())
 }
 
-/// Pass the size attributes (`node_width`, `node_height`, `span_width`,
-/// `span_height`) down the drill-down tree.
+/// Pass the size attributes (`nodewidth`, `nodeheight`, `spanwidth`,
+/// `spanheight`) down the drill-down tree.
 ///
 /// Walks the `ref` graph breadth-first from the root (the first diagram of the
 /// root document); a
@@ -721,8 +721,8 @@ mod tests {
     #[test]
     fn drill_down_boards_inherit_unset_sizes() {
         let set = build_str_ok(
-            "diagram main { node_width = 180; span_height = 40; A [ref = \"#mid\"]; }\n\
-             diagram mid { node_width = 100; B [ref = \"#leaf\"]; }\n\
+            "diagram main { nodewidth = 180; spanheight = 40; A [ref = \"#mid\"]; }\n\
+             diagram mid { nodewidth = 100; B [ref = \"#leaf\"]; }\n\
              diagram leaf { C; }\n\
              diagram other { D; }",
         );

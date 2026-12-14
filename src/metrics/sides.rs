@@ -2,10 +2,10 @@
 //!
 //! The automatic routes of `metrics.rs` are a port of the reference and always
 //! leave a node at the bottom (portrait) or the right (landscape). The
-//! `from_side` / `to_side` edge attributes override that, per edge:
+//! `from` / `to` edge attributes override that, per edge:
 //!
 //! ```text
-//! A -> B [from_side = right, to_side = top];
+//! A -> B [from = right, to = top];
 //! ```
 //!
 //! An edge that names neither attribute is routed exactly as before. An edge
@@ -38,7 +38,7 @@ enum End {
 const MIN_STUB: i32 = CELLSIZE * 3 / 2;
 
 impl Metrics {
-    /// Route an edge that names `from_side` and/or `to_side`.
+    /// Route an edge that names `from` and/or `to`.
     pub(super) fn sided_route(&self, diagram: &Diagram, edge: &Edge) -> EdgeRoute {
         let from = diagram.node(edge.from);
         let to = diagram.node(edge.to);
@@ -143,7 +143,7 @@ impl Metrics {
     /// middle. Endpoints that stay in the middle have no entry.
     ///
     /// Only sides that some edge asked for are touched, so a diagram without
-    /// `from_side` / `to_side` costs nothing and keeps its routes.
+    /// `from` / `to` costs nothing and keeps its routes.
     fn side_slots(&self, diagram: &Diagram) -> BTreeMap<(usize, End), i32> {
         struct Endpoint {
             edge: usize,
@@ -291,8 +291,8 @@ fn outward(side: Side) -> (i32, i32) {
     }
 }
 
-/// An orthogonal polyline from `start` (on `from_side`) to `end` (on
-/// `to_side`). `detour` is how far to swing out when the target lies behind.
+/// An orthogonal polyline from `start` (on `from`) to `end` (on
+/// `to`). `detour` is how far to swing out when the target lies behind.
 fn orthogonal_route(
     start: (i32, i32),
     from_side: Side,
@@ -460,7 +460,7 @@ mod tests {
 
     #[test]
     fn a_side_moves_the_endpoint_and_the_arrowhead() {
-        let (set, m) = metrics("{ A -> B [from_side = right, to_side = left]; }");
+        let (set, m) = metrics("{ A -> B [from = right, to = left]; }");
         let diagram = &set.root().diagrams[0];
         let route = m.edge_route(diagram, &diagram.edges[0]);
         let from = m.cell(diagram.node(diagram.edges[0].from));
@@ -474,7 +474,7 @@ mod tests {
 
     #[test]
     fn a_missing_end_keeps_its_automatic_side() {
-        let (set, m) = metrics("{ A -> B [from_side = right]; }");
+        let (set, m) = metrics("{ A -> B [from = right]; }");
         let diagram = &set.root().diagrams[0];
         let route = m.edge_route(diagram, &diagram.edges[0]);
         let to = m.cell(diagram.node(diagram.edges[0].to));
@@ -486,7 +486,7 @@ mod tests {
     fn edges_sharing_a_side_are_spread_in_order() {
         let (set, m) = metrics(
             "{ lane a { A; } lane b { B; } lane c { C; }
-               A -> B [from_side = right]; A -> C [from_side = right]; }",
+               A -> B [from = right]; A -> C [from = right]; }",
         );
         let diagram = &set.root().diagrams[0];
         let y = |index: usize| m.edge_route(diagram, &diagram.edges[index]).polylines[0][0].1;
@@ -497,7 +497,7 @@ mod tests {
     fn an_explicit_edge_keeps_off_the_middle_an_automatic_one_uses() {
         let (set, m) = metrics(
             "{ lane a { A; } lane b { B; } lane c { C; }
-               A -> B; A -> C [from_side = bottom]; }",
+               A -> B; A -> C [from = bottom]; }",
         );
         let diagram = &set.root().diagrams[0];
         let auto = m.edge_route(diagram, &diagram.edges[0]).polylines[0][0];
@@ -508,14 +508,13 @@ mod tests {
 
     #[test]
     fn an_invalid_side_is_a_build_error() {
-        let err = build::build_str("{ A -> B [from_side = middle]; }").unwrap_err();
-        assert!(err.to_string().contains("from_side"), "{err}");
+        let err = build::build_str("{ A -> B [from = middle]; }").unwrap_err();
+        assert!(err.to_string().contains("from"), "{err}");
     }
 
     #[test]
     fn sides_work_in_landscape_too() {
-        let (set, m) =
-            metrics("{ orientation = landscape; A -> B [from_side = bottom, to_side = top]; }");
+        let (set, m) = metrics("{ orientation = landscape; A -> B [from = bottom, to = top]; }");
         let diagram = &set.root().diagrams[0];
         let route = m.edge_route(diagram, &diagram.edges[0]);
         let from = m.cell(diagram.node(diagram.edges[0].from));

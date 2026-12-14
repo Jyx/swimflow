@@ -156,9 +156,8 @@ Flow attributes:
      - apply the attributes of a class definition
    * - ``color``
      - fill of the link (default: the source node's fill)
-   * - ``fillopacity``
-     - fill opacity from ``0`` to ``1`` (default ``0.45``). ``opacity`` is an
-       alias
+   * - ``opacity``
+     - fill opacity from ``0`` to ``1`` (default ``0.45``)
    * - ``textcolor``
      - label color (default black)
    * - ``bold``
@@ -188,7 +187,7 @@ The palette matches the activity, tree and treemap diagrams:
        ``#f3e8ff``, repeating in source order
    * - links
      - the source node's fill at 45% opacity, unless ``color`` or
-       ``fillopacity`` says otherwise, plus a hairline outline in the same
+       ``opacity`` says otherwise, plus a hairline outline in the same
        colour (twice the fill opacity, at most 1) so ribbons that touch or
        cross stay readable
    * - outline

@@ -151,9 +151,9 @@ its tip. A value that does not fit its hexagon is shortened with ``...``.
      - ``textcolor``
      - the colour of the label and of the bus values
    * - signal, segment
-     - ``fill``
-     - the fill of the ``X`` and bus hexagons; a segment's own ``fill``
-       (``"0x48" for 4 [fill = "#d9ead3"];``) wins over the signal's
+     - ``buscolor``
+     - the fill of the ``X`` and bus hexagons; a segment's own ``buscolor``
+       (``"0x48" for 4 [buscolor = "#d9ead3"];``) wins over the signal's
    * - region
      - ``color``
      - the colour of the band and of its label (default a light blue)
@@ -168,12 +168,12 @@ its tip. A value that does not fit its hexagon is shortened with ``...``.
      - the colour of its label, when it should differ from ``color``
 
 ``class NAME [attrs];`` and ``[class = NAME]`` work as in the other types;
-the explicit attributes win. A class may carry both ``color`` and ``fill``,
+the explicit attributes win. A class may carry both ``color`` and ``buscolor``,
 so one class can colour a region and the bus values of the same phase:
 
 .. code-block:: text
 
-    class address [color = "#e69138", fill = "#fce5cd"];
+    class address [color = "#e69138", buscolor = "#fce5cd"];
     region "Address" from 6 to 12 [class = address, signals = "SCLK, MOSI"];
     signal MOSI { X for 6; "REG 0x0A" for 6 [class = address]; }
 

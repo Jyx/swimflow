@@ -147,7 +147,7 @@ Canonical form uses the existing attribute syntax:
     A -> B [label = "approved"];
     A -> B -> C [label = "step"];     # applies to both hops (reference semantics)
 
-3.3.1 Edge sides: ``from_side`` and ``to_side``
+3.3.1 Edge sides: ``from`` and ``to``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 By default an edge leaves a node at the bottom and enters the next at the top
@@ -156,8 +156,8 @@ edge at a time:
 
 .. code-block:: text
 
-    A -> B [from_side = right, to_side = top];
-    A -> C [label = "retry", from_side = left];    # keeps the automatic entry
+    A -> B [from = right, to = top];
+    A -> C [label = "retry", from = left];    # keeps the automatic entry
 
 * Each is one of ``top | bottom | left | right`` (case-insensitive); any other
   value is a build error.
@@ -177,18 +177,18 @@ edge at a time:
 
 Examples: ``examples/activity/edge-sides.diag`` and ``examples/activity/edge-sides-landscape.diag``.
 
-3.3.2 Rounded corners: ``corner`` and ``edge_corner``
+3.3.2 Rounded corners: ``corner`` and ``edgecorner``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Edges turn at sharp right angles. ``corner = rounded`` draws a small curve at
-each turn instead; ``edge_corner`` sets it for every edge of the diagram, and
+each turn instead; ``edgecorner`` sets it for every edge of the diagram, and
 ``corner = square`` takes one edge back:
 
 .. code-block:: text
 
-    edge_corner = rounded;            # every edge
+    edgecorner = rounded;            # every edge
     A -> B [corner = square];         # except this one
-    C -> D [corner = rounded];        # or just one edge, without edge_corner
+    C -> D [corner = rounded];        # or just one edge, without edgecorner
 
 * Each is ``rounded`` or ``square`` (case-insensitive, default ``square``); any
   other value is a build error.
@@ -196,7 +196,7 @@ each turn instead; ``edge_corner`` sets it for every edge of the diagram, and
   (it takes at most half of each segment it joins).
 * Only the drawing changes: the route, the arrowheads, the label placement and
   the join dots are the same as with square corners.
-* It works with ``from_side`` / ``to_side`` and in either orientation.
+* It works with ``from`` / ``to`` and in either orientation.
 
 Example: ``examples/activity/edge-corners.diag``.
 
@@ -283,17 +283,17 @@ These come from the original grammar. All values are whole pixels.
 .. code-block:: text
 
     diagram {
-      node_width = 128;                 # default box width
-      node_height = 40;                 # default box height
-      span_width = 64;                  # gap between columns (lanes)
-      span_height = 40;                 # gap between rows
+      nodewidth = 128;                 # default box width
+      nodeheight = 40;                 # default box height
+      spanwidth = 64;                  # gap between columns (lanes)
+      spanheight = 40;                 # gap between rows
       A [width = 200];                  # one node wider
       B [height = 60];                  # one node taller
     }
 
-* ``node_width`` / ``node_height`` set the default size of every node in
+* ``nodewidth`` / ``nodeheight`` set the default size of every node in
   the diagram. The values above are the defaults.
-* ``span_width`` / ``span_height`` set the gaps between grid columns and rows.
+* ``spanwidth`` / ``spanheight`` set the gaps between grid columns and rows.
 * ``width`` / ``height`` on a node override the default for that node. A
   grid column is as wide as its widest node and a row as tall as its tallest,
   so the other nodes in the column or row keep their own size but the column
@@ -301,7 +301,7 @@ These come from the original grammar. All values are whole pixels.
   its lane.
 * ``width`` / ``height`` can also go in a ``class``, which sizes every node
   that uses the class.
-* Lanes follow the columns, so a bigger ``node_width`` widens every lane.
+* Lanes follow the columns, so a bigger ``nodewidth`` widens every lane.
 * Box sizes do not follow the label, so make the box bigger when a label is
   crowded.
 * A drill-down board (a block reached through ``ref``, in the same file or

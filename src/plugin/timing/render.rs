@@ -621,8 +621,8 @@ mod tests {
     }
 
     #[test]
-    fn a_fill_colors_a_bus_hexagon() {
-        let svg = svg_of("timing { signal A { \"0xA5\" for 4 [fill = \"#ccffcc\"]; } }");
+    fn a_buscolor_colors_a_bus_hexagon() {
+        let svg = svg_of("timing { signal A { \"0xA5\" for 4 [buscolor = \"#ccffcc\"]; } }");
         assert!(svg.contains("fill=\"#ccffcc\""), "{svg}");
         assert!(!svg.contains("fill=\"#ffff99\""), "{svg}");
     }

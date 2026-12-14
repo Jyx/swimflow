@@ -1,7 +1,7 @@
 // edge-sides-landscape.diag -- edge sides in a landscape diagram.
 //
 // In landscape the flow runs left to right, so edges leave at the right and
-// enter at the left. `from_side` / `to_side` pick another side per edge here
+// enter at the left. `from` / `to` pick another side per edge here
 // too: the retry loop goes over the top and the shortcut underneath, instead of
 // both running through the nodes in between.
 
@@ -20,9 +20,9 @@ diagram edge_sides_landscape {
   Build -> Test -> Package -> Deploy;
 
   // Leave at the top of Test and come back in at the top of Build.
-  Test -> Build [label = "tests failed", from_side = top, to_side = top];
+  Test -> Build [label = "tests failed", from = top, to = top];
 
   // Leave at the bottom of Build and enter at the bottom of Deploy.
   Build -> Deploy [label = "hotfix", style = dotted,
-                   from_side = bottom, to_side = bottom];
+                   from = bottom, to = bottom];
 }

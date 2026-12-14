@@ -34,7 +34,7 @@ diagram order_processing {
 
   Order -> Check [label = "submit"];
   Check -> Pick [label = "in stock"];
-  Check -> Refund [label = "unavailable", style = dashed, from_side = right];
+  Check -> Refund [label = "unavailable", style = dashed, from = right];
   Pick -> Pack;
   Pack -> Charge [label = "invoice"];
   Charge -> Ship [label = "paid"];

@@ -360,9 +360,9 @@ Set attributes are the ones that make sense for a translucent shape:
    * - ``color``
      - fill (default: lane-header yellow for outermost sets, a soft palette
        for nested sets)
-   * - ``fillopacity``
+   * - ``opacity``
      - fill opacity from ``0`` to ``1`` (default: ``0.5`` for outermost sets,
-       ``0.45`` for nested sets). ``opacity`` is an alias
+       ``0.45`` for nested sets)
    * - ``textcolor``
      - text color (default black)
    * - ``bold``
@@ -381,7 +381,7 @@ Set attributes are the ones that make sense for a translucent shape:
 
 The label in an overlap body uses the text attributes ``label``,
 ``textcolor``, ``bold`` and ``href``. Shape attributes such as ``color``,
-``linecolor`` and ``fillopacity`` have nothing to paint because the label
+``linecolor`` and ``opacity`` have nothing to paint because the label
 has no curve.
 
 Unknown attributes are preserved. ``ref`` and ``edgestyle`` are not part of

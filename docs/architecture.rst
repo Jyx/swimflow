@@ -62,7 +62,7 @@ implementation's ``builder.py`` (grid) versus ``metrics.py`` (pixels).
           grid.rs          DiagramLayoutManager port (detect_circulars, set_node_height…)
           link.rs          ref/href resolution across diagrams/files
         metrics.rs         grid → pixel boxes; lane frame/header; SpreadSheet port
-        metrics/sides.rs   edges that name from_side/to_side: orthogonal routes, slots
+        metrics/sides.rs   edges that name from/to: orthogonal routes, slots
         text.rs            cosmic-text measurement + wrapping, embedded font
         render/
           mod.rs           Renderer trait + format dispatch
@@ -240,7 +240,7 @@ Port ``build/`` against these exact Python entry points:
 set from node attributes (default ``1``), **not** from text measurement. The
 reference implementation never sizes a node from its label; ``width`` and
 ``height`` are optional explicit pixel sizes and otherwise default to
-``node_width`` and ``node_height``. Node, lane and frame boxes are therefore
+``nodewidth`` and ``nodeheight``. Node, lane and frame boxes are therefore
 font-independent and are compared with the reference at tolerance 0
 (``tests/metrics_compat.rs``), not within a pixel tolerance.
 

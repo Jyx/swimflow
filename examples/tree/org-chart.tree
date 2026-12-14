@@ -30,6 +30,6 @@ tree "Organization" {
   // dotted one, a curved one, and one of right angles under the tree.
   finance -> ci [edgestyle = dotted, arrow = no];
   finance -> mobile [bend, color = "#996600", label = "pays"];
-  ci -> mobile [from_side = bottom, to_side = bottom, angled, edgestyle = dashed,
+  ci -> mobile [from = bottom, to = bottom, angled, edgestyle = dashed,
                 color = "#3366cc", label = "builds"];
 }

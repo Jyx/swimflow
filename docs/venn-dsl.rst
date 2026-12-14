@@ -146,9 +146,9 @@ Circle attributes are the ones that make sense for a translucent circle:
    * - ``color``
      - fill (default: the lane-header yellow for the center, a soft palette
        for the outer circles)
-   * - ``fillopacity``
+   * - ``opacity``
      - fill opacity from ``0`` to ``1`` (default: ``0.55`` for the center,
-       ``0.5`` for outer circles). ``opacity`` is an alias
+       ``0.5`` for outer circles)
    * - ``textcolor``
      - text color (default black)
    * - ``bold``

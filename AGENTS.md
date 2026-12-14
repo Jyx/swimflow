@@ -23,7 +23,7 @@ session buffers, and downloads reproduce the view on screen.
 The activity diagram began as a port of the original Python implementation
 and still reads the same `.diag` files, with layout/metrics parity frozen in
 the committed corpora. On top of that grammar it adds edge labels, legends,
-node sequence numbers, per-edge exit/entry sides (`from_side`/`to_side`) and
+node sequence numbers, per-edge exit/entry sides (`from`/`to`) and
 drill-down (`ref`) across diagrams and files. The
 language references live in [`docs/`](docs/): `dsl.rst` (activity),
 `sequence-dsl.rst`, `tree-dsl.rst`, `bst-dsl.rst`, `treemap-dsl.rst`, `venn-dsl.rst`,
@@ -36,7 +36,7 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
 
 * **Activity / swimlane** (`.diag`, `src/plugin/activity.rs` over `build/` and
   `render/`): the compatibility-grammar type, with edge labels, legends, sequence
-  numbers, edge sides (`from_side` / `to_side`, routed in `metrics/sides.rs`) and
+  numbers, edge sides (`from` / `to`, routed in `metrics/sides.rs`) and
   drill-down (`ref`) across diagrams and files.
 * **Sequence** (`.seq`, `src/plugin/sequence/`): participants, messages,
   replies, notes and frames.
@@ -153,7 +153,7 @@ src/
   build/              activity AST -> arena IR, link resolution, lane/grid layout
   render/             activity SVG writer, label/legend geometry, bundle, PNG/PDF
   metrics.rs, text.rs grid -> pixel boxes; cosmic-text measurement
-  metrics/sides.rs    edges with from_side/to_side: orthogonal route, slots, heads
+  metrics/sides.rs    edges with from/to: orthogonal route, slots, heads
   server/             `--serve`: HTTP routing, config, file scan, embedded editor
   assets/             the pinned font and its licences
 tests/
@@ -296,7 +296,7 @@ which files we accept:
   order; the live preview sends them back with a download (`viewBody()` in
   `src/server/web.rs`, read by `parse_payload` in `src/server/mod.rs`).
 * The automatic edge routes in `src/metrics.rs` are a frozen port; an edge
-  with `from_side` / `to_side` is routed in `src/metrics/sides.rs` and an edge
+  with `from` / `to` is routed in `src/metrics/sides.rs` and an edge
   without them must keep going through the old code unchanged. `sides.rs` reads
   the automatic route back (`auto_sides`) to learn the side an edge uses when
   only one end is named, so a change to an automatic route also moves that.

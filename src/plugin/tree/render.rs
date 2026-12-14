@@ -658,7 +658,7 @@ mod tests {
 
     #[test]
     fn edge_labels_are_drawn() {
-        let svg = svg_of("tree { Q { A [edge = yes]; } }");
+        let svg = svg_of("tree { Q { A [edgelabel = yes]; } }");
         assert!(svg.contains(">yes</text>"), "{svg}");
     }
 }

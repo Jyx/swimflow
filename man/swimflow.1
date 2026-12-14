@@ -376,10 +376,10 @@ A node is a name with optional attributes, followed by either
 (where an \fBhref\fR opens, as in HTML: \fB_blank\fR for a new tab),
 .B bold
 (heavier text, drawn by outlining the glyphs, so it works with any font),
-.B edge
+.B edgelabel
 (a label on the connector into the node),
 .B edgestyle
-(\fBdashed\fR draws that connector dashed, except where it merges with a solid one),
+(\fBdashed\fR, \fBdotted\fR or a dash pattern draws that connector dashed, except where it merges with a solid one),
 .B arrow
 (end that connector in an arrowhead),
 .B collapsed
@@ -512,9 +512,7 @@ block name. The circle attributes are
 .BR shape ,
 .BR arrange ,
 .BR color ,
-.BR fillopacity
-(or
-.BR opacity ),
+.BR opacity ,
 .BR textcolor ,
 .BR bold ,
 .BR linecolor ,
@@ -597,9 +595,7 @@ The set attributes are
 .BR class ,
 .BR size ,
 .BR color ,
-.BR fillopacity
-(or
-.BR opacity ),
+.BR opacity ,
 .BR textcolor ,
 .BR bold ,
 .BR linecolor ,
@@ -657,9 +653,7 @@ Flow attributes are
 .BR label ,
 .BR class ,
 .BR color ,
-.BR fillopacity
-(or
-.BR opacity ),
+.BR opacity ,
 .BR textcolor ,
 .BR bold ,
 .B href
@@ -712,9 +706,7 @@ statement sets the label and look of the center circle. Node attributes are
 .BR label ,
 .BR class ,
 .BR color ,
-.BR fillopacity
-(or
-.BR opacity ),
+.BR opacity ,
 .BR textcolor ,
 .BR bold ,
 .BR linecolor ,
@@ -784,9 +776,7 @@ rotates the first slice. Slice attributes are
 .BR label ,
 .BR class ,
 .BR color ,
-.BR fillopacity
-(or
-.BR opacity ),
+.BR opacity ,
 .BR textcolor ,
 .BR bold ,
 .BR linecolor ,
@@ -962,7 +952,7 @@ draws a dashed annotation line with its label on top,
 .B region NAME from T1 to T2
 tints a time range across every row or the rows named in
 .BR signals ,
-.B fill
+.B buscolor
 colours the bus values of a signal or of one segment, and
 .B unit
 names the unit of the times. The diagram is as long as its longest waveform;

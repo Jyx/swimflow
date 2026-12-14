@@ -18,10 +18,10 @@ syntax keyword actdiagKeyword numbered numbering
 " generic `name = value` matcher below catches those as well.
 syntax keyword actdiagAttribute label color textcolor linecolor bold
 syntax keyword actdiagAttribute width height colwidth colheight
-syntax keyword actdiagAttribute shape style number description number_position
-syntax keyword actdiagAttribute node_width node_height span_width span_height
+syntax keyword actdiagAttribute shape style numbered description number_position
+syntax keyword actdiagAttribute nodewidth nodeheight spanwidth spanheight
 syntax keyword actdiagAttribute ref href orientation position title
-syntax keyword actdiagAttribute corner edge_corner
+syntax keyword actdiagAttribute corner edgecorner
 
 " Common attribute values. These are ordinary names syntactically, but colouring
 " them makes orientation/numbering/legend settings easier to scan.

@@ -85,13 +85,13 @@ The activity diagrams, in ``activity/``:
      - ``plugin autolane``, ``dev_*`` / ``ops_*`` nodes
    * - ``edge-sides.diag``
      - a review loop and a shortcut around the main flow
-     - ``from_side`` / ``to_side``, edges spread along a shared side
+     - ``from`` / ``to``, edges spread along a shared side
    * - ``edge-sides-landscape.diag``
      - a retry loop over the top and a hotfix underneath
-     - ``from_side`` / ``to_side`` in landscape
+     - ``from`` / ``to`` in landscape
    * - ``edge-corners.diag``
      - an order flow across three lanes with rounded edge corners
-     - ``edge_corner = rounded``, ``corner = square`` on one loop
+     - ``edgecorner = rounded``, ``corner = square`` on one loop
    * - ``edge-colors.diag``
      - a CI flow with a green happy path and a red failure path
      - edge ``color``, combined with ``style = dashed`` and ``label``
@@ -132,7 +132,7 @@ The activity diagrams, in ``activity/``:
      - ``orientation = landscape;``, ``shape``, ``style``
    * - ``tree/decision-tree.tree``
      - a yes/no decision tree
-     - ``edge`` labels and ``arrows = yes;`` heads on the connectors
+     - ``edgelabel`` labels and ``arrows = yes;`` heads on the connectors
    * - ``tree/product-map.tree``
      - two trees in one file
      - several ``tree`` blocks, ``href`` and ``ref`` links, ``collapsed``
@@ -229,7 +229,7 @@ The activity diagrams, in ``activity/``:
    * - ``timing/spi-read-phases.timing``
      - the phases of an SPI register read, in colour
      - ``region`` bands over a time range on all or some rows, ``color``
-       on signals and markers, ``fill`` on bus values, shared ``class``
+       on signals and markers, ``buscolor`` on bus values, shared ``class``
        colours
 
 Drill-down and zoom
@@ -303,7 +303,7 @@ drawn as one SVG in the same fonts and colors as the other types. They use the
 
 Node attributes: ``label``, ``color``, ``textcolor``, ``bold``, ``linecolor``,
 ``shape = roundedbox``, ``style = dashed``, ``href``, ``target = _blank``
-(open the link in a new tab, as in HTML), ``edge`` (a label on the connector
+(open the link in a new tab, as in HTML), ``edgelabel`` (a label on the connector
 into the node), ``edgestyle = dashed`` (the connector into the node is
 dashed until it merges with a solid one), and ``arrow`` (the connector ends
 in an arrowhead). ``orientation = landscape;`` grows
@@ -432,8 +432,7 @@ one; whether it also reaches its neighbours follows from the sizes, so a small
 circle can touch only the center. Fills are translucent so every intersection
 stays visible.
 
-Node attributes: ``label``, ``class``, ``size``, ``color``, ``fillopacity``
-(``opacity`` is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``,
+Node attributes: ``label``, ``class``, ``size``, ``color``, ``opacity``, ``textcolor``, ``bold``, ``linecolor``, ``style``,
 ``href`` and ``target = _blank``. ``shape = rect`` draws a set as a rounded
 rectangle and ``shape = ellipse`` as an ellipse; such a parent puts its
 children in a grid, or in one row or column with ``arrange = row`` /
@@ -490,8 +489,7 @@ middle region with ``overlap A, B, C { All; }`` when each of their pairs is
 declared as well, so no region of the drawing is left unnamed. Use
 ``disjoint A, B;`` to explicitly declare an empty intersection.
 
-Set attributes: ``label``, ``class``, ``size``, ``color``, ``fillopacity``
-(``opacity`` is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``,
+Set attributes: ``label``, ``class``, ``size``, ``color``, ``opacity``, ``textcolor``, ``bold``, ``linecolor``, ``style``,
 ``href`` and ``target = _blank``. ``class NAME [attrs];`` defines reusable
 attributes; apply them with ``[class = NAME]`` and override individual values
 on the set. Diagram attributes ``size`` (default) and ``width``/``height``
@@ -529,7 +527,7 @@ as an error.
 Node attributes: ``label``, ``class``, ``color``, ``textcolor``, ``bold``,
 ``linecolor``, ``style``, ``href`` and ``target = _blank``. Flow attributes:
 ``label`` (drawn in the middle of the link), ``class``, ``color``,
-``fillopacity`` (``opacity`` is an alias), ``textcolor``, ``bold``, ``href``
+``opacity``, ``textcolor``, ``bold``, ``href``
 and ``target = _blank``. ``class NAME [attrs];`` defines reusable attributes;
 apply them with ``[class = NAME]`` and override individual values. The diagram
 attributes ``width`` and ``height`` set the canvas (default ``900 × 520``).
@@ -563,8 +561,7 @@ In an HTML bundle, clicking a segment makes it the center and shows its
 children around it; clicking the center goes one level up, and **Reset view**
 returns to the root. The live-preview download reproduces the focused view.
 
-Node attributes: ``label``, ``class``, ``color``, ``fillopacity`` (``opacity``
-is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``, ``href`` and
+Node attributes: ``label``, ``class``, ``color``, ``opacity``, ``textcolor``, ``bold``, ``linecolor``, ``style``, ``href`` and
 ``target = _blank``. ``class NAME [attrs];`` defines reusable attributes; apply
 them with ``[class = NAME]`` and override individual values on the node. The
 ``root "…";`` statement sets the label and look of the center circle. Labels
@@ -595,8 +592,7 @@ keeps the name. The legend lists every slice with its colour, value and
 percent, so a slice too thin for text stays readable; ``legend = false;``
 leaves it out. ``donut = true;`` (or ``donut = 0.35;``) punches a hole and
 draws the ``root "…";`` label and the total in the middle.
-Slice attributes: ``label``, ``class``, ``color``, ``fillopacity``
-(``opacity`` is an alias), ``textcolor``, ``bold``, ``linecolor``, ``style``,
+Slice attributes: ``label``, ``class``, ``color``, ``opacity``, ``textcolor``, ``bold``, ``linecolor``, ``style``,
 ``href`` and ``target = _blank``; ``class NAME [attrs];`` defines reusable
 attributes as in the other types. Labels that do not fit are shortened with
 ``...``. The complete grammar is in
@@ -689,10 +685,10 @@ Syntax notes
 * Node fills use ``color``; ``linecolor`` sets the outline, ``textcolor``
   the label and ``bold`` draws the label bold. Define reusable ``class NAME [attrs]`` and attach with
   ``[class = NAME]`` (see ``colors.diag``).
-* Diagram attributes (``orientation``, ``numbering``, ``node_width``, …) are
+* Diagram attributes (``orientation``, ``numbering``, ``nodewidth``, …) are
   statements such as ``orientation = landscape;``.
-* ``node_width`` / ``node_height`` (default 128 × 40) and ``span_width`` /
-  ``span_height`` (default 64 × 40) size the boxes and the gaps between them;
+* ``nodewidth`` / ``nodeheight`` (default 128 × 40) and ``spanwidth`` /
+  ``spanheight`` (default 64 × 40) size the boxes and the gaps between them;
   ``width`` / ``height`` on a node (or in a ``class``) resize that node's
   column or row. A wider column widens its lane.
 * ``class NAME [attrs]`` defines reusable styling; attach it with

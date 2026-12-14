@@ -7,7 +7,7 @@
 //
 // * straight (the default), dashed or dotted with `edgestyle`, colored;
 // * `bend` for a smooth curve, `bend = N` to choose how far and which way;
-// * `angled` for right angles, with `from_side` / `to_side`;
+// * `angled` for right angles, with `from` / `to`;
 // * `arrow = no` for a plain line, `label` for text on it;
 // * `layer = under` to pass under the nodes it crosses;
 // * a chain `a -> b -> c` for one arrow per `->`.
@@ -42,7 +42,7 @@ tree "Releases" {
   r10 -> r11 -> r12 [bend = 20, color = "#cc3333"];
 
   // Right angles under the tree, leaving and entering at the bottom.
-  r12 -> r20 [angled, from_side = bottom, to_side = bottom,
+  r12 -> r20 [angled, from = bottom, to = bottom,
               edgestyle = dashed, color = "#3366cc", label = "migrates to"];
 
   // Curves: a bare `bend`, and one that bows the other way.

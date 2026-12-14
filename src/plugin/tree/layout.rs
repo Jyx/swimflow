@@ -91,8 +91,8 @@ impl ResolvedLink {
     /// The sides, bend and arrowhead of the link.
     pub fn shape(&self) -> LinkShape {
         LinkShape {
-            from_side: self.attr("from_side").and_then(Side::parse),
-            to_side: self.attr("to_side").and_then(Side::parse),
+            from_side: self.attr("from").and_then(Side::parse),
+            to_side: self.attr("to").and_then(Side::parse),
             angled: flag(&self.attrs, "angled"),
             bend: Bend::parse(&self.attrs).unwrap_or(None),
             arrow: self.has_arrow(),
@@ -266,7 +266,7 @@ pub fn resolve_links(tree: &Tree) -> Result<Vec<ResolvedLink>, String> {
         .map(|link| {
             let from = find(&link.from, link.line)?;
             let to = find(&link.to, link.line)?;
-            for key in ["from_side", "to_side"] {
+            for key in ["from", "to"] {
                 if let Some(value) = attr_value(&link.attrs, key)
                     && Side::parse(value).is_none()
                 {
@@ -325,7 +325,7 @@ fn exit(b: &PixelBox, dx: f64, dy: f64) -> (f64, f64) {
     (cx + dx * t, cy + dy * t)
 }
 
-/// A side of a node box, for `from_side` / `to_side`.
+/// A side of a node box, for `from` / `to`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Top,
@@ -1059,12 +1059,18 @@ pub fn layout_with(
     }
 }
 
-/// Whether the connector into a node is dashed: `edgestyle = dashed`.
+/// Whether the connector into a node is dashed: `edgestyle` names any dash
+/// pattern (`dashed`, `dotted` or a digit pattern); only `solid` (or no
+/// attribute) keeps the connector solid. The connector itself is always
+/// drawn with the standard dashed pattern — the shared stems and buses
+/// carry one pattern for every child.
 ///
 /// (`style` is taken: it dashes the outline of the node itself.)
 pub fn has_dashed_edge(node: &NodeLayout) -> bool {
-    node.attr("edgestyle")
-        .is_some_and(|value| value.eq_ignore_ascii_case("dashed"))
+    node.attr("edgestyle").is_some_and(|value| {
+        let value = value.trim();
+        !value.is_empty() && !value.eq_ignore_ascii_case("solid")
+    })
 }
 
 /// The positions along the bus of the shown children, with whether the
@@ -1131,7 +1137,7 @@ fn measured(
     let width = ((size.width.ceil() as i32) + 2 * PADDING_X).max(MIN_WIDTH);
     let height = ((size.height.ceil() as i32) + 2 * PADDING_Y).max(MIN_HEIGHT);
 
-    let edge_label = attr_value(&attrs, "edge")
+    let edge_label = attr_value(&attrs, "edgelabel")
         .filter(|label| !label.is_empty() && parent.is_some())
         .map(|label| {
             let size = text.measure(label, None);
@@ -1298,7 +1304,7 @@ mod tests {
     #[test]
     fn edge_labels_widen_the_gap() {
         let plain = laid_out("tree { A; }");
-        let labelled = laid_out("tree { A [edge = yes]; }");
+        let labelled = laid_out("tree { A [edgelabel = yes]; }");
         assert!(labelled.height > plain.height);
         let label = labelled.edges[0].label.as_ref().expect("a label").1;
         let node = labelled.nodes[1].box_;
@@ -1338,6 +1344,16 @@ mod tests {
     }
 
     #[test]
+    fn any_dash_pattern_counts_as_dashed() {
+        let dotted = laid_out("tree { A [edgestyle = dotted]; B [edgestyle = 2,4]; }");
+        assert!(dotted.trunks[0].stem_dashed);
+        assert!(dotted.edges[0].dashed && dotted.edges[1].dashed);
+        let solid = laid_out("tree { A [edgestyle = solid]; B; }");
+        assert!(!solid.trunks[0].stem_dashed);
+        assert!(!solid.edges[0].dashed);
+    }
+
+    #[test]
     fn a_link_runs_from_border_to_border() {
         let layout = laid_out("tree { root R; A [id = a] { A1 [id = a1]; } B [id = b]; a1 -> b; }");
         let link = &layout.links[0];
@@ -1368,8 +1384,8 @@ mod tests {
     fn named_sides_and_bends() {
         let layout = laid_out(
             "tree { root R; A [id = a] { A1 [id = a1]; } B [id = b]; \
-             a1 -> b [from_side = bottom, to_side = bottom, angled]; \
-             a1 -> b [from_side = right]; a1 -> b [angled]; a1 -> b [bend = 30]; }",
+             a1 -> b [from = bottom, to = bottom, angled]; \
+             a1 -> b [from = right]; a1 -> b [angled]; a1 -> b [bend = 30]; }",
         );
         let (a1, b) = (layout.nodes[3].box_, layout.nodes[2].box_);
         let line = &layout.links[0].path.line;
@@ -1420,7 +1436,7 @@ mod tests {
         assert!(error.contains("used twice"), "{error}");
         let error = resolve_links(&tree("tree { A [id = a]; a -> a; }")).unwrap_err();
         assert!(error.contains("itself"), "{error}");
-        let source = "tree { A [id = a]; B [id = b]; a -> b [to_side = up]; }";
+        let source = "tree { A [id = a]; B [id = b]; a -> b [to = up]; }";
         let error = resolve_links(&tree(source)).unwrap_err();
         assert!(error.contains("not one of top"), "{error}");
         assert!(resolve_links(&tree("tree { A; B; }")).unwrap().is_empty());

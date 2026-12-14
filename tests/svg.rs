@@ -72,7 +72,7 @@ const LEGEND: &str = "diagram D { numbering = auto; \
     entry \"Automated\" [color = \"#e8f5e9\"]; numbered; } \
     lane CI { A -> B; } lane Ops { C; } B -> C; }";
 const LANDSCAPE: &str = "{ orientation = landscape; A -> B; A -> C; }";
-const ROUNDED: &str = "{ lane a { A; } lane b { B; C; } edge_corner = rounded; \
+const ROUNDED: &str = "{ lane a { A; } lane b { B; C; } edgecorner = rounded; \
     A -> B; B -> C; C -> A [corner = square]; A -> C [label = \"skip\"]; }";
 
 #[test]
@@ -222,9 +222,9 @@ const EDGE_SIDES: &str = r##"{
   lane c { D; }
   A -> C;
   C -> D [label = "ok"];
-  C -> B [label = "again", from_side = left, to_side = right];
-  C -> A [from_side = left, to_side = bottom];
-  A -> D [style = dotted, from_side = right, to_side = right];
+  C -> B [label = "again", from = left, to = right];
+  C -> A [from = left, to = bottom];
+  A -> D [style = dotted, from = right, to = right];
 }"##;
 
 #[test]
@@ -423,7 +423,7 @@ fn rounded_corners_are_opt_in() {
         render(one, &RenderOptions::default()).matches(" Q").count(),
         2
     );
-    let all = "{ edge_corner = rounded; lane a { A; } lane b { B; } A -> B; \
+    let all = "{ edgecorner = rounded; lane a { A; } lane b { B; } A -> B; \
         B -> A [corner = square]; }";
     assert_eq!(
         render(all, &RenderOptions::default()).matches(" Q").count(),
@@ -435,7 +435,7 @@ fn rounded_corners_are_opt_in() {
 fn an_unknown_corner_is_a_build_error() {
     for src in [
         "{ A -> B [corner = round]; }",
-        "{ edge_corner = curvy; A -> B; }",
+        "{ edgecorner = curvy; A -> B; }",
     ] {
         let err = build::build_str(src).expect_err("build error").to_string();
         assert!(err.contains("expected rounded or square"), "{src}: {err}");

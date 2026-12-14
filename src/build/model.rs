@@ -198,18 +198,18 @@ pub struct Edge {
     pub label: Option<String>,
     pub color: Option<String>,
     pub style: Option<String>,
-    /// `from_side`: the side of the source node the edge leaves from, when
+    /// `from`: the side of the source node the edge leaves from, when
     /// the file asks for one; `None` keeps the automatic route.
     pub from_side: Option<Side>,
-    /// `to_side`: the side of the target node the edge enters at.
+    /// `to`: the side of the target node the edge enters at.
     pub to_side: Option<Side>,
     /// `corner`: how the edge turns its corners, when the file asks; `None`
-    /// follows the diagram's `edge_corner`.
+    /// follows the diagram's `edgecorner`.
     pub corner: Option<Corner>,
     pub attrs: AttrMap,
 }
 
-/// How an edge draws the corners of its route (`corner` / `edge_corner`).
+/// How an edge draws the corners of its route (`corner` / `edgecorner`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Corner {
     /// Sharp right angles (the default).
@@ -229,7 +229,7 @@ impl Corner {
     }
 }
 
-/// A side of a node box, for the `from_side` / `to_side` edge attributes.
+/// A side of a node box, for the `from` / `to` edge attributes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Side {
     Top,
@@ -300,13 +300,13 @@ pub struct Diagram {
     pub orientation: Orientation,
     pub numbering: Numbering,
     pub legend: Option<Legend>,
-    /// Pixel-metrics overrides from diagram attributes (`node_width`,
-    /// `node_height`, `span_width`, `span_height`); `None` uses defaults.
+    /// Pixel-metrics overrides from diagram attributes (`nodewidth`,
+    /// `nodeheight`, `spanwidth`, `spanheight`); `None` uses defaults.
     pub node_width: Option<i32>,
     pub node_height: Option<i32>,
     pub span_width: Option<i32>,
     pub span_height: Option<i32>,
-    /// `edge_corner`: the corner style of edges without their own `corner`.
+    /// `edgecorner`: the corner style of edges without their own `corner`.
     pub edge_corner: Corner,
     /// Overall grid extent (`colwidth` x `colheight`), filled by `grid::run`.
     pub grid: GridRect,

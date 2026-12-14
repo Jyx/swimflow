@@ -575,8 +575,7 @@ fn fmt_percent(percent: f64) -> String {
 
 fn fill_opacity(slice: &SliceLayout) -> f64 {
     slice
-        .attr("fillopacity")
-        .or_else(|| slice.attr("opacity"))
+        .attr("opacity")
         .and_then(|value| value.trim().parse::<f64>().ok())
         .filter(|value| value.is_finite())
         .map(|value| value.clamp(0.0, 1.0))
@@ -703,7 +702,7 @@ mod tests {
     fn colors_links_and_targets_are_applied() {
         let svg = svg_of(
             "pie { A: 1 [color = \"#cfe8ff\", textcolor = red, linecolor = blue, \
-             fillopacity = 0.3, href = \"https://example.com\", target = _blank, \
+             opacity = 0.3, href = \"https://example.com\", target = _blank, \
              bold, style = dashed]; }",
         );
         assert!(svg.contains("fill=\"#cfe8ff\""), "{svg}");

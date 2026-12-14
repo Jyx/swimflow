@@ -89,13 +89,15 @@ children (a branch). Attributes before the brace are legal here.
        ``rel="noopener noreferrer"``), ``_self``, or a window name. Without it
        the live preview loads the page in its own frame, which many sites
        refuse
-   * - ``edge``
+   * - ``edgelabel``
      - a label on the connector into the node
    * - ``edgestyle``
-     - ``dashed`` draws the connector into the node dashed (``style`` is the
-       node's own outline). Where the connector merges with a solid one, the
-       solid line wins: a shared stretch of the bus is dashed only if every
-       child that uses it is dashed
+     - ``dashed``, ``dotted`` or a dash pattern draws the connector into the
+       node dashed, always with the standard dashed pattern (the shared stems
+       and buses carry one pattern for every child); ``style`` is the node's
+       own outline. Where the connector merges with a solid one, the solid
+       line wins: a shared stretch of the bus is dashed only if every child
+       that uses it is dashed
    * - ``arrow``
      - end the connector into the node in an arrowhead on the node's edge (off
        by default, unless the tree says ``arrows = yes;``; ``arrow = false`` turns
@@ -140,7 +142,7 @@ errors.
      - the color of the line and the arrowhead (default black)
    * - ``arrow``
      - the arrowhead at ``b``; on by default, ``arrow = no`` turns it off
-   * - ``from_side``, ``to_side``
+   * - ``from``, ``to``
      - ``top``, ``bottom``, ``left`` or ``right`` (case-insensitive): the end
        sits in the middle of that side of its node. Any other value is an
        error
@@ -220,5 +222,5 @@ every parent is centered over its children, nodes of one level start on the
 same line and connectors are orthogonal (a trunk from the parent, a bus across
 the children, a drop into each child, drawn once). Node width follows the
 measured label (min 80, max 220 px, longer labels wrap); levels are 48 px
-apart, or more when an ``edge`` label needs the room. Everything is integer
+apart, or more when an ``edgelabel`` needs the room. Everything is integer
 and deterministic.

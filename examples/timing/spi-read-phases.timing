@@ -13,9 +13,9 @@ timing "SPI register read" {
   unit = ms;
 
   // One colour per phase, shared by the region and the bus values.
-  class command [color = "#3d85c6", fill = "#cfe2f3"];
-  class address [color = "#e69138", fill = "#fce5cd"];
-  class data    [color = "#6aa84f", fill = "#d9ead3"];
+  class command [color = "#3d85c6", buscolor = "#cfe2f3"];
+  class address [color = "#e69138", buscolor = "#fce5cd"];
+  class data    [color = "#6aa84f", buscolor = "#d9ead3"];
   class quiet   [color = "#999999"];
 
   region "Command" from 2 to 6 [class = command, signals = "CS, SCLK, MOSI"];
@@ -41,11 +41,11 @@ timing "SPI register read" {
     X for 12;
   }
 
-  signal MISO "Data in" [fill = "#d9ead3"] {
+  signal MISO "Data in" [buscolor = "#d9ead3"] {
     Z for 12;
     "0x5A" for 4;
     "0xC3" for 4;
-    "CRC" for 2 [fill = "#f4cccc"];
+    "CRC" for 2 [buscolor = "#f4cccc"];
     Z for 2;
   }
 

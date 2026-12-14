@@ -575,10 +575,10 @@ mod tests {
 
     #[test]
     fn attributes_are_kept_in_order() {
-        let document = parse("tree { A [color = \"#fff\", collapsed, edge = yes]; }").unwrap();
+        let document = parse("tree { A [color = \"#fff\", collapsed, edgelabel = yes]; }").unwrap();
         let node = &document.trees[0].children[0];
         assert_eq!(node.attr("color"), Some("#fff"));
-        assert_eq!(node.attr("edge"), Some("yes"));
+        assert_eq!(node.attr("edgelabel"), Some("yes"));
         assert_eq!(node.attrs[1].key, "collapsed");
         assert_eq!(node.attrs[1].value, None);
     }

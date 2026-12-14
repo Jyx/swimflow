@@ -1,7 +1,7 @@
 // edge-sides.diag -- choosing the side an edge leaves and enters at.
 //
-// Edges leave a node at the bottom and enter at the top. `from_side` and
-// `to_side` (top | bottom | left | right) override that for one edge, which
+// Edges leave a node at the bottom and enter at the top. `from` and
+// `to` (top | bottom | left | right) override that for one edge, which
 // keeps a long or looping edge off the lines it would otherwise share. An
 // edge that names no side is routed as usual, and an edge that names only one
 // keeps the automatic side at the other end.
@@ -33,10 +33,10 @@ diagram edge_sides {
 
   // Feedback leaves the reviewer at the left. Both edges use that side, so
   // they are spread along it, the upper one first.
-  Review -> Revise [label = "changes", from_side = left, to_side = right];
-  Review -> Draft [label = "rejected", from_side = left, to_side = bottom];
+  Review -> Revise [label = "changes", from = left, to = right];
+  Review -> Draft [label = "rejected", from = left, to = bottom];
 
   // A shortcut that goes around the main flow instead of over it.
   Draft -> Publish [label = "trivial fix", style = dotted,
-                    from_side = right, to_side = right];
+                    from = right, to = right];
 }

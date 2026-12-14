@@ -24,10 +24,10 @@ pub const CELLSIZE: i32 = 8;
 pub const NODE_PADDING: i32 = 4;
 /// Spacing between wrapped text lines.
 pub const LINE_SPACING: i32 = 2;
-/// Default node box size (`node_width = cellsize * 16`, `node_height = cellsize * 5`).
+/// Default node box size (`nodewidth = cellsize * 16`, `nodeheight = cellsize * 5`).
 pub const DEFAULT_NODE_WIDTH: i32 = CELLSIZE * 16;
 pub const DEFAULT_NODE_HEIGHT: i32 = CELLSIZE * 5;
-/// Default gap between grid cells (`span_width = cellsize * 8`, `span_height = cellsize * 5`).
+/// Default gap between grid cells (`spanwidth = cellsize * 8`, `spanheight = cellsize * 5`).
 pub const DEFAULT_SPAN_WIDTH: i32 = CELLSIZE * 8;
 pub const DEFAULT_SPAN_HEIGHT: i32 = CELLSIZE * 5;
 
@@ -428,7 +428,7 @@ impl Metrics {
         }
     }
 
-    /// The automatic shaft of an edge, ignoring `from_side` / `to_side`.
+    /// The automatic shaft of an edge, ignoring `from` / `to`.
     fn auto_shaft(&self, diagram: &Diagram, edge: &Edge) -> Vec<Vec<(i32, i32)>> {
         let from = diagram.node(edge.from);
         let to = diagram.node(edge.to);

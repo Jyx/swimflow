@@ -14,8 +14,8 @@ diagram state_machine {
   Running <-> Paused [label = "pause / resume"];
   Paused -> Stopped [label = "stop"];
   Running -> Failed [label = "error"];
-  Failed -> Idle [label = "reset", from_side = bottom, to_side = bottom];
-  Stopped -> Idle [label = "reset", from_side = bottom, to_side = bottom];
+  Failed -> Idle [label = "reset", from = bottom, to = bottom];
+  Stopped -> Idle [label = "reset", from = bottom, to = bottom];
   Idle -- Ready [label = "standby"];
   Ready -> Running [label = "start"];
 }
