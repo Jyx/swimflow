@@ -1,26 +1,54 @@
 swimflow support for Neovim
 ===========================
 
-Vimscript syntax, filetype detection and filetype settings for ``.diag``
-files. No tree-sitter grammar or external dependency is required.
+Vimscript syntax, filetype detection and filetype settings for the swimflow
+diagram languages. No tree-sitter grammar or external dependency is required.
 
-The filetype is named ``actdiag`` for compatibility with existing editor
-setups; it covers the swimflow extensions as well.
+Every diagram type is its own filetype, named after the type swimflow renders
+(it is the word `--type` takes on the command line). The activity filetype is
+named ``actdiag`` for compatibility with existing editor setups; it covers the
+swimflow extensions as well.
+
+Diagram types
+-------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Type
+     - Filetypes (extensions)
+     - Syntax file
+   * - Activity / swimlane
+     - ``actdiag`` (``.diag``, ``.actdiag``)
+     - ``syntax/actdiag.vim``
+   * - Sequence
+     - ``sequence`` (``.seq``, ``.seqdiag``, ``.sdiag``)
+     - ``syntax/sequence.vim``
 
 What is included
 ----------------
+
+Every filetype ships the same three files:
 
 .. list-table::
    :header-rows: 1
 
    * - Path
      - Purpose
-   * - ``ftdetect/actdiag.vim``
-     - maps ``*.diag`` and ``*.actdiag`` to ``actdiag``
-   * - ``syntax/actdiag.vim``
+   * - ``ftdetect/<filetype>.vim``
+     - maps the extensions to the filetype
+   * - ``syntax/<filetype>.vim``
      - keywords, attributes, constants, comments, strings, numbers, operators
-   * - ``ftplugin/actdiag.vim``
+   * - ``ftplugin/<filetype>.vim``
      - ``commentstring=//%s``, comments, suffixes and ``iskeyword``
+
+Plus:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Path
+     - Purpose
    * - ``lua/swimflow/init.lua``
      - optional ``require("swimflow").setup()`` filetype registration
 
@@ -58,7 +86,7 @@ lazy.nvim / NvChad
 
 Add this to ``lua/plugins/init.lua`` (NvChad) or any lazy.nvim plugin spec.
 Keep it non-lazy so ``ftdetect`` and the filetype registration are available
-before the first ``.diag`` file is opened:
+before the first diagram file is opened:
 
 .. code-block:: lua
 
@@ -87,38 +115,43 @@ packer.nvim
 Highlight groups
 ----------------
 
-The syntax file links to standard Vim groups, so it follows your colorscheme
-by default:
+Every syntax file links its groups to standard Vim groups, prefixed with the
+filetype, so it follows your colorscheme by default. For example, the sequence
+syntax file defines ``sequenceKeyword``, ``sequenceAttribute``,
+``sequenceConstant``, ``sequenceOperator``, ``sequenceDelimiter``,
+``sequenceString``, ``sequenceEscape`` and ``sequenceComment``; the activity
+syntax file uses the same names with the ``actdiag`` prefix (plus
+``actdiagTripleString`` and ``actdiagNumber``).
 
 .. list-table::
    :header-rows: 1
 
-   * - Group
+   * - Group (suffix)
      - Standard link
-   * - ``actdiagKeyword``
+   * - ``Keyword``
      - ``Keyword``
-   * - ``actdiagAttribute``
+   * - ``Attribute``
      - ``Identifier``
-   * - ``actdiagConstant``
+   * - ``Constant``
      - ``Constant``
-   * - ``actdiagOperator``
+   * - ``Operator``
      - ``Operator``
-   * - ``actdiagDelimiter``
+   * - ``Delimiter``
      - ``Delimiter``
-   * - ``actdiagNumber``
+   * - ``Number``
      - ``Number``
-   * - ``actdiagString``, ``actdiagTripleString``
+   * - ``String``, ``TripleString``
      - ``String``
-   * - ``actdiagEscape``
+   * - ``Escape``
      - ``SpecialChar``
-   * - ``actdiagComment``
+   * - ``Comment``
      - ``Comment``
 
 Override any of them in your config, for example:
 
 .. code-block:: lua
 
-   vim.api.nvim_set_hl(0, "actdiagKeyword", { fg = "#c678dd", bold = true })
+   vim.api.nvim_set_hl(0, "sequenceKeyword", { fg = "#c678dd", bold = true })
 
 Verification
 ------------
@@ -130,20 +163,21 @@ The editor files are checked by ``tests/editor.rs``:
    cargo test --test editor
 
 When ``nvim`` is installed, the test opens every file in ``examples/``
-headlessly, checks the filetype/commentstring and verifies representative
-syntax groups in ``tests/fixtures/syntax_highlight.diag``. Without ``nvim`` it
-still checks that the editor files are present and wired up.
+headlessly, checks the filetype and commentstring of every diagram type, and
+verifies representative syntax groups in the per-type fixtures
+``tests/fixtures/syntax_highlight.<ext>``. Without ``nvim`` it still checks
+that the editor files are present and wired up.
 
 Manual review checklist
 -----------------------
 
-This is a useful smoke test whenever the syntax file changes. Open the review
+This is a useful smoke test whenever a syntax file changes. Open the review
 files in a real Neovim session (with the ``editors/nvim`` files on your
 ``runtimepath``, or the plugin installed) and check the colours:
 
 .. code-block:: console
 
-   $ nvim examples/activity/hello.diag examples/activity/deployment.diag examples/activity/zoom-demo.diag
+   $ nvim examples/activity/hello.diag examples/sequence/checkout.seq
 
 To exercise the local ``editors/nvim`` files without any user config, start
 Neovim with ``--clean`` after adding the directory to ``runtimepath`` (see the
@@ -155,6 +189,8 @@ installation notes above).
 * ``examples/activity/unicode.diag`` — unicode ids and a multiline triple-quoted
   string.
 * ``examples/activity/cross-file/overview.diag`` — cross-file ``ref``.
+* ``examples/sequence/checkout.seq`` — participants, messages, notes, frames.
+* ``examples/sequence/colors.seq`` — message attributes and colours.
 
 Useful commands:
 
@@ -163,4 +199,4 @@ Useful commands:
    :set ft?
    :set commentstring?
    :echo synIDattr(synID(line('.'), col('.'), 1), 'name')
-   :hi actdiagKeyword
+   :hi sequenceKeyword

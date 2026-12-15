@@ -1,0 +1,21 @@
+// line comment
+# hash comment
+/* block
+   comment */
+sequence "Demo" {
+  participant "Client" as client;
+  participant "Service" as svc [color = "#f5b7a1", textcolor = none];
+  client -> svc: "POST /orders";
+  svc --> client: "201 Created";
+  client ->> svc: "async call";
+  svc -- client: "result";
+  note over client, svc: "the request phase";
+  loop "until healthy"
+    client -> svc: "retry";
+  end
+  alt "the check fails"
+    client -> svc: "unhealthy";
+  else "the check passes"
+    client -> svc: "healthy";
+  end
+}
