@@ -1,0 +1,19 @@
+// line comment
+# hash comment
+/* block
+   comment */
+gantt "Cold boot" {
+  critical = true;
+  start = 2026-03-02;
+  class rom [color = "#cfe8ff"];
+  lane "Boot ROM" {
+    task reset "Reset and ROM init" at 0 for 8 [class = rom];
+    task load_bl2 "Load BL2" after reset for 14;
+  }
+  lane "Kernel" {
+    task ddr "Train DDR" after reset lag 5 for 20.5;
+    milestone up "System up" after ddr;
+  }
+  task research "User research" at 2026-03-05 for 2w;
+  reset -> up [label = "dep"];
+}

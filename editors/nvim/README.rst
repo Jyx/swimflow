@@ -45,6 +45,9 @@ Diagram types
    * - Manifest
      - ``manifest`` (``.mfst``)
      - ``syntax/manifest.vim``
+   * - Gantt
+     - ``gantt`` (``.gantt``)
+     - ``syntax/gantt.vim``
 
 What is included
 ----------------
@@ -225,6 +228,10 @@ installation notes above).
 * ``examples/sunburst/budget.sbrst`` — weights, classes and nested nodes.
 * ``examples/manifest/editions.mfst`` — groups, ``extends``, ``remove`` and
   ``override``.
+* ``examples/gantt/boot-sequence.gantt`` — lanes, tasks, milestones and the
+  ``after``/``lag`` dependencies.
+* ``examples/gantt/project-plan.gantt`` — a calendar with dates and ``2w``
+  durations.
 
 Useful commands:
 
