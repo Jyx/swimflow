@@ -36,6 +36,9 @@ Diagram types
    * - Euler
      - ``euler`` (``.elr``)
      - ``syntax/euler.vim``
+   * - Sankey
+     - ``sankey`` (``.skey``, ``.sankey``)
+     - ``syntax/sankey.vim``
 
 What is included
 ----------------
@@ -210,6 +213,9 @@ installation notes above).
 * ``examples/venn/skills.venn`` — the center, classes and sized circles.
 * ``examples/euler/animal-classes.elr`` — nested sets with classes.
 * ``examples/euler/pet-owners.elr`` — a real shared region via ``overlap``.
+* ``examples/sankey/energy-flow.skey`` — flows with values and classes.
+* ``examples/sankey/website-funnel.skey`` — ``align = justify`` and a
+  labelled loss flow.
 
 Useful commands:
 

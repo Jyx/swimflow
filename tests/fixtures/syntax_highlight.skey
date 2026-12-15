@@ -1,0 +1,16 @@
+// line comment
+# hash comment
+/* block
+   comment */
+sankey "Energy flow" {
+  class source [color = "#fff3bf"];
+  width = 900;
+  align = justify;
+  Coal [class = source];
+  Gas [class = source];
+  Electricity [color = "#cfe8ff"];
+  Coal -> Electricity: 38;
+  Gas -> Electricity: 24.5;
+  Solar -> Heat: 1e3;
+  Electricity -> Homes: 30 [fillopacity = 0.5, label = "uses"];
+}

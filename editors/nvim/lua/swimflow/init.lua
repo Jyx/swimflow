@@ -20,6 +20,8 @@ M.filetypes = {
   treemap = "treemap",
   venn = "venn",
   elr = "euler",
+  skey = "sankey",
+  sankey = "sankey",
 }
 
 function M.setup()
