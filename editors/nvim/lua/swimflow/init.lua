@@ -19,6 +19,7 @@ M.filetypes = {
   tmap = "treemap",
   treemap = "treemap",
   venn = "venn",
+  elr = "euler",
 }
 
 function M.setup()

@@ -33,6 +33,9 @@ Diagram types
    * - Venn
      - ``venn`` (``.venn``)
      - ``syntax/venn.vim``
+   * - Euler
+     - ``euler`` (``.elr``)
+     - ``syntax/euler.vim``
 
 What is included
 ----------------
@@ -205,6 +208,8 @@ installation notes above).
   sides.
 * ``examples/treemap/budget.tmap`` — classes, values and nested containers.
 * ``examples/venn/skills.venn`` — the center, classes and sized circles.
+* ``examples/euler/animal-classes.elr`` — nested sets with classes.
+* ``examples/euler/pet-owners.elr`` — a real shared region via ``overlap``.
 
 Useful commands:
 

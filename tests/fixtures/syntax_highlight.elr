@@ -1,0 +1,27 @@
+// line comment
+# hash comment
+/* block
+   comment */
+euler "Animal classes" {
+  class warm [color = "#fff3bf", linecolor = "#8a6d00"];
+  size = 80;
+  Animals {
+    Vertebrates {
+      Mammals {
+        Dogs: 55%;
+        Cats: 55%;
+      }
+      Birds: 45%;
+    }
+    Invertebrates {
+      Insects: 40% [class = warm];
+    }
+  }
+  "Cat owners": 70%;
+  "Dog owners": 70%;
+  overlap "Cat owners", "Dog owners" { Both; }
+  System;
+  Network;
+  disjoint System, Network;
+  Layers [shape = rect, arrange = row] { Web; Mobile; }
+}
