@@ -1,0 +1,16 @@
+// line comment
+# hash comment
+/* block
+   comment */
+treemap "Demo" {
+  class housing [color = "#cfe8ff", linecolor = "#33415c"];
+  width = 760;
+  height = 460;
+  root "Monthly budget";
+  Housing: 1500 [class = housing] {
+    Rent: 1000;
+    Utilities: 320.5;
+  }
+  Food: 620;
+  Savings: 500 [showvalue = false];
+}

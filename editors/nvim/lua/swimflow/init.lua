@@ -16,6 +16,8 @@ M.filetypes = {
   sdiag = "sequence",
   tree = "tree",
   treediag = "tree",
+  tmap = "treemap",
+  treemap = "treemap",
 }
 
 function M.setup()

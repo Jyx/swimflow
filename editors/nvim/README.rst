@@ -27,6 +27,9 @@ Diagram types
    * - Tree
      - ``tree`` (``.tree``, ``.treediag``)
      - ``syntax/tree.vim``
+   * - Treemap
+     - ``treemap`` (``.tmap``, ``.treemap``)
+     - ``syntax/treemap.vim``
 
 What is included
 ----------------
@@ -197,6 +200,7 @@ installation notes above).
 * ``examples/tree/file-system.tree`` — nested nodes, ``shape`` and ``style``.
 * ``examples/tree/helper-arrows.tree`` — links with ``bend``, ``angled`` and
   sides.
+* ``examples/treemap/budget.tmap`` — classes, values and nested containers.
 
 Useful commands:
 
