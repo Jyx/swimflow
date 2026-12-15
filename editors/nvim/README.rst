@@ -42,6 +42,9 @@ Diagram types
    * - Sunburst
      - ``sunburst`` (``.sbrst``, ``.sunburst``)
      - ``syntax/sunburst.vim``
+   * - Manifest
+     - ``manifest`` (``.mfst``)
+     - ``syntax/manifest.vim``
 
 What is included
 ----------------
@@ -220,6 +223,8 @@ installation notes above).
 * ``examples/sankey/website-funnel.skey`` — ``align = justify`` and a
   labelled loss flow.
 * ``examples/sunburst/budget.sbrst`` — weights, classes and nested nodes.
+* ``examples/manifest/editions.mfst`` — groups, ``extends``, ``remove`` and
+  ``override``.
 
 Useful commands:
 

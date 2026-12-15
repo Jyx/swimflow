@@ -1,0 +1,19 @@
+// line comment
+# hash comment
+/* block
+   comment */
+manifest "Products" {
+  title = "Components per product";
+  sort = count;
+  class paid [color = "#e7f5ff"];
+  group "Desktop" {
+    column base { core; ui; net; }
+    column lite [extends = base] { remove net; }
+    column pro [extends = base, class = paid] {
+      override ui [note = "v2"];
+      cloud;
+    }
+  }
+  rowgroup "Tools" { row cli: pro; }
+  row docs: base, pro;
+}

@@ -24,6 +24,7 @@ M.filetypes = {
   sankey = "sankey",
   sbrst = "sunburst",
   sunburst = "sunburst",
+  mfst = "manifest",
 }
 
 function M.setup()
