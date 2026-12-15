@@ -18,6 +18,7 @@ M.filetypes = {
   treediag = "tree",
   tmap = "treemap",
   treemap = "treemap",
+  venn = "venn",
 }
 
 function M.setup()

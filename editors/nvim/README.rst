@@ -30,6 +30,9 @@ Diagram types
    * - Treemap
      - ``treemap`` (``.tmap``, ``.treemap``)
      - ``syntax/treemap.vim``
+   * - Venn
+     - ``venn`` (``.venn``)
+     - ``syntax/venn.vim``
 
 What is included
 ----------------
@@ -201,6 +204,7 @@ installation notes above).
 * ``examples/tree/helper-arrows.tree`` — links with ``bend``, ``angled`` and
   sides.
 * ``examples/treemap/budget.tmap`` — classes, values and nested containers.
+* ``examples/venn/skills.venn`` — the center, classes and sized circles.
 
 Useful commands:
 

@@ -1,0 +1,14 @@
+// line comment
+# hash comment
+/* block
+   comment */
+venn "Team skills" {
+  class frontend [color = "#cfe8ff", linecolor = "#33415c"];
+  size = 90;
+  width = 800;
+  center "Product team" [color = "#ffff99"];
+  Frontend: 100% [class = frontend];
+  Backend: 95%;
+  Data: 70.5%;
+  Mobile: 55% [style = dashed, bold = false];
+}
