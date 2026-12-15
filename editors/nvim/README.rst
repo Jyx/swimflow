@@ -24,6 +24,9 @@ Diagram types
    * - Sequence
      - ``sequence`` (``.seq``, ``.seqdiag``, ``.sdiag``)
      - ``syntax/sequence.vim``
+   * - Tree
+     - ``tree`` (``.tree``, ``.treediag``)
+     - ``syntax/tree.vim``
 
 What is included
 ----------------
@@ -191,6 +194,9 @@ installation notes above).
 * ``examples/activity/cross-file/overview.diag`` — cross-file ``ref``.
 * ``examples/sequence/checkout.seq`` — participants, messages, notes, frames.
 * ``examples/sequence/colors.seq`` — message attributes and colours.
+* ``examples/tree/file-system.tree`` — nested nodes, ``shape`` and ``style``.
+* ``examples/tree/helper-arrows.tree`` — links with ``bend``, ``angled`` and
+  sides.
 
 Useful commands:
 

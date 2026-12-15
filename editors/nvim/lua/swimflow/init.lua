@@ -14,6 +14,8 @@ M.filetypes = {
   seq = "sequence",
   seqdiag = "sequence",
   sdiag = "sequence",
+  tree = "tree",
+  treediag = "tree",
 }
 
 function M.setup()
