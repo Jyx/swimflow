@@ -26,6 +26,7 @@ M.filetypes = {
   sunburst = "sunburst",
   mfst = "manifest",
   gantt = "gantt",
+  timing = "timing",
 }
 
 function M.setup()

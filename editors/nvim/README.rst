@@ -48,6 +48,9 @@ Diagram types
    * - Gantt
      - ``gantt`` (``.gantt``)
      - ``syntax/gantt.vim``
+   * - Timing
+     - ``timing`` (``.timing``)
+     - ``syntax/timing.vim``
 
 What is included
 ----------------
@@ -232,6 +235,8 @@ installation notes above).
   ``after``/``lag`` dependencies.
 * ``examples/gantt/project-plan.gantt`` — a calendar with dates and ``2w``
   durations.
+* ``examples/timing/spi-write.timing`` — clocks, signals and bus values.
+* ``examples/timing/spi-read-phases.timing`` — regions, markers and fills.
 
 Useful commands:
 
