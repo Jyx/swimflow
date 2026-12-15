@@ -1,0 +1,15 @@
+// line comment
+# hash comment
+/* block
+   comment */
+sunburst "Monthly budget" {
+  class housing [color = "#cfe8ff", linecolor = "#33415c"];
+  width = 720;
+  root "Monthly budget";
+  Housing: 1500 [class = housing, fillopacity = 0.9] {
+    Rent: 1000;
+    Utilities: 320.5;
+  }
+  Food: 620;
+  Savings: 500 [style = dashed];
+}

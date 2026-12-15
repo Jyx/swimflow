@@ -22,6 +22,8 @@ M.filetypes = {
   elr = "euler",
   skey = "sankey",
   sankey = "sankey",
+  sbrst = "sunburst",
+  sunburst = "sunburst",
 }
 
 function M.setup()

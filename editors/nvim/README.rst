@@ -39,6 +39,9 @@ Diagram types
    * - Sankey
      - ``sankey`` (``.skey``, ``.sankey``)
      - ``syntax/sankey.vim``
+   * - Sunburst
+     - ``sunburst`` (``.sbrst``, ``.sunburst``)
+     - ``syntax/sunburst.vim``
 
 What is included
 ----------------
@@ -216,6 +219,7 @@ installation notes above).
 * ``examples/sankey/energy-flow.skey`` — flows with values and classes.
 * ``examples/sankey/website-funnel.skey`` — ``align = justify`` and a
   labelled loss flow.
+* ``examples/sunburst/budget.sbrst`` — weights, classes and nested nodes.
 
 Useful commands:
 
