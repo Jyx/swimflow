@@ -27,6 +27,9 @@ Diagram types
    * - Tree
      - ``tree`` (``.tree``, ``.treediag``)
      - ``syntax/tree.vim``
+   * - BST
+     - ``bst`` (``.bst``, ``.bstdiag``)
+     - ``syntax/bst.vim``
    * - Treemap
      - ``treemap`` (``.tmap``, ``.treemap``)
      - ``syntax/treemap.vim``
@@ -244,6 +247,9 @@ installation notes above).
 * ``examples/tree/file-system.tree`` — nested nodes, ``shape`` and ``style``.
 * ``examples/tree/helper-arrows.tree`` — links with ``bend``, ``angled`` and
   sides.
+* ``examples/bst/search-tree.bst`` — a search tree drawn ordered.
+* ``examples/bst/delete-a-node.bst`` — two blocks and a ``ref`` between
+  them.
 * ``examples/treemap/budget.tmap`` — classes, values and nested containers.
 * ``examples/venn/skills.venn`` — the center, classes and sized circles.
 * ``examples/euler/animal-classes.elr`` — nested sets with classes.
