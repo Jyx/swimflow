@@ -153,31 +153,15 @@ pub fn layout(diagram: &Diagram, text: &mut TextMeasurer) -> Layout {
         blocks: Vec::new(),
     };
 
-    builder.layout_items(&diagram.items, 0);
+    builder.layout_items(&diagram.items);
 
     let bottom = builder.y;
     let header_bottom = MARGIN + PARTICIPANT_HEIGHT;
 
-    let participants = diagram
-        .participants
-        .iter()
-        .zip(boxes.iter())
-        .map(|(participant, box_)| ParticipantLayout {
-            label: participant.name.clone(),
-            box_: *box_,
-            attrs: participant.attrs.clone(),
-        })
-        .collect();
-
-    let lifelines = builder
-        .lifeline_x
-        .iter()
-        .map(|x| Lifeline {
-            x: *x,
-            y1: header_bottom,
-            y2: bottom,
-        })
-        .collect();
+    // The frames of nested blocks grow outward around their content, so the
+    // left border can sit left of the margin; the width below is measured on
+    // the unshifted geometry and the shift is added once at the end.
+    let shift = (MARGIN - builder.leftmost_x()).max(0);
 
     let width = (content_width + 2 * MARGIN)
         .max(boxes.last().map(|box_| box_.x2).unwrap_or(0) + MARGIN)
@@ -213,7 +197,35 @@ pub fn layout(diagram: &Diagram, text: &mut TextMeasurer) -> Layout {
                 .max()
                 .unwrap_or(0)
                 + MARGIN,
-        );
+        )
+        + shift;
+
+    builder.shift_x(shift);
+    for box_ in boxes.iter_mut() {
+        box_.x1 += shift;
+        box_.x2 += shift;
+    }
+
+    let participants = diagram
+        .participants
+        .iter()
+        .zip(boxes.iter())
+        .map(|(participant, box_)| ParticipantLayout {
+            label: participant.name.clone(),
+            box_: *box_,
+            attrs: participant.attrs.clone(),
+        })
+        .collect();
+
+    let lifelines = builder
+        .lifeline_x
+        .iter()
+        .map(|x| Lifeline {
+            x: *x,
+            y1: header_bottom,
+            y2: bottom,
+        })
+        .collect();
 
     Layout {
         width,
@@ -240,14 +252,14 @@ struct Builder<'a> {
 
 impl<'a> Builder<'a> {
     /// Lay out a list of statements; returns the vertical extent.
-    fn layout_items(&mut self, items: &[Item], depth: usize) -> (i32, i32) {
+    fn layout_items(&mut self, items: &[Item]) -> (i32, i32) {
         let start = self.y;
         for item in items {
             match item {
                 Item::Message(message) => self.layout_message(message),
                 Item::Note(note) => self.layout_note(note),
                 Item::Block(block) => {
-                    self.layout_block(block, depth);
+                    self.layout_block(block);
                 }
             }
         }
@@ -356,18 +368,25 @@ impl<'a> Builder<'a> {
         self.y = box_.y2 + ROW_GAP;
     }
 
-    fn layout_block(&mut self, block: &super::model::Block, depth: usize) -> PixelBox {
+    fn layout_block(&mut self, block: &super::model::Block) -> PixelBox {
         // The frame starts right below the previous content; its label tab
-        // lives inside the frame, above the first statement.
+        // lives inside the frame, above the first statement, so the content
+        // starts below the tab and no message label can reach into it.
         let frame_top = self.y;
         self.y += BLOCK_TAB_HEIGHT + 4;
 
-        let (_top, mut bottom) = self.layout_items(&block.items, depth + 1);
+        // Remember where this block's content starts so the frame can be
+        // sized around everything the block laid out.
+        let first_message = self.messages.len();
+        let first_note = self.notes.len();
+        let first_block = self.blocks.len();
+
+        let (_top, mut bottom) = self.layout_items(&block.items);
 
         // The `else`/`and` branches are frames of their own, stacked inside
         // the frame they belong to.
         for branch in &block.branches {
-            let branch_frame = self.layout_block(branch, depth + 1);
+            let branch_frame = self.layout_block(branch);
             bottom = bottom.max(branch_frame.y2);
         }
 
@@ -379,7 +398,12 @@ impl<'a> Builder<'a> {
         involved.sort_unstable();
         involved.dedup();
 
-        let (min_x, max_x) = if involved.is_empty() {
+        // The horizontal extent: the lifelines of the involved participants
+        // and everything the block laid out -- message labels, notes and the
+        // frames of nested blocks. A frame therefore always encloses its
+        // content, and a nested frame (which is content of its parent) is
+        // what keeps the parent's borders apart from its own.
+        let (mut min_x, mut max_x) = if involved.is_empty() {
             (
                 self.lifeline_x.first().copied().unwrap_or(MARGIN),
                 self.lifeline_x.last().copied().unwrap_or(MARGIN),
@@ -390,12 +414,30 @@ impl<'a> Builder<'a> {
             (first, last)
         };
 
-        let inset = (depth * 4) as i32;
+        for message in &self.messages[first_message..] {
+            min_x = min_x.min(message.text_box.x1.min(message.x1).min(message.x2));
+            let right = if message.is_self {
+                message.text_box.x2.max(message.x1 + SELF_WIDTH)
+            } else {
+                message.text_box.x2
+            };
+            max_x = max_x.max(right);
+        }
+        for note in &self.notes[first_note..] {
+            min_x = min_x.min(note.box_.x1);
+            max_x = max_x.max(note.box_.x2);
+        }
+        for nested in &self.blocks[first_block..] {
+            min_x = min_x.min(nested.box_.x1);
+            max_x = max_x.max(nested.box_.x2);
+        }
+
         let frame = PixelBox {
-            x1: min_x - BLOCK_PADDING + inset,
-            y1: frame_top + inset,
-            x2: max_x + BLOCK_PADDING - inset,
-            y2: bottom + BLOCK_PADDING - inset,
+            x1: min_x - BLOCK_PADDING,
+            y1: frame_top,
+            x2: max_x + BLOCK_PADDING,
+            // The bottom border stays below everything the block contains.
+            y2: bottom + BLOCK_PADDING,
         };
 
         // The tab is as wide as its label.
@@ -421,6 +463,54 @@ impl<'a> Builder<'a> {
         // What follows the frame starts below its bottom border.
         self.y = frame.y2 + 4;
         frame
+    }
+
+    /// The leftmost x coordinate anything was laid out at; used to keep the
+    /// drawing inside its margin once nested frames grow outward.
+    fn leftmost_x(&self) -> i32 {
+        let mut left = i32::MAX;
+        for x in self.lifeline_x.iter() {
+            left = left.min(*x);
+        }
+        for message in &self.messages {
+            left = left
+                .min(message.text_box.x1)
+                .min(message.x1)
+                .min(message.x2);
+        }
+        for note in &self.notes {
+            left = left.min(note.box_.x1);
+        }
+        for block in &self.blocks {
+            left = left.min(block.box_.x1).min(block.tab.x1);
+        }
+        left
+    }
+
+    /// Move everything laid out by `dx` pixels to the right.
+    fn shift_x(&mut self, dx: i32) {
+        if dx == 0 {
+            return;
+        }
+        for x in self.lifeline_x.iter_mut() {
+            *x += dx;
+        }
+        for message in self.messages.iter_mut() {
+            message.x1 += dx;
+            message.x2 += dx;
+            message.text_box.x1 += dx;
+            message.text_box.x2 += dx;
+        }
+        for note in self.notes.iter_mut() {
+            note.box_.x1 += dx;
+            note.box_.x2 += dx;
+        }
+        for block in self.blocks.iter_mut() {
+            block.box_.x1 += dx;
+            block.box_.x2 += dx;
+            block.tab.x1 += dx;
+            block.tab.x2 += dx;
+        }
     }
 
     /// Measure a text, returning its (width, height) when wrapped to
@@ -511,5 +601,81 @@ mod tests {
         assert!(block.box_.x1 < layout.lifelines[0].x);
         assert!(block.box_.x2 > layout.lifelines[1].x);
         assert!(block.box_.y1 < layout.messages[0].y);
+    }
+
+    /// Two boxes share at least one pixel.
+    fn overlaps(a: &PixelBox, b: &PixelBox) -> bool {
+        a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2
+    }
+
+    /// `a` covers `b` completely.
+    fn contains(a: &PixelBox, b: &PixelBox) -> bool {
+        a.x1 <= b.x1 && a.y1 <= b.y1 && a.x2 >= b.x2 && a.y2 >= b.y2
+    }
+
+    /// The band a message occupies: its label plus its arrow.
+    fn message_band(message: &MessageLayout) -> PixelBox {
+        PixelBox {
+            x1: message.text_box.x1.min(message.x1).min(message.x2),
+            y1: message.text_box.y1,
+            x2: message.text_box.x2.max(if message.is_self {
+                message.x1 + SELF_WIDTH
+            } else {
+                message.x2
+            }),
+            y2: if message.is_self {
+                message.y + SELF_HEIGHT
+            } else {
+                message.y
+            },
+        }
+    }
+
+    #[test]
+    fn nested_frames_clear_their_messages() {
+        let layout = layout_of(
+            "sequence { participant A; participant B; participant C;\n             loop \"outer\" { A -> B: \"one\";\n               alt \"middle\" { B -> C: \"two\";\n                 par \"parallel\" {\n                   loop \"inner\" { A -> B: \"three\"; C -> A: \"four\"; }\n                 } } } }",
+        );
+        assert_eq!(layout.blocks.len(), 4);
+        // A frame's tab and borders never touch a message.
+        for block in &layout.blocks {
+            for message in &layout.messages {
+                let band = message_band(message);
+                assert!(
+                    !overlaps(&block.tab, &band),
+                    "tab of {:?} overlaps a message: {:?} {:?}",
+                    block.kind,
+                    block.tab,
+                    band
+                );
+            }
+        }
+        // Nested frames are strictly inside their parent, never partly over it.
+        for i in 0..layout.blocks.len() {
+            for j in i + 1..layout.blocks.len() {
+                let a = &layout.blocks[i].box_;
+                let b = &layout.blocks[j].box_;
+                assert!(
+                    !overlaps(a, b) || contains(a, b) || contains(b, a),
+                    "frames {i} and {j} overlap: {a:?} {b:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn deep_nesting_stays_on_the_canvas() {
+        let layout = layout_of(
+            "sequence { participant A; participant B;\n             loop { alt { opt { loop { alt { loop { A -> B: \"x\"; } } } } } } }",
+        );
+        assert_eq!(layout.blocks.len(), 6);
+        for block in &layout.blocks {
+            assert!(
+                block.box_.x1 >= MARGIN && block.tab.x1 >= MARGIN,
+                "a frame grew past the margin: {:?}",
+                block.box_
+            );
+            assert!(block.box_.width() > 0 && block.box_.height() > 0);
+        }
     }
 }
