@@ -95,7 +95,7 @@ the single child only has to differ from the node.
 
 Everything the tree diagram offers works the same way here: the node
 attributes (``label``, ``color``, ``textcolor``, ``bold``, ``linecolor``,
-``shape``, ``style``, ``href``, ``target``, ``edge``, ``edgestyle``,
+``shape``, ``style``, ``href``, ``target``, ``edgelabel``, ``edgestyle``,
 ``arrow``, ``id``, ``collapsed``, ``ref``), the diagram attributes
 (``orientation = portrait;`` / ``landscape;``, ``arrows = yes;``), the
 helper arrows ``a -> b``, and the fold circles with the **Collapse all**,

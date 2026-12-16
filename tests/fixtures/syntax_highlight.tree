@@ -10,7 +10,7 @@ tree "Demo" {
     "Alice" [id = alice, ref = "#other"];
     "Bob" [id = bob, collapsed, arrow = no];
   }
-  alice -> bob [edgestyle = dashed, from_side = bottom, to_side = top];
+  alice -> bob [edgestyle = dashed, from = bottom, to = top];
   alice -> bob [bend = -30, angled, layer = under, label = "uses"];
   "Docs" [style = dotted];
   leaf [bold, textcolor = "#111827"];

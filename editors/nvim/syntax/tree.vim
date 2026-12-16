@@ -20,8 +20,8 @@ syntax keyword treeKeyword tree root
 " are allowed by the language, so the generic `name = value` matcher below
 " catches those as well.
 syntax keyword treeAttribute label color textcolor bold linecolor shape style
-syntax keyword treeAttribute href target edge edgestyle arrow id collapsed ref
-syntax keyword treeAttribute from_side to_side bend angled layer
+syntax keyword treeAttribute href target edgelabel edgestyle arrow id collapsed ref
+syntax keyword treeAttribute from to bend angled layer
 syntax keyword treeAttribute orientation arrows
 
 " Attribute values. These are ordinary names syntactically, but colouring
