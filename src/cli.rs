@@ -35,13 +35,13 @@ fn output_formats() -> Vec<CompletionCandidate> {
 #[command(
     name = "swimflow",
     version,
-    about = "Generate activity/swimlane, sequence, tree, bst, treemap, venn, euler, sankey, sunburst, pie, manifest, gantt and timing diagrams from a text DSL",
+    about = "Generate activity/swimlane, sequence, tree, bst, treemap, venn, euler, sankey, sunburst, pie, manifest, gantt, timing and state machine diagrams from a text DSL",
     long_about = "swimflow reads a diagram specification and writes a standalone \
 diagram. Several diagram types are supported, each one a plugin that owns the \
 reading of the source and the drawing: the activity/swimlane diagram (a small \
 DOT-like language compatible with the reference grammar, read from .diag files) and the \
 sequence diagram (read from .seq files), the tree diagram (read from .tree files), the binary \
-search tree diagram (read from .bst files), the treemap (read from .tmap files), the venn diagram (read from .venn files), the euler diagram (read from .elr files), the sankey (read from .skey files), the sunburst (read from .sbrst files), the pie chart (read from .pie files), the manifest (read from .mfst files), the gantt chart (read from .gantt files) and the timing diagram (read from .timing files). The type is detected from the file \
+search tree diagram (read from .bst files), the treemap (read from .tmap files), the venn diagram (read from .venn files), the euler diagram (read from .elr files), the sankey (read from .skey files), the sunburst (read from .sbrst files), the pie chart (read from .pie files), the manifest (read from .mfst files), the gantt chart (read from .gantt files), the timing diagram (read from .timing files) and the state machine (read from .sm files). The type is detected from the file \
 extension or the content, and can be selected with --type.\n\nSVG is the canonical \
 output; PNG and PDF are derived from it, and --bundle produces a single \
 self-contained HTML file with drill-down navigation.",
@@ -60,6 +60,7 @@ EXAMPLES:
   swimflow budget.sbrst -o budget.svg
   swimflow editions.mfst -o editions.svg
   swimflow spi.timing -o spi.svg
+  swimflow order-flow.sm -o order-flow.svg
   swimflow simple.diag --dump-geometry
   swimflow --list-types",
     max_term_width = 100
@@ -74,7 +75,7 @@ pub struct Cli {
     pub input: Option<String>,
 
     /// Diagram type: activity, sequence, tree, bst, treemap, venn, euler, sankey,
-    /// sunburst, pie, manifest, gantt or timing.
+    /// sunburst, pie, manifest, gantt, timing or state.
     #[arg(
         short = 't',
         long = "type",
@@ -82,7 +83,7 @@ pub struct Cli {
         help_heading = "Input",
         add = ArgValueCandidates::new(diagram_types),
         long_help = "Select the diagram type of the input. The type is normally detected from \
-the file extension (.diag, .seq, .tree, .bst, .tmap, .venn, .elr, .skey, .sbrst, .mfst, .gantt, .timing) or from the content of the file, so this \
+the file extension (.diag, .seq, .tree, .bst, .tmap, .venn, .elr, .skey, .sbrst, .mfst, .gantt, .timing, .sm) or from the content of the file, so this \
 flag is only needed for files with an unusual extension or for standard input."
     )]
     pub diagram_type: Option<String>,

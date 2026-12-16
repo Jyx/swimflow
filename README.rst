@@ -2,7 +2,7 @@ swimflow
 ========
 
 Activity, sequence, tree, bst, treemap, venn, euler, sankey, sunburst, pie,
-manifest, gantt and timing diagrams from a small text DSL.
+manifest, gantt, timing and state machine diagrams from a small text DSL.
 
 ``swimflow`` is a single static binary. It reads a diagram source, lays it out
 deterministically and writes standalone files: self-contained SVG by default,
@@ -10,7 +10,7 @@ PNG or PDF derived from the same SVG, and an interactive HTML bundle with
 drill-down navigation. The live-preview server edits sources in the browser;
 a download reproduces exactly what is on screen.
 
-Thirteen diagram types are built in:
+Fourteen diagram types are built in:
 
 * activity/swimlane (``.diag``)
 * sequence (``.seq``)
@@ -25,6 +25,7 @@ Thirteen diagram types are built in:
 * manifest (``.mfst``)
 * gantt (``.gantt``)
 * timing (``.timing``)
+* state machine (``.sm``)
 
 Each type is a plugin that owns its parser and drawing code. Fonts, PNG/PDF
 conversion and the HTML bundle are shared. The activity language is a
@@ -296,6 +297,25 @@ time, and a ``region`` tints a time range over all rows or some of them
 
 The diagram is static, like the venn and the sankey. The complete grammar is
 in `docs/timing-dsl.rst <docs/timing-dsl.rst>`_.
+
+State machine
+~~~~~~~~~~~~~
+
+A state machine shows the states of a system and the events that move it from
+one state to another, the kind of diagram UML calls a state chart. A
+``state`` declaration names a state, ``start`` marks the initial state and
+``final`` marks a final state; a transition ``A -> B: "event"`` draws the
+arrow. The states are laid out in layers along the transitions and a cycle is
+drawn as a return path, so a machine with loops still reads left to right
+(``examples/state/serial-link.sm`` shows the retry loop and the reset). From
+``examples/state/order-flow.sm``:
+
+.. include:: examples/state/order-flow.sm
+   :literal:
+   :start-line: 6
+
+The diagram is static, like the venn and the timing. The complete grammar is
+in `docs/state-dsl.rst <docs/state-dsl.rst>`_.
 
 Live preview
 ------------

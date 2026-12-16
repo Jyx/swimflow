@@ -1,0 +1,20 @@
+// serial-link.sm -- a serial link bring-up.
+// The link retries while it searches for sync (the loop on "Sync"), and a
+// timeout during a send drops it to "Error", which resets the whole
+// sequence (the cycle back to "Sync").
+
+state "Serial link" {
+  state sync "Sync";
+  state ready "Ready";
+  state send "Send";
+  state error "Error" [color = "#f4cccc"];
+
+  start sync;
+
+  sync -> sync: "retry" [style = dashed];
+  sync -> ready: "locked";
+  ready -> send: "data";
+  send -> ready: "ack";
+  send -> error: "timeout";
+  error -> sync: "reset";
+}

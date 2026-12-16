@@ -718,6 +718,64 @@ fn a_broken_timing_file_reports_its_position() {
 }
 
 #[test]
+fn a_state_file_is_rendered_as_a_state_machine() {
+    let dir = temp_dir("state");
+    let input = dir.join("order.sm");
+    std::fs::write(
+        &input,
+        "state \"Order\" {\n  start idle;\n  state idle \"Awaiting payment\";\n  \
+         state paid;\n  idle -> paid: \"pay\";\n}\n",
+    )
+    .unwrap();
+
+    let output = dir.join("order.svg");
+    let status = Command::new(bin())
+        .arg(&input)
+        .arg("-o")
+        .arg(output.to_str().unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let svg = std::fs::read_to_string(&output).expect("order.svg should be written");
+    assert!(svg.contains("swimflow-state"), "{svg}");
+    for label in ["Awaiting payment", "paid"] {
+        assert!(svg.contains(label), "{label}: {svg}");
+    }
+
+    // The same source on standard input is detected by its content.
+    let piped = Command::new(bin())
+        .args(["-o", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"state T {\n  a -> b;\n}\n")
+                .unwrap();
+            child.wait_with_output().unwrap()
+        })
+        .unwrap();
+    assert!(piped.status.success());
+    assert!(String::from_utf8_lossy(&piped.stdout).contains("swimflow-state"));
+}
+
+#[test]
+fn a_broken_state_file_reports_its_position() {
+    let dir = temp_dir("state-broken");
+    let input = dir.join("bad.sm");
+    std::fs::write(&input, "state {\n  a -> b b;\n}\n").unwrap();
+    let output = Command::new(bin()).arg(&input).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("line 2"), "{stderr}");
+}
+
+#[test]
 fn a_broken_euler_file_reports_its_position() {
     let dir = temp_dir("euler-broken");
     let input = dir.join("bad.elr");

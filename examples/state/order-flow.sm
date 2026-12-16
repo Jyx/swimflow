@@ -1,0 +1,24 @@
+// order-flow.sm -- order fulfilment as a state machine.
+// The order waits for payment, then ships and is delivered; a buyer can
+// cancel while the order is unpaid, and a failed payment sends it back to
+// the start (the cycle back to "Awaiting payment").
+
+state "Order handling" {
+  class happy [color = "#d9ead3", linecolor = "#6aa84f"];
+  class warn [color = "#fff2cc", linecolor = "#b45f06"];
+  class bad [color = "#f4cccc", linecolor = "#cc0000"];
+
+  state idle "Awaiting payment" [class = warn];
+  state paid "Payment received";
+  state shipped "Shipped";
+  state done "Completed" [class = happy, final];
+  state cancelled "Cancelled" [class = bad, final];
+
+  start idle;
+
+  idle -> paid: "pay";
+  idle -> cancelled: "cancel";
+  paid -> shipped: "ship";
+  paid -> idle: "payment failed";
+  shipped -> done: "deliver";
+}

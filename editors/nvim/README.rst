@@ -54,6 +54,9 @@ Diagram types
    * - Timing
      - ``timing`` (``.timing``)
      - ``syntax/timing.vim``
+   * - State machine
+     - ``state`` (``.sm``, ``.state``)
+     - ``syntax/state.vim``
 
 What is included
 ----------------

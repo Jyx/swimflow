@@ -8,9 +8,9 @@
 //! The activity/swimlane diagram is implemented by [`activity`], the sequence
 //! diagram by [`sequence`], the tree by [`tree`], the treemap by [`treemap`], the venn by
 //! [`venn`], the euler by [`euler`], the sankey by [`sankey`], the sunburst by
-//! [`sunburst`], the pie chart by [`pie`], the manifest by [`manifest`], the gantt chart by [`gantt`] and the timing
-//! diagram by [`timing`]. All are built-in, but the
-//! trait is deliberately small so that another type (a state machine, a class
+//! [`sunburst`], the pie chart by [`pie`], the manifest by [`manifest`], the gantt chart by [`gantt`], the timing
+//! diagram by [`timing`] and the state machine by [`state`]. All are built-in, but the
+//! trait is deliberately small so that another type (a class
 //! diagram, …) is a self-contained module plus one line in
 //! [`Registry::builtin`].
 //!
@@ -32,6 +32,7 @@ pub mod manifest;
 pub mod pie;
 pub mod sankey;
 pub mod sequence;
+pub mod state;
 pub mod sunburst;
 pub mod timing;
 pub mod tree;
@@ -262,6 +263,7 @@ impl Registry {
                 Box::new(manifest::ManifestPlugin),
                 Box::new(gantt::GanttPlugin),
                 Box::new(timing::TimingPlugin),
+                Box::new(state::StatePlugin),
                 Box::new(activity::ActivityPlugin),
             ],
         }
@@ -464,7 +466,7 @@ mod tests {
             registry.names(),
             vec![
                 "sequence", "tree", "bst", "treemap", "venn", "euler", "sankey", "sunburst", "pie",
-                "manifest", "gantt", "timing", "activity"
+                "manifest", "gantt", "timing", "state", "activity"
             ]
         );
         assert!(registry.find("activity").is_some());

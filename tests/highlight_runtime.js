@@ -177,6 +177,17 @@ for (const word of ['timing', 'clock', 'signal', 'marker', 'for', 'at', 'region'
   check(timingOut.includes('<span class="tok-keyword">' + word + '</span>'), 'the timing keyword ' + word + ' is highlighted');
 }
 check(!timingOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for timing diagrams');
+// The state grammar knows its block and statement keywords and the arrow.
+const stateOut = highlight(
+  'state "Order" {\n  direction = vertical;\n  class done [color = "#d9ead3", final];\n  start idle;\n  idle -> paid: "pay";\n}',
+  'state'
+);
+for (const word of ['state', 'start', 'class']) {
+  check(stateOut.includes('<span class="tok-keyword">' + word + '</span>'), 'the state keyword ' + word + ' is highlighted');
+}
+check(stateOut.includes('<span class="tok-edge">-></span>'), 'the state transition arrow is highlighted');
+check(stateOut.includes('<span class="tok-attr">color</span>'), 'the state attribute name is highlighted');
+check(!stateOut.includes('<span class="tok-keyword">lane</span>'), 'the activity keywords are not used for state diagrams');
 // The activity grammar must not highlight the sequence keywords.
 check(!highlight('sequence { }').includes('<span class="tok-keyword">sequence</span>'),
   'the activity grammar does not know the sequence keywords');

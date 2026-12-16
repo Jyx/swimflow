@@ -9,8 +9,9 @@ search trees, ``treemap/`` holds ``.tmap`` treemaps,
 ``venn/`` holds ``.venn`` venn diagrams, ``euler/`` holds ``.elr`` euler
 diagrams, ``sankey/`` holds ``.skey`` sankey diagrams, ``sunburst/`` holds
 ``.sbrst`` sunburst diagrams, ``manifest/`` holds ``.mfst`` manifest
-diagrams, ``gantt/`` holds ``.gantt`` gantt charts and ``timing/`` holds
-``.timing`` timing diagrams. Every file here is covered by
+diagrams, ``gantt/`` holds ``.gantt`` gantt charts, ``timing/`` holds
+``.timing`` timing diagrams and ``state/`` holds ``.sm`` state machines.
+Every file here is covered by
 ``tests/examples.rs``, which builds and renders it (SVG and HTML) to catch
 syntax or layout regressions.
 
@@ -231,6 +232,16 @@ The activity diagrams, in ``activity/``:
      - ``region`` bands over a time range on all or some rows, ``color``
        on signals and markers, ``buscolor`` on bus values, shared ``class``
        colours
+   * - ``state/order-flow.sm``
+     - order fulfilment
+     - ``start``, ``final``, ``class`` colours, a labelled transition and
+       a cycle back to the start
+   * - ``state/serial-link.sm``
+     - a serial link bring-up
+     - a self-loop, a dashed transition, a back edge to an earlier layer
+   * - ``state/vending.sm``
+     - a vending machine
+     - ``direction = vertical``, back edges between layers
 
 Drill-down and zoom
 -------------------
@@ -749,3 +760,25 @@ value), each held ``for`` a number of ticks (one by default).
 ``marker NAME at TIME`` draws a dashed annotation line. The diagram is as
 long as its longest waveform. The complete grammar is in
 `../docs/timing-dsl.rst <../docs/timing-dsl.rst>`_.
+
+State machines
+--------------
+
+The ``state/`` directory holds state machine diagrams: the states of a
+system and the events that move it from one state to another, the kind of
+diagram UML calls a state chart. They use the ``.sm`` extension:
+
+.. code-block:: console
+
+   swimflow examples/state/order-flow.sm             # writes examples/state/order-flow.svg
+   swimflow examples/state/vending.sm -f png -o vending.png
+
+.. include:: state/order-flow.sm
+   :literal:
+   :start-line: 6
+
+A ``state`` declaration names a state, ``start`` marks the initial state
+and ``final`` marks a final state; a transition ``A -> B: "event"`` draws
+the arrow. The states are laid out in layers along the transitions and a
+cycle is drawn as a return path. The complete grammar is in
+`../docs/state-dsl.rst <../docs/state-dsl.rst>`_.

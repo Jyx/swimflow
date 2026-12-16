@@ -29,6 +29,8 @@ M.filetypes = {
   mfst = "manifest",
   gantt = "gantt",
   timing = "timing",
+  sm = "state",
+  state = "state",
 }
 
 function M.setup()

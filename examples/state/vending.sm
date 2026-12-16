@@ -1,0 +1,21 @@
+// vending.sm -- a vending machine, drawn top to bottom.
+// The same machine as order-flow.sm would draw left to right; the
+// `direction = vertical` attribute turns the layers into rows. A jam
+// during the vend sends the machine back to the choice (dashed).
+
+state "Vending machine" {
+  direction = vertical;
+
+  state idle "Idle";
+  state choice "Choice made";
+  state vend "Vending";
+  state done "Done" [final];
+
+  start idle;
+
+  idle -> choice: "coin";
+  choice -> vend: "select";
+  choice -> idle: "refund";
+  vend -> done: "drop";
+  vend -> choice: "jam" [style = dashed];
+}

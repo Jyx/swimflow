@@ -11,10 +11,11 @@ deterministically, and emits **standalone files**: self-contained SVG by
 default, PNG/PDF derived from the same SVG, and an interactive HTML bundle for
 drill-down navigation.
 
-Thirteen built-in **diagram types** — activity/swimlane, sequence, tree, bst,
-treemap, venn, euler, sankey, sunburst, pie, manifest, gantt and timing (`.diag`,
+Fourteen built-in **diagram types** — activity/swimlane, sequence, tree, bst,
+treemap, venn, euler, sankey, sunburst, pie, manifest, gantt, timing and state
+machine (`.diag`,
 `.seq`, `.tree`, `.bst`, `.tmap`, `.venn`, `.elr`, `.skey`, `.sbrst`, `.pie`, `.mfst`,
-`.gantt`, `.timing`) — each a plugin that owns parsing and drawing; fonts, PNG/PDF
+`.gantt`, `.timing`, `.sm`) — each a plugin that owns parsing and drawing; fonts, PNG/PDF
 conversion and the HTML bundle are shared (see
 [`docs/plugin-architecture.rst`](docs/plugin-architecture.rst)). The
 live-preview server (`swimflow --serve`) edits sources in the browser, with
@@ -27,7 +28,8 @@ node sequence numbers, per-edge exit/entry sides (`from`/`to`) and
 drill-down (`ref`) across diagrams and files. The
 language references live in [`docs/`](docs/): `dsl.rst` (activity),
 `sequence-dsl.rst`, `tree-dsl.rst`, `bst-dsl.rst`, `treemap-dsl.rst`, `venn-dsl.rst`,
-`euler-dsl.rst`, `manifest-dsl.rst`, `gantt-dsl.rst` and `timing-dsl.rst`, plus
+`euler-dsl.rst`, `manifest-dsl.rst`, `gantt-dsl.rst`, `timing-dsl.rst` and
+`state-dsl.rst`, plus
 `architecture.rst`.
 
 ## 2. Diagram types
@@ -128,6 +130,13 @@ The plugins live under `src/plugin/`; `src/core/` holds what they share.
   `marker` a dashed annotation line at a time. A `region` tints a time
   range over every row or the rows named in `signals`, and `fill` colours
   bus values per signal or per segment. Static: no runtime or toolbar.
+* **State** (`.sm`, `src/plugin/state/`): a state machine — the states of a
+  system and the events that move it from one state to another. A `state`
+  declaration names a state, `start` marks the initial state, `final` marks a
+  final state, and a transition `A -> B: "event"` draws the arrow. The states
+  are laid out in layers along the transitions (cycles become return paths);
+  `direction = vertical` turns the layers into rows. Static: no runtime or
+  toolbar.
 
 The live-preview server (`swimflow --serve`, `make serve`) serves one tab per
 diagram type, with session buffers; a download reproduces the view on screen

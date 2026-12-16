@@ -1,7 +1,7 @@
 # Render every examples/**/*.diag, examples/**/*.seq, examples/**/*.tree,
 # examples/**/*.bst, examples/**/*.tmap, examples/**/*.venn, examples/**/*.elr,
 # examples/**/*.skey, examples/**/*.sbrst, examples/**/*.pie, examples/**/*.mfst,
-# examples/**/*.gantt and examples/**/*.timing file.
+# examples/**/*.gantt, examples/**/*.timing and examples/**/*.sm file.
 #
 # Normally invoked through the top-level Makefile:
 #   make examples
@@ -33,16 +33,17 @@ PIE_SOURCES := $(shell find . -type f -name '*.pie' -print | LC_ALL=C sort)
 MFST_SOURCES := $(shell find . -type f -name '*.mfst' -print | LC_ALL=C sort)
 GANTT_SOURCES := $(shell find . -type f -name '*.gantt' -print | LC_ALL=C sort)
 TIMING_SOURCES := $(shell find . -type f -name '*.timing' -print | LC_ALL=C sort)
+SM_SOURCES := $(shell find . -type f -name '*.sm' -print | LC_ALL=C sort)
 SOURCES := $(DIAG_SOURCES) $(SEQ_SOURCES) $(TREE_SOURCES) $(BST_SOURCES) $(TMAP_SOURCES) \
 	$(VENN_SOURCES) $(ELR_SOURCES) $(SKEY_SOURCES) $(SBRST_SOURCES) $(PIE_SOURCES) \
-	$(MFST_SOURCES) $(GANTT_SOURCES) $(TIMING_SOURCES)
+	$(MFST_SOURCES) $(GANTT_SOURCES) $(TIMING_SOURCES) $(SM_SOURCES)
 OUTPUTS := $(DIAG_SOURCES:.diag=.$(TYPE)) $(SEQ_SOURCES:.seq=.$(TYPE)) \
 	$(TREE_SOURCES:.tree=.$(TYPE)) $(BST_SOURCES:.bst=.$(TYPE)) $(TMAP_SOURCES:.tmap=.$(TYPE)) \
 	$(VENN_SOURCES:.venn=.$(TYPE)) $(ELR_SOURCES:.elr=.$(TYPE)) \
 	$(SKEY_SOURCES:.skey=.$(TYPE)) $(SBRST_SOURCES:.sbrst=.$(TYPE)) \
 	$(PIE_SOURCES:.pie=.$(TYPE)) \
 	$(MFST_SOURCES:.mfst=.$(TYPE)) $(GANTT_SOURCES:.gantt=.$(TYPE)) \
-	$(TIMING_SOURCES:.timing=.$(TYPE))
+	$(TIMING_SOURCES:.timing=.$(TYPE)) $(SM_SOURCES:.sm=.$(TYPE))
 # `clean` removes every output format, not only the one selected for this run.
 GENERATED := $(foreach ext,svg png pdf html,\
 	$(DIAG_SOURCES:.diag=.$(ext)) $(SEQ_SOURCES:.seq=.$(ext)) \
@@ -51,7 +52,7 @@ GENERATED := $(foreach ext,svg png pdf html,\
 	$(SKEY_SOURCES:.skey=.$(ext)) $(SBRST_SOURCES:.sbrst=.$(ext)) \
 	$(PIE_SOURCES:.pie=.$(ext)) \
 	$(MFST_SOURCES:.mfst=.$(ext)) $(GANTT_SOURCES:.gantt=.$(ext)) \
-	$(TIMING_SOURCES:.timing=.$(ext)))
+	$(TIMING_SOURCES:.timing=.$(ext)) $(SM_SOURCES:.sm=.$(ext)))
 
 .DEFAULT_GOAL := all
 .PHONY: all clean list
@@ -98,6 +99,9 @@ list:
 	$(SWIMFLOW) "$<" -f "$(TYPE)" -o "$@"
 
 %.$(TYPE): %.timing
+	$(SWIMFLOW) "$<" -f "$(TYPE)" -o "$@"
+
+%.$(TYPE): %.sm
 	$(SWIMFLOW) "$<" -f "$(TYPE)" -o "$@"
 
 clean:

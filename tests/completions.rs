@@ -98,7 +98,7 @@ fn options_and_their_values_are_completed() {
     assert_eq!(
         types,
         vec![
-            "activity", "bst", "euler", "gantt", "manifest", "pie", "sankey", "sequence",
+            "activity", "bst", "euler", "gantt", "manifest", "pie", "sankey", "sequence", "state",
             "sunburst", "timing", "tree", "treemap", "venn",
         ]
     );

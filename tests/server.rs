@@ -1167,3 +1167,39 @@ fn a_timing_file_is_rendered_and_exported() {
     assert!(svg.contains("filename=\"spi.svg\""), "{svg}");
     assert!(svg.contains("swimflow-timing"), "{svg}");
 }
+
+#[test]
+fn the_shell_offers_a_state_tab() {
+    let dir = temp_dir("state-tab");
+    std::fs::write(dir.join("order.sm"), "state { a -> b; }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let shell = http(addr, "GET", "/", "");
+    assert!(shell.contains("data-type=\"state\""), "{shell}");
+    assert!(shell.contains("id=\"tree-state\""), "{shell}");
+    assert!(shell.contains("\"source\":\"sm\""), "{shell}");
+    assert!(shell.contains("order.sm"), "{shell}");
+}
+
+#[test]
+fn a_state_file_is_rendered_and_exported() {
+    let dir = temp_dir("state-render");
+    std::fs::write(dir.join("order.sm"), "state { a -> b; }\n").unwrap();
+    let addr = spawn(&dir, None);
+    let source = "state \"Order\" {\n  start idle;\n  state paid;\n  idle -> paid: \"pay\";\n}\n";
+
+    let rendered = http(addr, "POST", "/api/render?path=order.sm&type=state", source);
+    assert!(rendered.starts_with("HTTP/1.1 200"), "{rendered}");
+    assert!(rendered.contains("<svg"), "{rendered}");
+    assert!(rendered.contains("swimflow-state"), "{rendered}");
+    assert!(rendered.contains("paid"), "{rendered}");
+
+    let svg = http_form(
+        addr,
+        "POST",
+        "/api/export?path=order.sm&format=svg",
+        &form(&[("source", source)]),
+    );
+    assert!(svg.starts_with("HTTP/1.1 200"), "{svg}");
+    assert!(svg.contains("filename=\"order.svg\""), "{svg}");
+    assert!(svg.contains("swimflow-state"), "{svg}");
+}

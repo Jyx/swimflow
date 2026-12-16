@@ -149,7 +149,7 @@ same('re-indenting twice changes nothing', 'activity',
 const examples = require('path').join(__dirname, '..', 'examples');
 const TYPES = { diag: 'activity', seq: 'sequence', tree: 'tree', tmap: 'treemap', venn: 'venn',
   elr: 'euler', skey: 'sankey', sbrst: 'sunburst', pie: 'pie', mfst: 'manifest', gantt: 'gantt',
-  timing: 'timing' };
+  timing: 'timing', sm: 'state' };
 for (const dir of fs.readdirSync(examples, { withFileTypes: true })) {
   if (!dir.isDirectory()) continue;
   for (const file of fs.readdirSync(require('path').join(examples, dir.name))) {

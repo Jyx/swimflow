@@ -52,7 +52,7 @@ fn the_registry_lists_the_built_in_types() {
         registry.names(),
         vec![
             "sequence", "tree", "bst", "treemap", "venn", "euler", "sankey", "sunburst", "pie",
-            "manifest", "gantt", "timing", "activity"
+            "manifest", "gantt", "timing", "state", "activity"
         ]
     );
     let sequence = registry.find("sequence").expect("the sequence plugin");
@@ -149,6 +149,14 @@ fn the_registry_describes_every_type() {
     assert!(timing.claims("TIMING"));
     assert_eq!(registry.type_for_extension("timing"), Some("timing"));
 
+    let state = &types[13];
+    assert_eq!(state.name, "state");
+    assert_eq!(state.source_extension(), "sm");
+    assert!(state.claims("SM"));
+    assert!(state.claims("state"));
+    assert_eq!(registry.type_for_extension("sm"), Some("state"));
+    assert_eq!(registry.type_for_extension("state"), Some("state"));
+
     assert_eq!(registry.type_for_extension("seq"), Some("sequence"));
     assert_eq!(registry.type_for_extension("diag"), Some("activity"));
     assert_eq!(registry.type_for_extension("txt"), None);
@@ -193,6 +201,8 @@ fn every_type_has_a_starter_template() {
     assert!(manifest.contains("manifest"), "{manifest}");
     let timing = registry.template("timing").expect("the timing template");
     assert!(timing.contains("timing"), "{timing}");
+    let state = registry.template("state").expect("the state template");
+    assert!(state.contains("state"), "{state}");
 }
 
 #[test]
@@ -323,6 +333,7 @@ fn every_diagram_type_gets_png_and_pdf_for_free() {
             "manifest" => "manifest demo { column a { x; } }",
             "gantt" => "gantt demo { task a at 0 for 2; }",
             "timing" => "timing demo { signal A { 0 for 2; 1 for 2; } }",
+            "state" => "state demo { start a; a -> b: \"go\"; }",
             _ => "diagram demo { A -> B; }",
         };
         let rendered = render(plugin, source, RenderMode::Standalone);

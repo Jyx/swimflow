@@ -1,0 +1,15 @@
+// line comment
+# hash comment
+/* block
+   comment */
+state "Order handling" {
+  direction = vertical;
+  class done [color = "#d9ead3", linecolor = "#6aa84f"];
+  state idle "Awaiting payment" [bold];
+  state paid "Payment received" [opacity = .5];
+  state done "Completed" [class = done, final];
+  start idle;
+  idle -> paid: "pay";
+  paid -> done: "ship";
+  paid -> idle: "payment failed";
+}

@@ -4,7 +4,7 @@ The diagram-type plugin architecture
 .. note::
 
    Built-in types: activity, sequence, tree, bst, treemap, venn, euler, sankey,
-   sunburst, pie, manifest, gantt and timing.
+   sunburst, pie, manifest, gantt, timing and state.
 
 1. The problem
 --------------
@@ -459,6 +459,37 @@ a dashed annotation line.
 It is static: there is no runtime, no toolbar and no folding. The language is
 documented in `timing-dsl.rst <timing-dsl.rst>`_.
 
+4.14 ``state`` — ``src/plugin/state/``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The fourteenth plugin: a state machine, the states of a system and the
+events that move it from one state to another (``.sm`` files).
+
+.. list-table::
+   :header-rows: 1
+
+   * - Module
+     - Role
+   * - ``ast.rs``, ``parser.rs``
+     - the syntax tree and a recursive-descent parser over the treemap
+       scanner (``state NAME "label";``, ``start NAME;``, ``A -> B: "event";``)
+   * - ``model.rs``
+     - states resolved: a declaration or the first appearance in a
+       transition or a ``start`` creates a state; ``final`` marks a final
+       state; the classes expand
+   * - ``layout.rs``
+     - layers by the longest path through the transitions (cycles become
+       return paths), the barycenter order within a layer, and the routing
+       of forward, same-layer, back and self transitions; ``direction =
+       vertical`` turns the layers into rows
+   * - ``render.rs``
+     - the geometry → SVG with ``core::svg``; rounded boxes, the initial
+       dot, the final bullseye, the curved transitions with their arrow
+       heads and haloed event labels
+
+It is static: there is no runtime, no toolbar and no folding. The language is
+documented in `state-dsl.rst <state-dsl.rst>`_.
+
 5. Choosing a plugin
 --------------------
 
@@ -470,7 +501,7 @@ documented in `timing-dsl.rst <timing-dsl.rst>`_.
    ``.bst``, ``.bstdiag`` → bst; ``.tmap``, ``.treemap`` → treemap; ``.venn``
    → venn; ``.elr`` → euler; ``.skey``, ``.sankey`` → sankey; ``.sbrst``,
    ``.sunburst`` → sunburst; ``.pie``, ``.piechart`` → pie; ``.mfst``, ``.manifest`` → manifest; ``.gantt``
-   → gantt; ``.timing`` → timing);
+   → gantt; ``.timing`` → timing; ``.sm``, ``.state`` → state);
 3. the content of the file (``sequence {`` or a ``participant`` declaration
    → sequence; a ``tree … {`` block header → tree; a ``bst … {`` block header
    → bst; a ``treemap … {`` block header → treemap; a ``venn … {`` block
@@ -479,7 +510,8 @@ documented in `timing-dsl.rst <timing-dsl.rst>`_.
    ``sunburst … {`` block header → sunburst; a ``pie … {`` block header → pie;
    a ``manifest … {`` block header
    → manifest; a ``gantt … {`` block header → gantt; a ``timing … {`` block
-   header → timing; otherwise activity).
+   header → timing; a ``state … {`` block header → state; otherwise
+   activity).
 
 ``--list-types`` prints the known types and their descriptions.
 
@@ -531,7 +563,7 @@ Two things made this possible:
 -----------------------------
 
 * **The Neovim syntax file** highlights the activity DSL. Sequence, tree,
-  bst, treemap, venn, euler, sankey, sunburst, pie, manifest, gantt and timing
+  bst, treemap, venn, euler, sankey, sunburst, pie, manifest, gantt, timing and state
   syntax files would be separate ``ft`` groups
   (the live preview's editor does highlight all of them).
 * **Cross-file ``ref`` values** are an activity feature. A plugin that wants
