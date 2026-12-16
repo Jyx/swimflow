@@ -462,3 +462,22 @@ fn a_bold_node_outlines_its_label_and_a_class_can_set_it() {
     assert!(text("C").contains("stroke-width=\"0.6\""), "{svg}");
     assert!(!render("{ A -> B; }", &RenderOptions::default()).contains("stroke-width=\"0.6\""));
 }
+
+#[test]
+fn a_bold_lane_outlines_its_label() {
+    let svg = render(
+        "{ lane \"Backlog\" [bold, color = \"#c5cae9\"] { A; } lane Plain { B; } }",
+        &RenderOptions::default(),
+    );
+    let text = |label: &str| {
+        svg.lines()
+            .find(|line| line.starts_with("<text") && line.contains(&format!(">{label}<")))
+            .unwrap_or_else(|| panic!("no {label} in {svg}"))
+            .to_string()
+    };
+    assert!(
+        text("Backlog").contains("stroke=\"#000000\" stroke-width=\"0.6\""),
+        "{svg}"
+    );
+    assert!(!text("Plain").contains("stroke="), "{svg}");
+}

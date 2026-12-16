@@ -339,7 +339,11 @@ fn draw_lanes(
 
         let textbox = metrics.lane_textbox(lane);
         let label = lane_label(lane, i);
-        draw_text(out, text, &textbox, &label, TEXT_COLOR, options, false);
+        let style = TextStyle {
+            bold: lane.bold,
+            ..text_style(TEXT_COLOR, options, false)
+        };
+        svg::draw_text(out, text, &textbox, &label, &style);
     }
 }
 

@@ -323,6 +323,7 @@ fn apply_lane_attr(diagram: &mut Diagram, idx: usize, name: &str, value: Option<
         "label" => diagram.lanes[idx].label = value,
         "color" => diagram.lanes[idx].color = value,
         "href" => diagram.lanes[idx].href = value,
+        "bold" => diagram.lanes[idx].bold = crate::core::flag(value.as_deref()),
         _ => {}
     }
 }

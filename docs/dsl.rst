@@ -82,6 +82,8 @@ Semantics worth preserving:
   the block (``lane "CI" { color = "#c8e6c9"; Build; }``) — all three are
   equivalent and produce the same ``Attr`` on the lane. See
   ``examples/activity/colors.diag``.
+* A lane's ``bold`` draws its label bold, exactly like a node's does
+  (section 3.6).
 
 3. Extensions
 -------------
@@ -270,7 +272,9 @@ The existing blockdiag attribute name ``numbered`` is reused for compatibility
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``A [bold];`` (or ``bold = true``) draws the node's label bold; ``bold = false``
-turns it off again, for instance on a node whose ``class`` sets it. The pinned
+turns it off again, for instance on a node whose ``class`` sets it. Lane
+headers take it the same way: ``lane "CI" [bold] { Build; }`` (or a separate
+``lane "CI" [bold];``) draws the lane label bold. The pinned
 font has no bold face, so the glyphs are outlined in their own color (0.6 px):
 it works with any ``--font`` and looks the same in SVG, PNG and PDF. Box sizes
 do not change, and the sequence-number badge stays regular.

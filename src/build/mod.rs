@@ -672,6 +672,25 @@ mod tests {
     }
 
     #[test]
+    fn lane_attrs_set_lane_bold() {
+        let set = build_str_ok(
+            "{ lane on [bold] { A; } lane off [bold = false] { B; } lane decl [bold]; lane decl { C; } }",
+        );
+        let diagram = &set.root().diagrams[0];
+        let bold_of = |name: &str| {
+            diagram
+                .lanes
+                .iter()
+                .find(|lane| lane.id.as_deref() == Some(name))
+                .unwrap_or_else(|| panic!("no lane {name}"))
+                .bold
+        };
+        assert!(bold_of("on"));
+        assert!(!bold_of("off"));
+        assert!(bold_of("decl"));
+    }
+
+    #[test]
     fn node_belongs_to_two_lanes_is_an_error() {
         let err = build_str("{ lane a { X; } lane b { X; } }").unwrap_err();
         assert!(matches!(err, BuildError::Message(_)));

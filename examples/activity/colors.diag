@@ -20,6 +20,11 @@
 //
 // Nodes are coloured with `color` (fill) and `linecolor` (outline), usually
 // through a reusable `class`. `textcolor` overrides the label colour.
+//
+// Lane headers also take `bold`, which outlines the label glyphs the same
+// way a node's `bold` does:
+//
+//   lane "Name" [bold] { ... }
 
 diagram colors {
   // Reusable node styles, one per state colour.
@@ -27,8 +32,9 @@ diagram colors {
   class doing [color = "#fff8e1", linecolor = "#ef6c00"];
   class done [color = "#e8f5e9", linecolor = "#2e7d32"];
 
-  // Lane headers get their own colour so the swimlanes read at a glance.
-  lane "Backlog" [color = "#c5cae9"] {
+  // Lane headers get their own colour so the swimlanes read at a glance;
+  // the backlog lane also carries its label in bold.
+  lane "Backlog" [bold, color = "#c5cae9"] {
     Sketch [class = todo];
     Plan [class = todo];
   }

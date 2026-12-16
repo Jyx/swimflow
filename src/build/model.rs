@@ -265,6 +265,8 @@ pub struct Lane {
     pub label: Option<String>,
     pub color: Option<String>,
     pub href: Option<String>,
+    /// `bold`: draw the lane label bold (see `core::svg::TextStyle::bold`).
+    pub bold: bool,
     pub nodes: Vec<NodeId>,
     /// Integer grid placement, filled by `grid::run`.
     pub grid: GridRect,
@@ -278,6 +280,7 @@ impl Lane {
             label: None,
             color: None,
             href: None,
+            bold: false,
             nodes: Vec::new(),
             grid: GridRect::default(),
             attrs: AttrMap::new(),
