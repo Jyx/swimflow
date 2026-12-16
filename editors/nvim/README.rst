@@ -100,6 +100,15 @@ Or append it from your ``init.lua`` before filetype detection runs:
 
    vim.opt.runtimepath:append("/path/to/swimflow/editors/nvim")
 
+.. note::
+
+   Both of these assume a plain Neovim. Under lazy.nvim -- NvChad and
+   similar distros -- ``lazy.setup()`` replaces the runtimepath
+   (``performance.rtp.reset``) and narrows the packpath
+   (``performance.reset_packpath``), both on by default, so a package
+   directory or an ``init.lua`` runtimepath append is silently dropped.
+   Use the lazy.nvim spec below instead.
+
 Then open an example:
 
 .. code-block:: console
@@ -113,7 +122,9 @@ lazy.nvim / NvChad
 
 Add this to ``lua/plugins/init.lua`` (NvChad) or any lazy.nvim plugin spec.
 Keep it non-lazy so ``ftdetect`` and the filetype registration are available
-before the first diagram file is opened:
+before the first diagram file is opened. lazy adds the plugin directory to
+the runtimepath *after* its reset, which is why this survives where the two
+approaches above do not:
 
 .. code-block:: lua
 
@@ -124,6 +135,18 @@ before the first diagram file is opened:
      config = function()
        require("swimflow").setup()
      end,
+   }
+
+If you would rather not register it as a plugin, lazy's
+``performance.rtp.paths`` in the lazy config is applied after the reset as
+well:
+
+.. code-block:: lua
+
+   performance = {
+     rtp = {
+       paths = { "/path/to/swimflow/editors/nvim" },
+     },
    }
 
 packer.nvim

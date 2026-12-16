@@ -309,7 +309,10 @@ which files we accept:
   for lanes) follow the depth-first source order; the live preview sends them
   back with a download (`viewBody()` in `src/server/web.rs`).
 * A new diagram type needs an entry in `Registry::builtin`, a highlighter
-  grammar in `src/server/web.rs`, an example directory, and updates to the
+  grammar in `src/server/web.rs`, an example directory, Neovim support in
+  `editors/nvim` (ftdetect/syntax/ftplugin plus an entry in
+  `lua/swimflow/init.lua`, the `TYPES` table in `tests/editor.rs` and a
+  `tests/fixtures/syntax_highlight.<ext>` fixture), and updates to the
   man page and `examples/README.rst` (the drift tests will tell you).
 
 ## 9. How to add a DSL feature
@@ -338,6 +341,25 @@ which files we accept:
   `install.sh` is the curl installer for the Linux/macOS ones.
 - If `nvim` is available, open any `examples/activity/*.diag` file to
   review the highlighting whenever the syntax file changes.
+- `tests/editor.rs` checks `editors/nvim` structurally and, when `nvim` is on
+  `PATH`, headlessly: filetype detection for every example and syntax groups
+  from the `TYPES` table against `tests/fixtures/syntax_highlight.<ext>`.
+  Vimscript traps that cost real time: `:syn keyword` eats modifier words
+  (`transparent`, `contained`, ...) from anywhere in its argument list and
+  turns the group transparent -- define such words with `syntax match`
+  instead; later-defined matches win at a shared start position, so order
+  number/date/duration matches accordingly; and nvim sources `ftdetect/`
+  after user config but before the first file, so headless checks must use
+  `+edit`/`+lua` -- a file opened with `--cmd edit` never gets its syntax
+  file loaded.
+- Installing into a lazy.nvim-based config (NvChad): use the `dir =` plugin
+  spec from `editors/nvim/README.rst`. `lazy.setup()` replaces the
+  runtimepath (`performance.rtp.reset`) and narrows the packpath
+  (`reset_packpath`), both on by default, so an `init.lua` `rtp:append` or a
+  `~/.local/share/nvim/site/pack` package directory is silently dropped.
+  On this machine the support is installed that way, in
+  `~/.config/nvim/lua/plugins/init.lua` (NvChad-based config); verify editor
+  changes against the real config headlessly before calling them done.
 
 ## 11. git commits
 - Always create subject / title and descríption
