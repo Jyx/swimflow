@@ -341,21 +341,20 @@ impl<'a> Builder<'a> {
         let (text_width, text_height) = self.measure(&note.text, MAX_LABEL_WIDTH);
         let needed = text_width + 2 * NOTE_PADDING;
 
+        // The box is as wide as the wrapped text and as wide as the
+        // participants it spans. When it is clamped at the left margin it
+        // keeps its width and moves right, so the text always fits inside.
         let (x1, x2) = if note.over.len() > 1 {
-            let left = first - 12;
+            let left = (first - 12).max(MARGIN / 2);
             let right = last + 12;
-            if right - left >= needed {
-                (left, right)
-            } else {
-                (left, left + needed)
-            }
+            (left, right.max(left + needed))
         } else {
-            let left = first - needed / 2;
+            let left = (first - needed / 2).max(MARGIN / 2);
             (left, left + needed)
         };
 
         let box_ = PixelBox {
-            x1: x1.max(MARGIN / 2),
+            x1,
             y1: self.y,
             x2,
             y2: self.y + text_height + 2 * NOTE_PADDING,
@@ -677,5 +676,33 @@ mod tests {
             );
             assert!(block.box_.width() > 0 && block.box_.height() > 0);
         }
+    }
+
+    #[test]
+    fn a_clamped_note_keeps_its_width() {
+        let text = "wait 5 s, doubling each time up to 60 s, then claim again";
+        let source = format!("sequence {{ participant A; note over A: \"{text}\"; }}");
+        let layout = layout_of(&source);
+        let note = &layout.notes[0];
+        let mut measurer = TextMeasurer::default_size();
+        let text_width = {
+            let lines = measurer.layout(text, Some(note.wrap_width as f32));
+            lines
+                .iter()
+                .map(|line| line.width)
+                .fold(0.0f32, f32::max)
+                .ceil() as i32
+        };
+        assert!(
+            note.box_.x1 >= MARGIN / 2,
+            "the note stays on the canvas: {:?}",
+            note.box_
+        );
+        assert!(
+            note.box_.width() >= text_width + 2 * NOTE_PADDING,
+            "the note box fits its text: {:?} needs {}",
+            note.box_,
+            text_width + 2 * NOTE_PADDING
+        );
     }
 }
