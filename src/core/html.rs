@@ -233,9 +233,12 @@ html:not(.js) .swimflow:not(:has(.swimflow-diagram:target)) .swimflow-diagram[da
 @media (prefers-reduced-motion: reduce) { .swimflow-diagram.is-active { animation: none; } }
 .swimflow-diagram g[aria-disabled='true'] { opacity: .65; }
 .swimflow-diagram a { cursor: pointer; }
+.js .swimflow-diagram { cursor: grab; }
+html.swimflow-panning, html.swimflow-panning * { cursor: grabbing !important; }
 "#;
 
-/// Zoom: the bar buttons, the keys and Ctrl/Cmd + wheel (`zoom.js`).
+/// Zoom and pan: the bar buttons, the keys, Ctrl/Cmd + wheel and the
+/// middle-button drag (`zoom.js`).
 const ZOOM_JS: &str = include_str!("zoom.js");
 
 const JS: &str = r#"(function () {

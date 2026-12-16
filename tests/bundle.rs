@@ -254,6 +254,12 @@ fn an_interactive_page_has_zoom_controls_and_one_zoom_script() {
     }
     assert!(html.contains("class=\"swimflow-zoom-level\""));
     assert_eq!(html.matches("addEventListener('wheel'").count(), 1);
+    // The middle-button drag pan: the hooks and the grabbing hand.
+    assert!(html.contains("addEventListener('mousedown'"));
+    assert!(html.contains(".js .swimflow-diagram { cursor: grab; }"));
+    assert!(html.contains(
+        "html.swimflow-panning, html.swimflow-panning * { cursor: grabbing !important; }"
+    ));
     // The navigation script announces each diagram it shows to the zoom.
     assert!(html.contains("'swimflow:show'"));
     // Without JavaScript there is nothing to zoom with.
@@ -262,8 +268,9 @@ fn an_interactive_page_has_zoom_controls_and_one_zoom_script() {
 
 #[test]
 fn zoom_works_in_the_page_scripts() {
-    // Ctrl/Cmd + wheel, the keys, the buttons and the fit to the window run
-    // against a mock DOM. Skipped when node is not installed.
+    // Ctrl/Cmd + wheel, the keys, the buttons, the middle-button drag and the
+    // fit to the window run against a mock DOM. Skipped when node is not
+    // installed.
     if Command::new("node").arg("--version").output().is_err() {
         eprintln!("node not installed; skipping the zoom test");
         return;

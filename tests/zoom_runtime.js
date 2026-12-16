@@ -1,8 +1,8 @@
 'use strict';
-// Harness for the zoom of an interactive page (src/core/zoom.js): the buttons,
-// the keys, Ctrl/Cmd + wheel, the fit to the window and the size that follows a
-// changed viewBox. The script is taken from a real bundle and run against a
-// small mock DOM.
+// Harness for the zoom and pan of an interactive page (src/core/zoom.js): the
+// buttons, the keys, Ctrl/Cmd + wheel, the middle-button drag, the fit to the
+// window and the size that follows a changed viewBox. The script is taken from
+// a real bundle and run against a small mock DOM.
 //
 // Usage: node tests/zoom_runtime.js <bundle.html>
 
@@ -57,8 +57,16 @@ const container = {
 };
 
 const listeners = {};
+const classes = new Set();
 const document = {
-  documentElement: { clientWidth: WINDOW.width },
+  documentElement: {
+    clientWidth: WINDOW.width,
+    classList: {
+      add: (name) => classes.add(name),
+      remove: (name) => classes.delete(name),
+      contains: (name) => classes.has(name),
+    },
+  },
   getElementById: (id) => (id === 'swimflow' ? container : null),
   querySelector: (selector) => (selector === '.swimflow-diagram.is-active' ? active : null),
   addEventListener: (type, handler) => { listeners[type] = handler; },
@@ -88,6 +96,17 @@ function wheel(deltaY, extra) {
   let prevented = false;
   listeners.wheel(Object.assign({ deltaY, deltaMode: 0, clientX: 110, clientY: 70, preventDefault() { prevented = true; } }, extra));
   return prevented;
+}
+function mousedown(button, extra) {
+  let prevented = false;
+  listeners.mousedown(Object.assign({ button, clientX: 100, clientY: 100, preventDefault() { prevented = true; } }, extra));
+  return prevented;
+}
+function mousemove(x, y, buttons) {
+  listeners.mousemove({ clientX: x, clientY: y, buttons: buttons === undefined ? 4 : buttons });
+}
+function mouseup(button) {
+  listeners.mouseup({ button });
 }
 
 // A diagram opens fitted to the window: 500px wide for 1000 -> 50%.
@@ -163,4 +182,32 @@ wide.svg.setAttribute('viewBox', '0 0 1000 800');
 mutate();
 assert.deepStrictEqual(size(wide), ['1000px', '800px']);
 
-console.log('ok: zoom buttons, keys, Ctrl/Cmd+wheel, fit and viewBox changes');
+// The middle-button drag grabs the picture: the page scrolls the other way
+// while the grabbing hand shows; the release (or a lost one) puts it back.
+scrolled.length = 0;
+assert(!mousedown(0) && !mousedown(2), 'only the middle button pans');
+assert(!classes.has('swimflow-panning'), 'a left or right press does not grab');
+mousemove(140, 130);
+assert.strictEqual(scrolled.length, 0, 'moves without a press do not pan');
+assert(mousedown(1), 'the middle press is swallowed');
+assert(classes.has('swimflow-panning'), 'the grabbing hand shows');
+mousemove(140, 130);
+assert.deepStrictEqual(scrolled[scrolled.length - 1], [-40, -30], 'the picture follows the pointer');
+mousemove(140, 130, 0);
+assert(!classes.has('swimflow-panning'), 'a release outside the window ends the pan');
+const beforeLost = scrolled.length;
+mousemove(200, 200);
+assert.strictEqual(scrolled.length, beforeLost, 'moves after the pan do not scroll');
+assert(mousedown(1));
+listeners['window:blur']();
+assert(!classes.has('swimflow-panning'), 'losing the focus ends the pan');
+assert(mousedown(1));
+mousemove(90, 90);
+assert.deepStrictEqual(scrolled[scrolled.length - 1], [10, 10], 'the drag scrolls the other way');
+mouseup(1);
+assert(!classes.has('swimflow-panning'), 'the release puts the hand back');
+let aux = false;
+listeners.auxclick({ button: 1, preventDefault() { aux = true; } });
+assert(aux, 'a middle click on a link opens no new tab');
+
+console.log('ok: zoom buttons, keys, Ctrl/Cmd+wheel, middle-button pan, fit and viewBox changes');

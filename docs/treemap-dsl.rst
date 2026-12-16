@@ -359,6 +359,6 @@ Zoom
 ~~~~
 
 The core bundle already applies ``core/zoom.js`` to every section: fit to the
-window, the ``+ - 0 1`` keys, Ctrl/Cmd + wheel and the zoom bar. A treemap is
-just another SVG section, so zoom works there with **no treemap-specific zoom
-code**.
+window, the ``+ - 0 1`` keys, Ctrl/Cmd + wheel, a middle-button drag that pans
+the picture and the zoom bar. A treemap is just another SVG section, so zoom
+works there with **no treemap-specific zoom code**.

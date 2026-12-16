@@ -258,7 +258,9 @@ Open ``zoom-demo.html`` and click **Review changes → Approve → Deploy → Ba
 to overview**. The last link is a cycle, which the bundle handles with a
 history stack. The same file also works as a normal SVG; the linked nodes
 become ``#diagram`` anchors, with their labels underlined to signal that they
-are clickable.
+are clickable. The diagram opens fitted to the window: zoom with Ctrl or Cmd
+and the mouse wheel (or the bar buttons and the ``+ - 0 1`` keys), and press
+the middle mouse button to grab the picture and pan it in every direction.
 
 Cross-file references work the same way:
 

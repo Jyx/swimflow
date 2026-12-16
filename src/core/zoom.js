@@ -1,8 +1,10 @@
-// Zoom for the diagram of an interactive page: the buttons of the bar, the
-// keys + - 0 1 and Ctrl/Cmd + mouse wheel (a trackpad pinch arrives as one).
-// A diagram opens fitted to the window. The size comes from the `viewBox` of
-// the SVG, so a tree that is laid out again after a fold is scaled again too.
-// The zoom is a view setting of the page: nothing here reaches an export.
+// Zoom and pan for the diagram of an interactive page: the buttons of the
+// bar, the keys + - 0 1, Ctrl/Cmd + mouse wheel (a trackpad pinch arrives as
+// one) and a middle-button drag that grabs the picture and moves it in every
+// direction. A diagram opens fitted to the window. The size comes from the
+// `viewBox` of the SVG, so a tree that is laid out again after a fold is
+// scaled again too. The zoom and the pan are view settings of the page:
+// nothing here reaches an export.
 (function () {
   'use strict';
   var container = document.getElementById('swimflow');
@@ -137,6 +139,59 @@
     delta = Math.max(-60, Math.min(60, delta));
     zoomBy(section, Math.exp(-delta * 0.005), event.clientX, event.clientY);
   }, { passive: false });
+
+  // Middle-button drag: the picture is grabbed and follows the pointer in
+  // every direction while the button is held. The page scrolls under it, so
+  // the zoom itself stays untouched; the class shows the grabbing hand.
+  var panning = false;
+  var lastX = 0;
+  var lastY = 0;
+
+  function startPan(event) {
+    panning = true;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    document.documentElement.classList.add('swimflow-panning');
+  }
+
+  function endPan() {
+    if (!panning) return;
+    panning = false;
+    document.documentElement.classList.remove('swimflow-panning');
+  }
+
+  document.addEventListener('mousedown', function (event) {
+    if (event.button !== 1) return;
+    // No middle-click autoscroll and no link opened under the pointer.
+    event.preventDefault();
+    startPan(event);
+  });
+
+  document.addEventListener('mousemove', function (event) {
+    if (!panning) return;
+    // The button may have been released outside the window, where no
+    // mouseup arrives; `buttons` says the middle button is gone.
+    if (typeof event.buttons === 'number' && !(event.buttons & 4)) {
+      endPan();
+      return;
+    }
+    var dx = event.clientX - lastX;
+    var dy = event.clientY - lastY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    if (dx !== 0 || dy !== 0) window.scrollBy(-dx, -dy);
+  });
+
+  document.addEventListener('mouseup', function (event) {
+    if (event.button === 1) endPan();
+  });
+
+  window.addEventListener('blur', endPan);
+
+  // A middle click on a drill-down link must not open it in a new tab.
+  document.addEventListener('auxclick', function (event) {
+    if (event.button === 1) event.preventDefault();
+  });
 
   document.addEventListener('keydown', function (event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
