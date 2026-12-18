@@ -28,7 +28,7 @@ const TEXT_COLOR: &str = "#111827";
 const EDGE_COLOR: &str = "#555555";
 /// The outline drawn under the edge labels.
 const HALO_COLOR: &str = "#ffffff";
-const HALO_WIDTH: i32 = 3;
+const HALO_WIDTH: i32 = 6;
 const HALO_OPACITY: &str = "0.85";
 /// The stroke width of a transition.
 const EDGE_WIDTH: &str = "1.5";
