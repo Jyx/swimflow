@@ -29,7 +29,7 @@ const NODE_STROKE_WIDTH: i32 = 1;
 const LINK_OPACITY: f64 = 0.45;
 /// The outline drawn under labels that sit over the ribbons.
 const HALO_COLOR: &str = "#ffffff";
-const HALO_WIDTH: i32 = 3;
+const HALO_WIDTH: i32 = 6;
 const HALO_OPACITY: &str = "0.85";
 
 /// Render a sankey diagram as an SVG document.
