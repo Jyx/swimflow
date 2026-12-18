@@ -39,7 +39,7 @@ const MARKER: &str = "#555555";
 const TEXT_COLOR: &str = "#000000";
 /// The outline drawn under the marker labels.
 const HALO_COLOR: &str = "#ffffff";
-const HALO_WIDTH: i32 = 3;
+const HALO_WIDTH: i32 = 6;
 const HALO_OPACITY: &str = "0.85";
 /// The stroke width of a waveform.
 const WAVE_WIDTH: i32 = 2;
